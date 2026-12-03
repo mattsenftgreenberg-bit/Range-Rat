@@ -67,8 +67,9 @@ export async function addNews(mid: string, lines: string[]) {
   const news = (lines.map((t) => ({ t, at: nowISO() }))).concat(data?.news || []).slice(0, 60);
   await sb.from('managers').update({ news }).eq('id', mid);
 }
-export async function cash(mid: string, amt: number, kind: string, note: string, allowNegative = true) {
-  const { data, error } = await sb.rpc('adjust_cash', { mid, amt: Math.round(amt), kind, note, allow_negative: allowNegative });
+// gid/area (optional): which golfer the money was for and, for lessons and gear, which area (s, m, l, x)
+export async function cash(mid: string, amt: number, kind: string, note: string, allowNegative = true, gid: string | null = null, area: string | null = null) {
+  const { data, error } = await sb.rpc('adjust_cash', { mid, amt: Math.round(amt), kind, note, allow_negative: allowNegative, gid, area });
   if (error) throw new Error(error.message.includes('insufficient_funds') ? 'Not enough money in the bank for that.' : error.message);
   return data as number;
 }
@@ -141,11 +142,11 @@ export async function lesson(g: any, what: string, s: any) {
   if (!c || !c.cr) return { cm: 1, note: ' (His coach is no longer taking lessons.)', clear: true };
   const cr = { ...c.cr };
   if ((cr.left || 0) <= 0) return { cm: 1, note: ` (${c.name} was fully booked today, so he worked alone.)`, clear: false };
-  const own = c.manager_id && c.manager_id === g.manager_id, price = own ? 0 : cr.price;
+  const own = c.manager_id && c.manager_id === g.manager_id, price = own ? 0 : cr.price, ua = E.SUB[what] ? what : umbOf(what);
   if (price) {
-    try { await cash(g.manager_id, -price, 'lesson', `${c.name}: lesson for ${g.name}`, false); }
+    try { await cash(g.manager_id, -price, 'lesson', `${c.name}: lesson for ${g.name}`, false, g.id, ua); }
     catch { return { cm: 1, note: ` (Not enough money for ${c.name}'s ${fmt$(price)} fee, so he worked alone.)`, clear: false }; }
-    if (c.manager_id) { await cash(c.manager_id, price, 'coaching', `${c.name}: lesson for ${g.name}`); await addNews(c.manager_id, [`${c.name} gave a lesson to ${g.name} and earned ${fmt$(price)}.`]); }
+    if (c.manager_id) { await cash(c.manager_id, price, 'coaching', `${c.name}: lesson for ${g.name}`, true, c.id, ua); await addNews(c.manager_id, [`${c.name} gave a lesson to ${g.name} and earned ${fmt$(price)}.`]); }
   }
   cr.left -= 1; if (own) cr.own = (cr.own || 0) + 1; else { cr.given = (cr.given || 0) + 1; cr.earn = (cr.earn || 0) + price; }
   await sb.from('golfers').update({ cr }).eq('id', c.id);

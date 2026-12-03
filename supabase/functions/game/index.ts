@@ -103,6 +103,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     const country = /^[A-Z]{2,3}$/.test(String(b.country)) ? b.country : 'US';
     const [id] = await insertGolfers([golferRow({ name: clean(b.name) || 'Tucker Hale', country, college: null, arch: p.arch, sk: p.sk, tour: 'jr', yr: 1 },
       { manager_id: uid, stable: me.name, career: true, color: E.clamp(+b.color || 0, 0, 5), sessions: s.sessions_per_day })], [{ ce: p.ce, peak: p.peak, agg: p.agg }]);
+    if (cost) await sb.from('ledger').update({ golfer_id: id }).eq('manager_id', uid).eq('kind', 'recruit').eq('note', `Signing fee: ${clean(b.name) || 'Tucker Hale'}`).gte('at', new Date(Date.now() - 120e3).toISOString());
     await sb.from('manager_secrets').update({ prospect: null }).eq('id', uid);
     await sb.from('managers').update({ prospect: null }).eq('id', uid);
     await addNews(uid, [`${clean(b.name) || 'Tucker Hale'} signs with you at 15 and starts on the Junior Tour.${cost ? ` Signing fee ${fmt$(cost)}.` : ''}`]);
@@ -144,7 +145,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     const g = await myGolfer(uid, b.id), u = String(b.u);
     if (!'smlx'.includes(u) || u.length !== 1) no('Pick a set of clubs or a caddy.');
     const lvl = (g.eq || {})[u] || 0, c = EQC[lvl]; if (c === undefined) no('Already the best available.');
-    await cash(uid, -c, 'gear', `${g.name}: ${u === 'x' ? 'a new caddy' : 'new clubs'}`, false);
+    await cash(uid, -c, 'gear', `${g.name}: ${u === 'x' ? 'a new caddy' : 'new clubs'}`, false, g.id, u);
     await sb.from('golfers').update({ eq: { ...g.eq, [u]: lvl + 1 } }).eq('id', g.id);
   },
   async shirt({ uid, b }) { const g = await myGolfer(uid, b.id); await sb.from('golfers').update({ color: E.clamp(+b.color || 0, 0, 5) }).eq('id', g.id); },

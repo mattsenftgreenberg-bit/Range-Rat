@@ -515,7 +515,7 @@ async function lockEvent(ev: any, done: string[]) {
     if (inn && !e) {
       const fee = ev.test ? 0 : ev.fee;
       try {
-        if (fee > 0) await cash(g.manager_id, -fee, 'entry', `Entry: ${ev.name}`, false);
+        if (fee > 0) await cash(g.manager_id, -fee, 'entry', `Entry: ${ev.name} (${g.name})`, false, g.id);
         await sb.from('entries').insert({ event_id: ev.id, golfer_id: g.id, manager_id: g.manager_id, fee });
       } catch {
         inn = false;
