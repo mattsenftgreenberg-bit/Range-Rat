@@ -489,3 +489,22 @@ small.age{display:inline-block;margin-left:6px;font-size:.72em;font-weight:500;o
 .uhead>div{min-width:0}
 .uhead small .tag{white-space:normal;display:inline-block}
 .uhead small .tag.hot{color:var(--bad);border-color:var(--bad)}
+/* ---- online: the books ---- */
+.pos{color:var(--good)}.neg{color:var(--bad)}
+.bk-h{justify-content:flex-start;flex-wrap:wrap;align-items:center;gap:8px}.bk-h h2{margin:0;min-width:0;overflow-wrap:anywhere}
+.bk-pl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-block:12px}
+.bk-pl>div{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-width:0;background:var(--surface)}
+.bk-pl span{font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.bk-pl b{font-family:var(--display);font-size:clamp(1.05rem,4.2vw,1.6rem);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.bk-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}
+.bk-box{border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-width:0}
+.bk-box h3{margin:0 0 6px;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.bk-box dl{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin:0}
+.bk-box dt{min-width:0}.bk-box dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.bk-box .tot{border-top:1px solid var(--line);padding-top:4px;font-weight:700}
+.bk-bars{display:grid;grid-template-columns:auto minmax(40px,1fr) auto;gap:6px 8px;align-items:center;font-size:.9rem}
+.bk-bars .track{height:8px}.bk-bars .track i{background:var(--fill)}.bk-bars .track i.old{background:var(--muted);opacity:.5}
+.bk-bars b{font-variant-numeric:tabular-nums;text-align:right}
+.bk-tbl tr.gone td{opacity:.75}.bk-tbl tfoot td{border-top:2px solid var(--line)}
+.bk-tbl small.age{display:block}
+.nowrap{white-space:nowrap}

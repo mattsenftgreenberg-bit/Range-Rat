@@ -98,7 +98,7 @@ async function load(){
 function nav(){
   const n=document.getElementById('nav');if(!n)return;
   if(!D.me||ui.view==='auth'){n.innerHTML='';return;}
-  const tabs=[['stable','Roster'],['range','Range'],['events','Events'],['standings','Standings'],['market','Market'],['news','News'],['league','League'],['guide','How it works']].concat(D.me.is_admin?[['admin','Admin']]:[]);
+  const tabs=[['stable','Roster'],['range','Range'],['events','Events'],['standings','Standings'],['market','Market'],['books','Books'],['news','News'],['league','League'],['guide','How it works']].concat(D.me.is_admin?[['admin','Admin']]:[]);
   n.innerHTML=`<span class="cash${D.me.cash<0?' red':''}">${fmt$(D.me.cash)}</span>`+tabs.map(([v,l])=>`<button class="btn sm${ui.view===v||(v==='league'&&ui.view==='mgr')||(v==='events'&&ui.view==='board')||(v==='stable'&&ui.view==='golfer')?' on':''}" data-act="go" data-v="${v}">${l}</button>`).join('')+`<button class="btn sm" data-act="signOut">Sign out</button>`;
 }
 function flash(){return `${ui.err?`<p class="under" role="alert">${esc(ui.err)}</p>`:''}`;}
@@ -145,7 +145,7 @@ golfer(){
   if(!D.golfers.length)return V.scout();
   const g=G();ui.sel=g.id;
   const picker=`<div class="row" style="justify-content:flex-start;flex-wrap:wrap">${D.golfers.map(x=>`<button class="btn sm${x.id===g.id?' on':''}" data-act="sel" data-v="${x.id}">${esc(x.name)}${x.retired?' (coach)':''}</button>`).join('')}${mine().length<S().max_golfers?'<button class="btn sm" data-act="go" data-v="scout">+ Scout a junior</button>':''}</div>`;
-  const head=`<section class="sec"><button class="btn sm" data-act="go" data-v="stable">\u2190 Roster</button><div class="who">${avatarO(g)}<div><h1>${flagHTML(g.country)} ${esc(g.name)}</h1><p class="muted">${g.arch?esc(g.arch)+'. ':''}Age ${ageOf(g.yr)}. ${tourOf(g)}. Overall ${Math.round(ovr(g.sk))}.</p></div></div>${picker}</section>`;
+  const head=`<section class="sec"><button class="btn sm" data-act="go" data-v="stable">\u2190 Roster</button><div class="who">${avatarO(g)}<div><h1>${flagHTML(g.country)} ${esc(g.name)}</h1><p class="muted">${g.arch?esc(g.arch)+'. ':''}Age ${ageOf(g.yr)}. ${tourOf(g)}. Overall ${Math.round(ovr(g.sk))}.</p><button class="btn sm" data-act="bkg" data-v="${g.id}">His books: spending and earnings</button></div></div>${picker}</section>`;
   if(g.retired)return head+coachMine(g);
   if(!ui.myRep||ui.myRep.id!==g.id)loadMyReport(g.id);
   const scout=`<section class="sec"><h2>Scouting report</h2>${reportBody(g,ui.myRep&&ui.myRep.id===g.id?ui.myRep.r:null)}</section>`;
@@ -233,6 +233,7 @@ ${own.length||cown.length?`<section class="sec mine-list"><h2>Your listings</h2>
 <section class="sec"><h2>Coaches for sale</h2><p class="muted small">Retired players who coach. A coach doesn't take a roster place: he teaches your golfers for free and earns his lesson fee from other rosters. He'll never play again, so he costs less than a player.</p>
  ${cl.length?`<div class="cgrid">${cl.map(c=>{const o=c.cr.o||{s:0,m:0,l:0,x:0};return `<div class="ccard"><div class="chead"><b>${flagHTML(c.country)}${esc(c.name)}</b><span class="muted small">${c.manager_id?`Sold by ${esc(c.stable||'a manager')} <span class="tag">Manager</span>`:esc(c.stable||'Computer coach')}</span></div><div class="cbars">${[['s','Short'],['m','Irons'],['l','Long'],['x','Head']].map(([u,l])=>`<span>${l}</span><span class="track"><i style="width:${o[u]||0}%;background:${barC(o[u]||0)}"></i></span><b>${o[u]??'\u2013'}</b>`).join('')}</div><p class="small">Coaching overall <b>${Math.round(coOvrC(o))}</b>. Lesson fee ${fmt$(c.cr.price)}; ${c.cr.given||0} lessons given. Worth about ${fmt$(coachValC(o))}.</p><div class="cfoot"><b>${fmt$(c.ask)}</b>${buyBtn(c,false,'Hire him')}</div></div>`;}).join('')}</div>`:'<p class="muted">No coaches for sale right now. A computer coach comes up for sale most hours.</p>'}</section>`;},
 guide:()=>guideHTML(),
+books:()=>booksHTML(),
 league:()=>leagueHTML(),
 mgr:()=>mgrHTML(),
 player:()=>playerHTML(),
@@ -1345,6 +1346,51 @@ ${co.length?`<section class="sec"><h2>Coaches</h2><div class="shop">${co.map(c=>
 function reportBody(g,R){if(!R)return '<p class="muted">Asking the scouts\u2026</p>';if(R.err)return `<p class="muted">${esc(R.err)}</p>`;
   return `<p class="muted small">How high the scouts think he can go in each area (A is the highest, then B, C, D, and F the lowest), with his rating now. They're right most of the time.</p><div class="gfacts">${'smlx'.split('').map(u=>`<div><b class="grade g${R[u].grade}">${R[u].grade}</b><span><b style="font-size:.95rem">${UMB[u]}</b><br>Now ${Math.round(um(g.sk,u))}</span></div>`).join('')}</div>`;}
 async function loadMyReport(id){ui.myRep={id,r:null};try{const r=await call('report',{id});ui.myRep={id,r:r.report};}catch(e){ui.myRep={id,r:{err:e.message}};}if(ui.view==='golfer')render();}
+/* ---------- the books: what every golfer has cost and earned you, and the ledger behind it ---------- */
+const BKA=[['s','Short game'],['m','Irons'],['l','Long game'],['x','Head']];
+async function loadBooks(force){if(ui.bkLoading||(!force&&ui.books&&Date.now()-ui.books.at<60000))return;ui.bkLoading=true;
+  const rows=[];try{for(let from=0;from<20000;from+=1000){const {data,error}=await SB.from('ledger').select('id,amount,kind,note,at,golfer_id,area').eq('manager_id',D.user.id).order('at',{ascending:false}).range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;}}catch(e){ui.bkLoading=false;ui.books={at:Date.now(),rows,err:e.message,gs:{}};if(ui.view==='books')render();return;}
+  const gs={};D.golfers.forEach(g=>gs[g.id]=g);const need=[...new Set(rows.map(r=>r.golfer_id).filter(id=>id&&!gs[id]))];
+  for(let i=0;i<need.length;i+=150){const {data}=await SB.from('golfers').select('id,name,country,manager_id,stable,retired,tour,yr,cr').in('id',need.slice(i,i+150));(data||[]).forEach(g=>gs[g.id]=g);}
+  ui.books={at:Date.now(),rows,gs};ui.bkLoading=false;if(ui.view==='books')render();}
+// one golfer's (or the whole roster's) profit and loss, from his ledger lines
+function bkSum(rows){const z={buy:0,train:0,ta:{s:0,m:0,l:0,x:0,old:0},clubs:0,caddy:0,entry:0,prize:0,bonus:0,nil:0,coach:0,sold:0,other:0,n:rows.length};
+  for(const r of rows){const a=r.amount;switch(r.kind){
+    case 'transfer':case 'recruit':if(a<0)z.buy-=a;else z.sold+=a;break;
+    case 'lesson':z.train-=a;z.ta[r.area&&z.ta[r.area]!==undefined&&r.area!=='old'?r.area:'old']-=a;break;
+    case 'gear':if(r.area==='x')z.caddy-=a;else z.clubs-=a;break;
+    case 'entry':z.entry-=a;break;case 'prize':z.prize+=a;break;case 'bonus':z.bonus+=a;break;case 'nil':z.nil+=a;break;case 'coaching':z.coach+=a;break;
+    default:z.other+=a;}}
+  z.spent=z.buy+z.train+z.clubs+z.caddy+z.entry;z.earned=z.prize+z.bonus+z.nil+z.coach+z.sold;z.net=z.earned-z.spent+z.other;return z;}
+const bkNow=g=>!g?'':g.manager_id!==D.user.id?(g.retired?'Retired':`Now with ${g.stable||'another roster'}`):g.retired?'Your coach':isCol(g.tour)?'College':T(g.tour).name;
+const bkMoney=(v,sign)=>v?`<span class="${sign&&v<0?'neg':sign&&v>0?'pos':''}">${sign&&v>0?'+':''}${fmt$(v)}</span>`:'<span class="muted">–</span>';
+const BKK=[['all','Everything'],['train','Training'],['gear','Clubs & caddy'],['entry','Entry fees'],['win','Winnings & bonuses'],['transfer','Buying & selling'],['other','Other']];
+const bkKind=r=>r.kind==='lesson'?'train':r.kind==='gear'?'gear':r.kind==='entry'?'entry':['prize','bonus','nil','coaching'].includes(r.kind)?'win':['transfer','recruit'].includes(r.kind)?'transfer':'other';
+const bkLabel=r=>r.kind==='lesson'?`Lesson${r.area&&UMBK(r.area)?' · '+UMBK(r.area):''}`:r.kind==='gear'?(r.area==='x'?'Caddy':'Clubs'):{entry:'Entry fee',prize:'Prize money',bonus:'Bonus',nil:'NIL deal',coaching:'Coaching fee',transfer:'Transfer',recruit:'Signing fee',refund:'Refund',admin:'Commissioner'}[r.kind]||r.kind;
+const UMBK=u=>(BKA.find(x=>x[0]===u)||[])[1];
+function booksHTML(){loadBooks();const B=ui.books;
+  const intro=`<section class="intro"><p class="eyebrow">${esc(D.me.name)}</p><h1>Books</h1><p class="lede">Every dollar you've spent on your golfers and every dollar they've brought in, golfer by golfer, with the full ledger underneath.</p></section>`;
+  if(!B)return intro+'<section class="sec"><p class="muted">Loading your books…</p></section>';
+  if(B.err)return intro+`<section class="sec"><p class="hand">Couldn't load the ledger: ${esc(B.err)}</p></section>`;
+  const by={};B.rows.forEach(r=>{(by[r.golfer_id||'none']??=[]).push(r);});
+  const ids=Object.keys(by).filter(k=>k!=='none'&&B.gs[k]);
+  const list=ids.map(id=>({g:B.gs[id],z:bkSum(by[id])})).sort((a,b)=>(b.g.manager_id===D.user.id)-(a.g.manager_id===D.user.id)||b.z.spent-a.z.spent);
+  const all=bkSum(ids.flatMap(id=>by[id])),sel=ui.bkg&&B.gs[ui.bkg]?ui.bkg:null,one=sel?bkSum(by[sel]||[]):null,Z=one||all,g1=sel?B.gs[sel]:null;
+  const tmax=Math.max(1,...BKA.map(([u])=>Z.ta[u]),Z.ta.old);
+  const card=`<section class="sec bk-top">
+  <div class="row bk-h"><h2>${g1?`${flagHTML(g1.country)}${esc(g1.name)}`:'All your golfers'}</h2>${g1?`<span class="muted small">${esc(bkNow(g1))}</span><button class="btn sm" data-act="bkg" data-v="">← All golfers</button>${g1.manager_id===D.user.id?`<button class="btn sm" data-act="golfer" data-v="${g1.id}">His page</button>`:''}`:''}</div>
+  <div class="bk-pl"><div><span>Spent</span><b class="neg">${fmt$(Z.spent)}</b></div><div><span>Brought in</span><b class="pos">${fmt$(Z.earned)}</b></div><div><span>${Z.net>=0?'Profit':'Loss'}</span><b class="${Z.net>=0?'pos':'neg'}">${Z.net>=0?'+':''}${fmt$(Z.net)}</b></div></div>
+  <div class="bk-cols"><div class="bk-box"><h3>Spending</h3><dl>
+   <dt>${g1?'Bought him':'Buying golfers'}</dt><dd>${bkMoney(Z.buy)}</dd><dt>Training (lessons)</dt><dd>${bkMoney(Z.train)}</dd><dt>Clubs</dt><dd>${bkMoney(Z.clubs)}</dd><dt>Caddies</dt><dd>${bkMoney(Z.caddy)}</dd><dt>Entry fees</dt><dd>${bkMoney(Z.entry)}</dd><dt class="tot">Total</dt><dd class="tot">${bkMoney(Z.spent)}</dd></dl></div>
+   <div class="bk-box"><h3>Income</h3><dl><dt>Prize money</dt><dd>${bkMoney(Z.prize)}</dd><dt>Bonuses</dt><dd>${bkMoney(Z.bonus)}</dd><dt>NIL deals</dt><dd>${bkMoney(Z.nil)}</dd>${Z.coach?`<dt>Coaching fees</dt><dd>${bkMoney(Z.coach)}</dd>`:''}<dt>${g1?'Sold him':'Selling golfers'}</dt><dd>${bkMoney(Z.sold)}</dd><dt class="tot">Total</dt><dd class="tot">${bkMoney(Z.earned)}</dd></dl></div>
+   <div class="bk-box"><h3>Training by area</h3><div class="bk-bars">${BKA.map(([u,l])=>`<span>${l}</span><span class="track"><i style="width:${Z.ta[u]/tmax*100}%"></i></span><b>${fmt$(Z.ta[u])}</b>`).join('')}${Z.ta.old?`<span class="muted">Before Dec 3</span><span class="track"><i class="old" style="width:${Z.ta.old/tmax*100}%"></i></span><b>${fmt$(Z.ta.old)}</b>`:''}</div><p class="muted small">Lessons are tagged by area from Dec 3 on. Older lessons weren't, so they sit in their own line.</p></div></div></section>`;
+  const tbl=sel?'':`<section class="sec"><h2>Golfer by golfer</h2><p class="muted small">Tap a golfer for his own books and ledger. Golfers you've sold stay on the list: what they cost and earned while they were yours.</p><div class="scroll"><table class="tbl bk-tbl"><thead><tr><th>Golfer</th><th class="num">Bought</th><th class="num">Training</th><th class="num">Clubs</th><th class="num">Caddy</th><th class="num">Entries</th><th class="num">Brought in</th><th class="num">Sold</th><th class="num">Net</th></tr></thead><tbody>${list.map(({g,z})=>`<tr class="${g.manager_id===D.user.id?'':'gone'}"><td><button class="linkbtn" data-act="bkg" data-v="${g.id}">${flagHTML(g.country)}${esc(g.name)}</button><small class="age">${esc(bkNow(g))}</small></td><td class="num">${bkMoney(z.buy)}</td><td class="num">${bkMoney(z.train)}</td><td class="num">${bkMoney(z.clubs)}</td><td class="num">${bkMoney(z.caddy)}</td><td class="num">${bkMoney(z.entry)}</td><td class="num">${bkMoney(z.prize+z.bonus+z.nil+z.coach)}</td><td class="num">${bkMoney(z.sold)}</td><td class="num"><b>${bkMoney(z.net,true)}</b></td></tr>`).join('')}</tbody><tfoot><tr><td><b>All golfers</b></td><td class="num">${bkMoney(all.buy)}</td><td class="num">${bkMoney(all.train)}</td><td class="num">${bkMoney(all.clubs)}</td><td class="num">${bkMoney(all.caddy)}</td><td class="num">${bkMoney(all.entry)}</td><td class="num">${bkMoney(all.prize+all.bonus+all.nil+all.coach)}</td><td class="num">${bkMoney(all.sold)}</td><td class="num"><b>${bkMoney(all.net,true)}</b></td></tr></tfoot></table></div>
+  ${by.none?(()=>{const n=bkSum(by.none),team=by.none.filter(r=>r.kind==='entry'||r.kind==='prize').reduce((a,r)=>a+r.amount,0),rest=by.none.reduce((a,r)=>a+r.amount,0)-team;return `<p class="muted small">Not tied to one golfer: team events ${bkMoney(team,true)}${rest?`, refunds and commissioner changes ${bkMoney(rest,true)}`:''}. These are in the ledger below but not in the golfer totals.</p>`;})():''}</section>`;
+  const k=ui.bkk||'all',L=(sel?by[sel]||[]:B.rows).filter(r=>k==='all'||bkKind(r)===k),lim=ui.bklim||100;
+  const ledger=`<section class="sec"><h2>Ledger${g1?` · ${esc(g1.name)}`:''}</h2><div class="row" style="justify-content:flex-start;flex-wrap:wrap">${BKK.map(([v,l])=>`<button class="btn sm${k===v?' on':''}" data-act="bkk" data-v="${v}">${l}</button>`).join('')}</div>
+  ${L.length?`<div class="scroll tall"><table class="tbl bk-led"><thead><tr><th>When</th>${sel?'':'<th>Golfer</th>'}<th>What</th><th>Details</th><th class="num">Amount</th></tr></thead><tbody>${L.slice(0,lim).map(r=>{const g=r.golfer_id&&B.gs[r.golfer_id];return `<tr><td class="small nowrap">${new Date(r.at).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/New_York'})}</td>${sel?'':`<td class="small">${g?`<button class="linkbtn" data-act="bkg" data-v="${g.id}">${esc(g.name)}</button>`:'<span class="muted">–</span>'}</td>`}<td class="small">${esc(bkLabel(r))}</td><td class="small">${esc(r.note||'')}</td><td class="num">${bkMoney(r.amount,true)}</td></tr>`;}).join('')}</tbody></table></div>
+  <p class="muted small">${L.length>lim?`Showing the latest ${lim} of ${L.length}. <button class="linkbtn" data-act="bkmore">Show more</button>`:`${L.length} line${L.length===1?'':'s'}.`} Total ${bkMoney(L.reduce((a,r)=>a+r.amount,0),true)}.</p>`:'<p class="muted">Nothing here yet.</p>'}</section>`;
+  return intro+card+tbl+ledger;}
 /* ---------- a golfer's full profile: for the market (with a scouting report) or anyone you click ---------- */
 const barC=v=>{v=Math.round(v);return v>=75?'var(--good)':v>=60?'var(--mid)':'var(--bad)';};
 async function loadPlayer(id){ui.pl=null;ui.rep=null;const {data}=await SB.from('golfers').select('*').eq('id',id).maybeSingle();ui.pl=data;
@@ -1365,10 +1411,10 @@ ${seasons.length?`<h3>Seasons</h3><div class="scroll"><table class="tbl"><thead>
 /* ---------- render and events ---------- */
 function keepScroll(fn){const bs=document.getElementById('bscroll'),top=bs?bs.scrollTop:0,y=window.scrollY,cl=document.getElementById('cplist'),ctop=cl?cl.scrollTop:0;fn();const b2=document.getElementById('bscroll');if(b2&&top)b2.scrollTop=top;const c2=document.getElementById('cplist');if(c2&&ctop)c2.scrollTop=ctop;if(Math.abs(window.scrollY-y)>2)window.scrollTo(0,y);}
 function route(){const v=ui.view;if(['loading','auth','join'].includes(v))return '';
-  return '#'+(v==='board'&&ui.ev?'board/'+ui.ev+(ui.watch?'/'+ui.watch:''):(v==='golfer'||v==='range')&&ui.sel?v+'/'+ui.sel:v==='mgr'&&ui.mid?'mgr/'+ui.mid:v==='player'&&ui.pid?'player/'+ui.pid:(v==='standings'||v==='events')&&ui.tour?v+'/'+ui.tour:v);}
+  return '#'+(v==='board'&&ui.ev?'board/'+ui.ev+(ui.watch?'/'+ui.watch:''):(v==='golfer'||v==='range')&&ui.sel?v+'/'+ui.sel:v==='mgr'&&ui.mid?'mgr/'+ui.mid:v==='player'&&ui.pid?'player/'+ui.pid:v==='books'&&ui.bkg?'books/'+ui.bkg:(v==='standings'||v==='events')&&ui.tour?v+'/'+ui.tour:v);}
 function applyRoute(){const h=decodeURIComponent(location.hash.slice(1));if(!h||h.includes('=')||!D.me)return false;const [v,a,b]=h.split('/');
   if(!V[v]||['loading','auth','join'].includes(v)||(v==='admin'&&!D.me.is_admin))return false;
-  if(v==='coaches')ui.view='range';else if(v==='stable'&&a){ui.view='golfer';ui.sel=a;}else ui.view=v;if((v==='golfer'||v==='range')&&a)ui.sel=a;if(v==='mgr'){if(!a)return false;ui.mid=a;loadMgr(a);}if(v==='player'){if(!a)return false;ui.pid=a;ui.from='market';loadPlayer(a);}if((v==='standings'||v==='events')&&a)ui.tour=a;
+  if(v==='coaches')ui.view='range';else if(v==='stable'&&a){ui.view='golfer';ui.sel=a;}else ui.view=v;if((v==='golfer'||v==='range')&&a)ui.sel=a;if(v==='mgr'){if(!a)return false;ui.mid=a;loadMgr(a);}if(v==='player'){if(!a)return false;ui.pid=a;ui.from='market';loadPlayer(a);}if(v==='books'){ui.bkg=a||null;}if((v==='standings'||v==='events')&&a)ui.tour=a;
   if(v==='board'){if(!a)return false;ui.ev=a;ui.watch=b||null;ui.anim=null;ui.board=null;
     loadBoard().then(()=>{const e=evNow();if(e&&phase(e)==='open')return loadPreview(e).then(render);render();});}
   return true;}
@@ -1379,7 +1425,7 @@ function render(){nav();const v=document.getElementById('view');const f=V[ui.vie
   if(ui.view==='board'&&ui.watch&&document.getElementById('cv'))startLoop();
   if(ui.view==='board'&&ui.mpw&&document.getElementById('mcv')){mFit();if(ui.ma&&ui.ma.key===ui.mpw){mHUD();mSide();mPaintFeed();}mpSync();}
   const af=document.getElementById('authForm');if(af)af.onsubmit=ev=>{ev.preventDefault();submitAuth();};}
-function go(v){if(v==='league')ui.league=null;const pv=ui.view;ui.view=v;ui.err='';ui.msg='';ui.confirm=null;if(v!=='board'){ui.ev=null;ui.board=null;ui.watch=null;}if(v==='standings'){ui.stand=null;if(pv!=='player')ui.sseason=null;}render();window.scrollTo(0,0);}
+function go(v){if(v==='league')ui.league=null;const pv=ui.view;ui.view=v;ui.err='';ui.msg='';ui.confirm=null;if(v!=='board'){ui.ev=null;ui.board=null;ui.watch=null;}if(v==='books'){ui.bkg=null;ui.bkk='all';ui.bklim=100;loadBooks(true);}if(v==='standings'){ui.stand=null;if(pv!=='player')ui.sseason=null;}render();window.scrollTo(0,0);}
 const val=id=>{const n=document.getElementById(id);return n?n.value:'';};
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,v=b.dataset.v;
   if(a==='go')return go(v);
@@ -1397,6 +1443,9 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   if(a==='pcolor'){ui.pros.color=+v;return render();}
   if(a==='tour'){ui.tour=v;return render();}
   if(a==='stour'){ui.tour=v;ui.stand=null;return render();}
+  if(a==='bkg'){ui.bkg=v||null;ui.bkk='all';ui.bklim=100;if(ui.view!=='books'){ui.view='books';loadBooks(true);}render();window.scrollTo(0,0);return;}
+  if(a==='bkk'){ui.bkk=v;ui.bklim=100;return render();}
+  if(a==='bkmore'){ui.bklim=(ui.bklim||100)+200;return render();}
   if(a==='sseason'){ui.sseason=+v;ui.stand=null;return render();}
   if(a==='payAll'){ui.payAll=!ui.payAll;return render();}
   if(a==='fullBoard'){ui.full=!ui.full;return render();}
