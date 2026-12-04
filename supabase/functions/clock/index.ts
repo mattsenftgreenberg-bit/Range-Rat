@@ -5,7 +5,7 @@
 import {
   sb, E, settings, clockSecretOk, json, CORS, etParts, etDate, etInstant, TORDER, RIVALS, rawCo, coLift, coachRatings,
   fairPrice, coachValue, fameOf, pBook, golferRow, insertGolfers, marketProspect, valueOf, canSell, saleChanceDay, cash, addNews,
-  addSkill, trainOnce, fmt$, lesson, ageOf, classOf, seasonal, collegeOffers, Y, aiWorth, aiAsk, r500, dayMood,
+  addSkill, trainOnce, fmt$, lesson, ageOf, classOf, seasonal, collegeOffers, Y, aiWorth, aiAsk, r500, dayMood, worthOf,
 } from '../_shared/common.ts';
 
 const ZONE = Math.round(E.FIELD * 0.2);
@@ -857,7 +857,7 @@ async function hourly(s: any, done: string[]) {
       const tour = E.pick(MARKET_TOURS);
       if (!byTour.has(tour)) byTour.set(tour, await regularsOn(tour, w.season));
       const g = byTour.get(tour)!.pop(); if (!g) continue;
-      const rec = await recordFor(g, w.season), ask = Math.round(valueOf(g.sk, g.yr) * (0.85 + Math.random() * 0.45) / 500) * 500;
+      const rec = await recordFor(g, w.season), ask = Math.round((await aiWorth(g)) * (0.85 + Math.random() * 0.45) / 500) * 500;
       await sb.from('golfers').update({ ask, listed_at: new Date(Date.now() + added).toISOString(), ...rec }).eq('id', g.id);
       const { data: sec } = await sb.from('golfer_secrets').select('ce').eq('golfer_id', g.id).maybeSingle();
       const room = sec?.ce ? Object.keys(g.sk).reduce((a, k) => a + (sec.ce[k] - g.sk[k]), 0) / Object.keys(g.sk).length : 0;
@@ -869,7 +869,7 @@ async function hourly(s: any, done: string[]) {
     const rows: any[] = [], sx: any[] = [];
     for (let i = 0; i < want; i++) {
       const [tour, yr, mu] = E.pick(MARKET_KINDS), m = marketProspect(tour, yr, mu + Math.round(E.gauss() * 2), s.market_prodigy_pct);
-      const ask = Math.round(valueOf(m.p.sk, yr) * (0.85 + Math.random() * 0.45) / 500) * 500;
+      const ask = Math.round(worthOf({ sk: m.p.sk, yr, eq: {} }, m.p.ce) * (0.85 + Math.random() * 0.45) / 500) * 500;
       rows.push(golferRow({ ...m, arch: m.p.arch, sk: m.p.sk }, { stable: E.pick(RIVALS), career: true, ask, listed_at: new Date().toISOString(), color: Math.floor(Math.random() * 6) }));
       sx.push({ ce: m.p.ce, peak: m.p.peak, agg: m.p.agg });
     }
@@ -891,6 +891,7 @@ async function hourly(s: any, done: string[]) {
   const add = Math.max(0, s.ai_coaches - (nc || 0));
   if (add) { const cs = Array.from({ length: add }, () => aiCoachRow(Math.floor(Math.random() * 1e9), s.lessons_per_day)); await insertGolfers(cs.map((c) => c.row), cs.map((c) => c.sec)); }
   done.push(`market: ${drop.length} out, ${added} in${regs ? ' (tour regulars)' : ''}${add ? `; ${add} new coaches` : ''}`);
+  await refreshValues(done);
   await aiBuys(s, done);
   await aiOffers(s, done);
   await aiLessons(s, done);
@@ -960,8 +961,8 @@ async function dailyRefresh(s: any, done: string[]) {
   // the transfer market: rival coaches buy listed golfers, and list a few of their own
   const { data: listed } = await sb.from('golfers').select('id,name,manager_id,sk,yr,ask,tour').not('manager_id', 'is', null).not('ask', 'is', null).eq('retired', false);
   for (const g of listed || []) {
-    const val = valueOf(g.sk, g.yr);
-    if (canSell(g) && g.ask > (await aiWorth(g)) * 1.75) say(g.manager_id, `No roster will go near ${fmt$(g.ask)} for ${g.name}. The market has him at ${fmt$(val)}.`);
+    const val = await aiWorth(g);
+    if (canSell(g) && g.ask > val * 1.75) say(g.manager_id, `No roster will go near ${fmt$(g.ask)} for ${g.name}. The market has him at ${fmt$(val)}.`);
   }
   for (const mid in news) await addNews(mid, news[mid]);
   done.push(`daily refresh: ${(gs || []).length} golfers, ${(cs || []).length} coaches`);
@@ -1063,6 +1064,24 @@ async function aiOffers(s: any, done: string[]) {
     }
   }
   if (n) done.push(`rival offers: ${n}`);
+}
+// Once an hour: every active golfer's market value, from his level, room to grow, age and gear.
+async function refreshValues(done: string[]) {
+  const ce = new Map<string, any>();
+  for (let from = 0; ; from += 1000) {
+    const { data } = await sb.from('golfer_secrets').select('golfer_id,ce').range(from, from + 999);
+    for (const r of data || []) ce.set(r.golfer_id, r.ce);
+    if (!data || data.length < 1000) break;
+  }
+  const rows: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data } = await sb.from('golfers').select('id,sk,yr,eq').eq('retired', false).range(from, from + 999);
+    for (const g of data || []) rows.push({ id: g.id, val: worthOf(g, ce.get(g.id)) });
+    if (!data || data.length < 1000) break;
+  }
+  let n = 0;
+  for (let i = 0; i < rows.length; i += 500) { const { data } = await sb.rpc('set_vals', { rows: rows.slice(i, i + 500) }); n += data || 0; }
+  done.push(`values: ${rows.length} golfers, ${n} changed`);
 }
 // Once an hour: rival rosters look over the golfers and coaches managers have listed, and buy the ones worth the price.
 // They judge a golfer by what he could become, not just what he is.

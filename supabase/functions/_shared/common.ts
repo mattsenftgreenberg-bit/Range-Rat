@@ -83,16 +83,34 @@ export function valueOf(sk: any, yr: number) {
   const o = E.ovr(sk), a = yr <= 3 ? [0.1, 0.14, 0.18][yr - 1] : yr <= 7 ? [0.2, 0.3, 0.45, 0.7][yr - 4] : yr <= 15 ? 1.15 - (yr - 8) * 0.02 : yr <= 23 ? 1 - (yr - 15) * 0.07 : Math.max(0.04, 0.3 - (yr - 24) * 0.03);
   return Math.max(1000, Math.round(50000 * Math.pow(5, (o - 64) / 6) * a / 500) * 500);
 }
+// ---- what a golfer is worth: the earnings he can expect over the rest of his career ----
+// His rating is projected toward his ceiling until his peak (career year 13, age 27), then eases down after year 18.
+// Each year's earning power grows fast with rating; college and senior years earn less; nearer years count more.
+const PEAK_YR = 13, DISC = 0.87;
+const stageEarn = (y: number) => (y <= 3 ? 0.05 : y <= 7 ? 0.25 : y <= 23 ? 1 : 0.45);
+function careerPV(o0: number, oc: number, yr: number) {
+  let pv = 0, d = 1;
+  for (let y = Math.max(1, yr); y <= 33 && y < yr + 12; y++) {
+    const grow = y <= PEAK_YR ? Math.min(1, (y - yr + 1) / Math.max(1, PEAK_YR - yr + 1)) : 1;
+    let o = o0 + Math.max(0, oc - o0) * grow * 0.85; // buyers don't bank on all of it
+    if (y > 18) o -= (y - 18) * 0.6;
+    pv += stageEarn(y) * Math.pow(5, (o - 64) / 6) * d; d *= DISC;
+  }
+  return pv;
+}
+const PV_REF = careerPV(64, 64, 10); // a 64-rated golfer in his prime with no room left is worth $55,000
+export const gearValue = (eq: any) => ['s', 'm', 'l', 'x'].reduce((a, u) => a + EQC.slice(0, (eq || {})[u] || 0).reduce((b, c) => b + c, 0), 0);
+export function worthOf(g: any, ce?: any) {
+  const o0 = E.ovr(g.sk), oc = ce ? Math.max(o0, E.ovr({ ...g.sk, ...Object.fromEntries(Object.keys(g.sk).map((k) => [k, Math.max(g.sk[k], ce[k] ?? g.sk[k])])) })) : o0;
+  return Math.max(1000, Math.round((55000 * careerPV(o0, oc, g.yr) / PV_REF + gearValue(g.eq) * 0.5) / 500) * 500);
+}
 export const canSell = (g: any) => g.yr >= 4; // college freshmen and up
 export const r500 = (n: number) => Math.max(500, Math.round(n / 500) * 500);
 // What a rival roster thinks a golfer is worth: today's value, pulled halfway toward what he could become.
 export async function aiWorth(g: any) {
-  const V = valueOf(g.sk, g.yr);
   const { data: sec } = await sb.from('golfer_secrets').select('ce').eq('golfer_id', g.id).maybeSingle();
-  if (!sec?.ce) return V;
-  const m: any = {};
-  for (const k in g.sk) m[k] = g.sk[k] + Math.max(0, (sec.ce[k] ?? g.sk[k]) - g.sk[k]) * 0.5;
-  return Math.max(V, Math.round((V + valueOf(m, g.yr)) / 2));
+  if (!g.eq) { const { data: x } = await sb.from('golfers').select('eq').eq('id', g.id).maybeSingle(); g = { ...g, eq: x?.eq }; }
+  return worthOf(g, sec?.ce);
 }
 // a steady per-golfer, per-day mood (0..1), so asking twice the same day gets the same answer
 export const dayMood = (id: string, salt = '') => E.mulberry32(E.hash(id + etDate() + salt))();

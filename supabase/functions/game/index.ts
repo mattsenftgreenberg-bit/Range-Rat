@@ -3,7 +3,7 @@
 import {
   sb, E, settings, json, CORS, cash, addNews, fmt$, valueOf, canSell, coachRatings, rawCo, fairPrice, fameOf,
   golferRow, insertGolfers, COLLEGE_TOUR, trainOnce, lesson, EQC, coOvr, DEFAULTS,
-  gradeOf, r500, aiAsk,
+  gradeOf, r500, aiAsk, aiWorth, RIVALS,
 } from '../_shared/common.ts';
 
 class Oops extends Error {}
@@ -291,7 +291,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
   async quicksell({ uid, b }) {
     const g = await myGolfer(uid, b.id);
     if (!canSell(g)) no('Junior Tour golfers can’t be sold until they reach college.');
-    const price = Math.round(valueOf(g.sk, g.yr) * 0.6 / 100) * 100, rival = E.pick(['Halcyon Sports', 'Old Orchard Golf', 'Bayshore Stable', 'Ironwood Academy']);
+    const price = Math.round((await aiWorth(g)) * 0.6 / 100) * 100, rival = E.pick(RIVALS);
     const { data: claimed } = await sb.from('golfers').update({ manager_id: null, stable: rival, ask: null, listed_at: null, coach_id: null, orders: null }).eq('id', g.id).eq('manager_id', uid).select('id');
     if (!claimed?.length) no('Try that again.');
     await cash(uid, price, 'transfer', `Quick sale: ${g.name} to ${rival}`);
