@@ -431,7 +431,10 @@ const A: Record<string, (c: any) => Promise<any>> = {
   },
   async managers({ uid }) {
     const { data } = await sb.from('managers').select('id,name').neq('id', uid).order('name');
-    return { managers: data || [] };
+    const { data: gs } = await sb.from('golfers').select('manager_id').in('manager_id', (data || []).map((m: any) => m.id)).eq('retired', false);
+    const n: Record<string, number> = {};
+    for (const g of gs || []) n[g.manager_id] = (n[g.manager_id] || 0) + 1;
+    return { managers: (data || []).map((m: any) => ({ ...m, n: n[m.id] || 0 })) };
   },
   async report({ uid, b }) {
     const { data: g } = await sb.from('golfers').select('id,name,manager_id,ask,sk,retired').eq('id', b.id).maybeSingle();
