@@ -1,0 +1,3 @@
+-- Applied as migration "offer_transfer_coaches": offer_transfer() also moves coaches (retired golfers with a coaching record),
+-- writing "Hired coach X" / "Sold coach X to Y"; ledger_golfer() reads "Sold coach X to Y".
+-- See the live definitions in the database; this file records the change.

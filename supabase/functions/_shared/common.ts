@@ -27,7 +27,7 @@ export const DEFAULTS: Record<string, any> = {
   weekends: true,
   market_size: 14, market_new: 4, ai_coaches: 30, market_prodigy_pct: 1,
   ace_bonus: 100000, market_coaches: 3,
-  ai_offer_chance: 0.04, offer_hours: 48, ai_lessons_mult: 1,
+  ai_offer_chance: 0.04, offer_hours: 48, ai_lessons_mult: 1, ai_coach_offer_chance: 0.03,
   du_on: true, du_fee_a: 5000, du_fee_b: 25000, du_fee_c: 150000, du_places: 60,
   mp_hole_mult: 1.9, tm_on: true, tm_fee_jr: 1000, tm_fee_col: 2000, tm_fee_p3: 4000, tm_fee_c2: 5000, tm_fee_p2: 8000, tm_fee_c1: 12000, tm_fee_p1: 20000, tm_hole_mult: 4.5, tm_size: 2,
   mp_on: true, mp_fee_jr: 250, mp_fee_col: 500, mp_fee_p3: 1000, mp_fee_c2: 1250, mp_fee_p2: 2000, mp_fee_c1: 3000, mp_fee_p1: 5000, mp_base: 0,
@@ -41,7 +41,9 @@ export async function settings() {
 }
 
 export const TORDER = ['jr', 'col0', 'p3', 'p2', 'p1', 'c2', 'c1'];
-export const RIVALS = ['Halcyon Sports', 'Old Orchard Golf', 'Bayshore Stable', 'Ironwood Academy', 'Tenth Tee Management', 'Dunmore Golf Group', 'Pinecrest Athletes', 'Fairway Partners'];
+// The computer's rosters. Every golfer no manager owns belongs to one of them.
+export const RIVALS = ['Halcyon Sports', 'Old Orchard Golf', 'Bayshore Stable', 'Ironwood Academy', 'Tenth Tee Management', 'Dunmore Golf Group', 'Pinecrest Athletes', 'Fairway Partners',
+  'Copperleaf Golf', 'Redtail Management', 'Harborview Athletes', 'Stonebridge Golf Group', 'Bluewater Sports', 'Meadowlark Stable', 'Summit Line Golf', 'Westwind Partners'];
 export const SESSIONS_NAME: Record<string, string> = { s: 'Short game', m: 'Irons', l: 'Long game', x: 'Miscellaneous' };
 export const EQC = [8000, 40000, 200000];
 export const MAXG = 8;
@@ -98,7 +100,7 @@ export const dayMood = (id: string, salt = '') => E.mulberry32(E.hash(id + etDat
 export async function aiAsk(g: any) {
   const W = await aiWorth(g), m = dayMood(g.id, 'ask');
   if (g.ask) return Math.max(r500(W * 0.95), r500(g.ask * (0.88 + m * 0.1)));
-  return r500(W * (g.stable ? 1.2 : 1.08) * (0.95 + m * 0.15));
+  return r500(W * 1.15 * (0.95 + m * 0.15));
 }
 // chance a rival coach meets the asking price on a given day
 export const saleChanceDay = (ask: number, val: number, mult = 1) => {

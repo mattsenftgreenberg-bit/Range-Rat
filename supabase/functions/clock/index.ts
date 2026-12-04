@@ -73,14 +73,14 @@ async function fixedPools(season: number, tours: string[]) {
       E.pool('col0', 'J' + season).forEach((a: any, i: number) => {
         const yr = 1 + (i % 3), sk: any = {};
         for (const k in a.sk) sk[k] = Math.round(E.clamp(a.sk[k] - (a.yr - 1) * 3.5 - 10 + (yr - 1) * 2.5, 25, 99));
-        rows.push(golferRow({ ...a, college: null, sk, tour, yr }, { stable: null, career: false, pool_season: season, fatigue: 0, sessions: 0 }));
+        rows.push(golferRow({ ...a, college: null, sk, tour, yr }, { stable: E.pick(RIVALS), career: false, pool_season: season, fatigue: 0, sessions: 0 }));
         secs.push({ ce: sk, peak: a.peak, agg: a.agg });
       });
       continue;
     }
     const col = E.isCol(tour);
     for (const a of E.pool(tour, season)) {
-      rows.push(golferRow({ ...a, tour, yr: col ? a.yr + 3 : tour === 'c1' || tour === 'c2' ? Y.sen + Math.floor(Math.random() * 10) : Y.pro + Math.floor(Math.random() * 16) }, { stable: null, career: false, pool_season: col ? season : null, fatigue: 0, sessions: 0 }));
+      rows.push(golferRow({ ...a, tour, yr: col ? a.yr + 3 : tour === 'c1' || tour === 'c2' ? Y.sen + Math.floor(Math.random() * 10) : Y.pro + Math.floor(Math.random() * 16) }, { stable: E.pick(RIVALS), career: false, pool_season: col ? season : null, fatigue: 0, sessions: 0 }));
       secs.push({ ce: a.sk, peak: a.peak, agg: a.agg });
     }
   }
@@ -104,7 +104,7 @@ async function advanceBots(season: number, next: number) {
   const rows: any[] = [], secs: any[] = [];
   E.pool('col0', 'J' + next).filter((_: any, i: number) => i % 3 === 0).forEach((a: any) => {
     const sk: any = {}; for (const k in a.sk) sk[k] = Math.round(E.clamp(a.sk[k] - (a.yr - 1) * 3.5 - 10, 25, 99));
-    rows.push(golferRow({ ...a, college: null, sk, tour: 'jr', yr: 1 }, { stable: null, career: false, pool_season: next, fatigue: 0, sessions: 0 }));
+    rows.push(golferRow({ ...a, college: null, sk, tour: 'jr', yr: 1 }, { stable: E.pick(RIVALS), career: false, pool_season: next, fatigue: 0, sessions: 0 }));
     secs.push({ ce: sk, peak: a.peak, agg: a.agg });
   });
   await insertGolfers(rows, secs);
@@ -891,6 +891,7 @@ async function hourly(s: any, done: string[]) {
   const add = Math.max(0, s.ai_coaches - (nc || 0));
   if (add) { const cs = Array.from({ length: add }, () => aiCoachRow(Math.floor(Math.random() * 1e9), s.lessons_per_day)); await insertGolfers(cs.map((c) => c.row), cs.map((c) => c.sec)); }
   done.push(`market: ${drop.length} out, ${added} in${regs ? ' (tour regulars)' : ''}${add ? `; ${add} new coaches` : ''}`);
+  await aiBuys(s, done);
   await aiOffers(s, done);
   await aiLessons(s, done);
 }
@@ -960,12 +961,7 @@ async function dailyRefresh(s: any, done: string[]) {
   const { data: listed } = await sb.from('golfers').select('id,name,manager_id,sk,yr,ask,tour').not('manager_id', 'is', null).not('ask', 'is', null).eq('retired', false);
   for (const g of listed || []) {
     const val = valueOf(g.sk, g.yr);
-    if (canSell(g) && Math.random() < saleChanceDay(g.ask, val, s.sale_chance_mult)) {
-      const rival = E.pick(RIVALS);
-      await cash(g.manager_id, g.ask, 'transfer', `Sold ${g.name} to ${rival}`);
-      await sb.from('golfers').update({ manager_id: null, stable: rival, ask: null, listed_at: null, coach_id: null, career: true, orders: null }).eq('id', g.id);
-      say(g.manager_id, `${rival} met your price: ${g.name} is sold for ${fmt$(g.ask)}. He stays on the ${E.TOURS[g.tour].name}, so you'll still see him in the field.`);
-    } else if (g.ask > val * 1.45) say(g.manager_id, `No coach will go near ${fmt$(g.ask)} for ${g.name}. The market has him at ${fmt$(val)}.`);
+    if (canSell(g) && g.ask > (await aiWorth(g)) * 1.75) say(g.manager_id, `No roster will go near ${fmt$(g.ask)} for ${g.name}. The market has him at ${fmt$(val)}.`);
   }
   for (const mid in news) await addNews(mid, news[mid]);
   done.push(`daily refresh: ${(gs || []).length} golfers, ${(cs || []).length} coaches`);
@@ -1051,7 +1047,47 @@ async function aiOffers(s: any, done: string[]) {
     await addNews(g.manager_id, [`${rival} offered ${fmt$(amt)} for ${g.name}. Accept, decline or ask for more on your Roster page.`]);
     n++;
   }
+  // and for managers' coaches
+  const pc = (s.ai_coach_offer_chance ?? 0.03) / 24;
+  if (pc > 0) {
+    const { data: cs } = await sb.from('golfers').select('id,name,manager_id,stable,cr,ask').not('manager_id', 'is', null).eq('retired', true).not('cr', 'is', null);
+    for (const c of cs || []) {
+      if (busy.has(c.id) || !c.cr?.o || Math.random() >= pc) continue;
+      let amt = r500(coachValue(c.cr.o) * (0.85 + Math.random() * 0.35));
+      if (c.ask) amt = Math.min(amt, r500(c.ask * 0.97));
+      const rival = E.pick(RIVALS);
+      await sb.from('offers').insert({ golfer_id: c.id, from_mid: null, from_name: rival, to_mid: c.manager_id, to_name: c.stable || 'you', amount: amt, status: 'open',
+        expires_at: new Date(Date.now() + (s.offer_hours || 48) * 3600e3).toISOString() });
+      await addNews(c.manager_id, [`${rival} offered ${fmt$(amt)} for your coach ${c.name}. Accept, decline or ask for more on your Roster page.`]);
+      n++;
+    }
+  }
   if (n) done.push(`rival offers: ${n}`);
+}
+// Once an hour: rival rosters look over the golfers and coaches managers have listed, and buy the ones worth the price.
+// They judge a golfer by what he could become, not just what he is.
+async function aiBuys(s: any, done: string[]) {
+  const mult = s.sale_chance_mult ?? 1;
+  if (!(mult > 0)) return;
+  const { data: listed } = await sb.from('golfers').select('id,name,manager_id,stable,sk,yr,ask,tour,retired,cr').not('manager_id', 'is', null).not('ask', 'is', null);
+  const news: Record<string, string[]> = {};
+  let n = 0;
+  for (const g of listed || []) {
+    const coach = g.retired && g.cr?.o;
+    if (g.retired && !coach) continue;
+    if (!coach && !canSell(g)) continue;
+    const worth = coach ? coachValue(g.cr.o) * 1.1 : await aiWorth(g), r = g.ask / Math.max(1, worth);
+    const wk = E.clamp(1.95 - 1.08 * r, 0, 0.97), p = E.clamp((1 - Math.pow(1 - wk, 1 / (3.75 * 24))) * mult, 0, 0.5);
+    if (Math.random() >= p) continue;
+    const rival = E.pick(RIVALS), ask = g.ask;
+    const { data: ok } = await sb.rpc('offer_transfer', { gid: g.id, seller: g.manager_id, seller_stable: null, buyer: null, buyer_stable: rival, price: ask });
+    if (!ok) continue;
+    (news[g.manager_id] ??= []).push(coach ? `${rival} hired your coach ${g.name} for your asking price of ${fmt$(ask)}.`
+      : `${rival} met your price: ${g.name} is sold for ${fmt$(ask)}. He stays on the ${E.TOURS[g.tour]?.name || 'tour'}, so you'll still see him in the field.`);
+    n++;
+  }
+  for (const mid in news) await addNews(mid, news[mid]);
+  if (n) done.push(`rival purchases from the market: ${n}`);
 }
 // Once an hour: rival rosters book lessons with managers' coaches, if the price is fair.
 // These are extra: they never use up the coach's five lessons a day for real managers.
@@ -1066,14 +1102,19 @@ async function aiLessons(s: any, done: string[]) {
   for (const c of cs) {
     const cr = c.cr;
     if (!cr?.price || !cr.o) continue;
-    const fair = fairPrice(cr.o, fameOf(c)), perDay = E.clamp(2.5 * Math.pow(fair / cr.price, 2), 0, 4) * mult;
-    if (Math.random() >= perDay / 24) continue;
-    const pu = E.pick(pupils), area = 'smlx'.split('').sort((a, b) => cr.o[b] - cr.o[a])[0];
-    await cash(c.manager_id, cr.price, 'coaching', `${c.name}: lesson for ${pu.name} (${pu.stable})`, true, c.id, area);
+    // a fairly priced coach gets about six rival lessons a day; cheaper ones more, dear ones far fewer
+    const fair = fairPrice(cr.o, fameOf(c)), perHour = E.clamp(6 * Math.pow(fair / cr.price, 1.5), 0, 12) * mult / 24;
+    const k = Math.floor(perHour) + (Math.random() < perHour % 1 ? 1 : 0);
+    if (!k) continue;
+    const area = 'smlx'.split('').sort((a, b) => cr.o[b] - cr.o[a])[0];
+    for (let i = 0; i < k; i++) {
+      const pu = E.pick(pupils);
+      await cash(c.manager_id, cr.price, 'coaching', `${c.name}: lesson for ${pu.name} (${pu.stable})`, true, c.id, area);
+    }
     const fresh = (await sb.from('golfers').select('cr').eq('id', c.id).single()).data?.cr || cr;
-    fresh.given = (fresh.given || 0) + 1; fresh.earn = (fresh.earn || 0) + cr.price; fresh.ai = (fresh.ai || 0) + 1; fresh.aiEarn = (fresh.aiEarn || 0) + cr.price;
+    fresh.given = (fresh.given || 0) + k; fresh.earn = (fresh.earn || 0) + cr.price * k; fresh.ai = (fresh.ai || 0) + k; fresh.aiEarn = (fresh.aiEarn || 0) + cr.price * k;
     await sb.from('golfers').update({ cr: fresh }).eq('id', c.id);
-    n++;
+    n += k;
   }
   if (n) done.push(`rival lessons with managers' coaches: ${n}`);
 }
