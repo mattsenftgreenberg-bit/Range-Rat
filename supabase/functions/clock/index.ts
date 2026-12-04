@@ -5,7 +5,7 @@
 import {
   sb, E, settings, clockSecretOk, json, CORS, etParts, etDate, etInstant, TORDER, RIVALS, rawCo, coLift, coachRatings,
   fairPrice, coachValue, fameOf, pBook, golferRow, insertGolfers, marketProspect, valueOf, canSell, saleChanceDay, cash, addNews,
-  addSkill, trainOnce, fmt$, lesson, ageOf, classOf, seasonal, collegeOffers, Y,
+  addSkill, trainOnce, fmt$, lesson, ageOf, classOf, seasonal, collegeOffers, Y, aiWorth, aiAsk, r500, dayMood,
 } from '../_shared/common.ts';
 
 const ZONE = Math.round(E.FIELD * 0.2);
@@ -30,6 +30,7 @@ Deno.serve(async (req) => {
     await scheduleTeam(s, done);
     await topUpSeason(s, done);
     await hourly(s, done);
+    await offersTick(s, done);
     await backfillStats(done);
     await lockDue(s, done);
     await simNext(s, done); // one round per call keeps each call well inside its time limit
@@ -828,6 +829,8 @@ async function hourly(s: any, done: string[]) {
   const add = Math.max(0, s.ai_coaches - (nc || 0));
   if (add) { const cs = Array.from({ length: add }, () => aiCoachRow(Math.floor(Math.random() * 1e9), s.lessons_per_day)); await insertGolfers(cs.map((c) => c.row), cs.map((c) => c.sec)); }
   done.push(`market: ${drop.length} out, ${added} in${regs ? ' (tour regulars)' : ''}${add ? `; ${add} new coaches` : ''}`);
+  await aiOffers(s, done);
+  await aiLessons(s, done);
 }
 
 // ---------- the daily refresh ----------
@@ -882,6 +885,8 @@ async function dailyRefresh(s: any, done: string[]) {
   for (const c of cs || []) {
     const o = coachRatings(c, com.get(c.id) || rawCo(c.id)), cr = { ...c.cr, o }, fair = fairPrice(o, fameOf(c)), booked = Math.max(0, L - (cr.left ?? L));
     cr.last = booked;
+    if (c.manager_id && cr.ai) say(c.manager_id, `${c.name} coached ${cr.ai} golfer${cr.ai === 1 ? '' : 's'} from rival rosters yesterday: +${fmt$(cr.aiEarn || 0)}. Those lessons don't use up his daily five.`);
+    cr.ai = 0; cr.aiEarn = 0;
     if (!c.manager_id) {
       if (booked >= L) cr.price = Math.round(cr.price * 1.08 / 50) * 50;
       else if (booked === 0 && cr.price > fair) cr.price = Math.max(fair, Math.round(cr.price * 0.95 / 50) * 50);
@@ -902,6 +907,113 @@ async function dailyRefresh(s: any, done: string[]) {
   }
   for (const mid in news) await addNews(mid, news[mid]);
   done.push(`daily refresh: ${(gs || []).length} golfers, ${(cs || []).length} coaches`);
+}
+
+// ---------- offers ----------
+async function activeCount(mid: string) {
+  const { count } = await sb.from('golfers').select('id', { count: 'exact', head: true }).eq('manager_id', mid).eq('retired', false);
+  return count || 0;
+}
+const closeO = (o: any, status: string, extra: any = {}) => sb.from('offers').update({ status, decided_at: new Date().toISOString(), ...extra }).eq('id', o.id).in('status', ['open', 'countered']);
+// Each call: lapse old offers, and let rival rosters answer the ones that are due.
+async function offersTick(s: any, done: string[]) {
+  const now = new Date().toISOString(), news: Record<string, string[]> = {}, say = (mid: string, t: string) => (news[mid] ??= []).push(t);
+  const { data: old } = await sb.from('offers').select('*').in('status', ['open', 'countered']).lt('expires_at', now).limit(50);
+  const names = async (id: string) => { const { data } = await sb.from('golfers').select('name').eq('id', id).maybeSingle(); return data?.name || 'him'; };
+  for (const o of old || []) {
+    await closeO(o, 'expired');
+    const gn = await names(o.golfer_id);
+    if (o.from_mid && o.to_mid) { say(o.from_mid, `Your ${fmt$(o.amount)} offer for ${gn} lapsed: ${o.to_name} never answered.`); say(o.to_mid, `${o.from_name}'s offer for ${gn} lapsed.`); }
+    else if (o.from_mid && o.status === 'countered') say(o.from_mid, `The ${fmt$(o.counter)} counter-offer for ${gn} has lapsed.`);
+    else if (o.to_mid) say(o.to_mid, `${o.from_name}'s offer for ${gn} lapsed.`);
+  }
+  const { data: due } = await sb.from('offers').select('*').in('status', ['open', 'countered']).lte('respond_at', now).limit(20);
+  let n = 0;
+  for (const o of due || []) {
+    n++;
+    const { data: g } = await sb.from('golfers').select('id,name,manager_id,stable,retired,yr,sk,ask,tour').eq('id', o.golfer_id).maybeSingle();
+    if (!g || g.retired) { await closeO(o, 'void'); continue; }
+    if (o.from_mid && !o.to_mid && o.status === 'open') {
+      // a person bidding for a rival's golfer, or a tour regular
+      const who = o.to_name === 'the tour' ? `${g.name}'s people` : o.to_name;
+      if (g.manager_id || (g.stable || 'the tour') !== o.to_name) { await closeO(o, 'void'); say(o.from_mid, `${g.name} signed somewhere else before ${who} could answer your offer.`); continue; }
+      const want = await aiAsk(g);
+      if (o.amount >= want) {
+        if ((await activeCount(o.from_mid)) >= s.max_golfers) { await closeO(o, 'void', { note: 'roster full' }); say(o.from_mid, `${who} said yes to ${fmt$(o.amount)} for ${g.name}, but your roster is full, so the deal is off.`); continue; }
+        const { data: ok, error } = await sb.rpc('offer_transfer', { gid: g.id, seller: null, seller_stable: g.stable ?? null, buyer: o.from_mid, buyer_stable: null, price: o.amount });
+        if (error || !ok) { await closeO(o, 'void', { note: error ? 'no money' : null }); say(o.from_mid, error?.message.includes('insufficient_funds') ? `${who} said yes to ${fmt$(o.amount)} for ${g.name}, but you couldn't cover it, so the deal is off.` : `Your offer for ${g.name} fell through.`); continue; }
+        await closeO(o, 'accepted');
+        await sb.from('golfers').update({ sessions: s.sessions_per_day, trained: {} }).eq('id', g.id);
+        say(o.from_mid, `${who} accepted your ${fmt$(o.amount)} offer: ${g.name} is yours.`);
+      } else if (o.amount >= want * 0.7) {
+        const c = r500(want * 1.04);
+        await sb.from('offers').update({ status: 'countered', counter: c, respond_at: null, expires_at: new Date(Date.now() + 24 * 3600e3).toISOString() }).eq('id', o.id);
+        say(o.from_mid, `${who} won't take ${fmt$(o.amount)} for ${g.name}, but would do ${fmt$(c)}. Take it or walk away on your Roster page (24 hours).`);
+      } else {
+        await closeO(o, 'declined');
+        say(o.from_mid, `${who} turned down ${fmt$(o.amount)} for ${g.name}. Not close.`);
+      }
+    } else if (!o.from_mid && o.to_mid && o.status === 'countered') {
+      // a person asked a rival roster for more
+      if (g.manager_id !== o.to_mid) { await closeO(o, 'void'); continue; }
+      const max = r500(o.amount * (1.06 + dayMood(o.id, 'max') * 0.2));
+      if (o.counter <= max) {
+        const { data: ok } = await sb.rpc('offer_transfer', { gid: g.id, seller: o.to_mid, seller_stable: null, buyer: null, buyer_stable: o.from_name, price: o.counter });
+        if (!ok) { await closeO(o, 'void'); continue; }
+        await closeO(o, 'accepted', { note: 'counter' });
+        say(o.to_mid, `${o.from_name} agreed to ${fmt$(o.counter)}: ${g.name} is sold. He stays on the ${E.TOURS[g.tour]?.name || 'tour'}.`);
+      } else {
+        await sb.from('offers').update({ status: 'open', respond_at: null }).eq('id', o.id);
+        say(o.to_mid, `${o.from_name} won't go to ${fmt$(o.counter)} for ${g.name}. Their ${fmt$(o.amount)} offer stands until it lapses.`);
+      }
+    } else await sb.from('offers').update({ respond_at: null }).eq('id', o.id);
+  }
+  for (const mid in news) await addNews(mid, news[mid]);
+  if ((old || []).length || n) done.push(`offers: ${(old || []).length} lapsed, ${n} answered`);
+}
+// Once an hour: rival rosters make offers for managers' golfers they like.
+async function aiOffers(s: any, done: string[]) {
+  const p = (s.ai_offer_chance ?? 0.04) / 24;
+  if (!(p > 0)) return;
+  const { data: gs } = await sb.from('golfers').select('id,name,manager_id,stable,sk,yr,ask,tour').not('manager_id', 'is', null).eq('retired', false).gte('yr', 4);
+  const { data: act } = await sb.from('offers').select('golfer_id').in('status', ['open', 'countered']);
+  const busy = new Set((act || []).map((x: any) => x.golfer_id));
+  let n = 0;
+  for (const g of gs || []) {
+    if (busy.has(g.id) || Math.random() >= p) continue;
+    const W = await aiWorth(g); let amt = r500(W * (0.85 + Math.random() * 0.3));
+    if (g.ask) amt = Math.min(amt, r500(g.ask * 0.97));
+    const rival = E.pick(RIVALS);
+    await sb.from('offers').insert({ golfer_id: g.id, from_mid: null, from_name: rival, to_mid: g.manager_id, to_name: g.stable || 'you', amount: amt, status: 'open',
+      expires_at: new Date(Date.now() + (s.offer_hours || 48) * 3600e3).toISOString() });
+    await addNews(g.manager_id, [`${rival} offered ${fmt$(amt)} for ${g.name}. Accept, decline or ask for more on your Roster page.`]);
+    n++;
+  }
+  if (n) done.push(`rival offers: ${n}`);
+}
+// Once an hour: rival rosters book lessons with managers' coaches, if the price is fair.
+// These are extra: they never use up the coach's five lessons a day for real managers.
+async function aiLessons(s: any, done: string[]) {
+  const mult = s.ai_lessons_mult ?? 1;
+  if (!(mult > 0)) return;
+  const { data: cs } = await sb.from('golfers').select('id,name,manager_id,sk,best,stats,trophies,seasons,tour,cr').eq('retired', true).not('cr', 'is', null).not('manager_id', 'is', null);
+  if (!cs?.length) return;
+  const { data: pupils } = await sb.from('golfers').select('id,name,stable').is('manager_id', null).in('stable', RIVALS).eq('retired', false).limit(300);
+  if (!pupils?.length) return;
+  let n = 0;
+  for (const c of cs) {
+    const cr = c.cr;
+    if (!cr?.price || !cr.o) continue;
+    const fair = fairPrice(cr.o, fameOf(c)), perDay = E.clamp(2.5 * Math.pow(fair / cr.price, 2), 0, 4) * mult;
+    if (Math.random() >= perDay / 24) continue;
+    const pu = E.pick(pupils), area = 'smlx'.split('').sort((a, b) => cr.o[b] - cr.o[a])[0];
+    await cash(c.manager_id, cr.price, 'coaching', `${c.name}: lesson for ${pu.name} (${pu.stable})`, true, c.id, area);
+    const fresh = (await sb.from('golfers').select('cr').eq('id', c.id).single()).data?.cr || cr;
+    fresh.given = (fresh.given || 0) + 1; fresh.earn = (fresh.earn || 0) + cr.price; fresh.ai = (fresh.ai || 0) + 1; fresh.aiEarn = (fresh.aiEarn || 0) + cr.price;
+    await sb.from('golfers').update({ cr: fresh }).eq('id', c.id);
+    n++;
+  }
+  if (n) done.push(`rival lessons with managers' coaches: ${n}`);
 }
 
 // ---------- the end of a season ----------

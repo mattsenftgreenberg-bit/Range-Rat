@@ -508,3 +508,15 @@ small.age{display:inline-block;margin-left:6px;font-size:.72em;font-weight:500;o
 .bk-tbl tr.gone td{opacity:.75}.bk-tbl tfoot td{border-top:2px solid var(--line)}
 .bk-tbl small.age{display:block}
 .nowrap{white-space:nowrap}
+/* ---- online: offers ---- */
+.deals h3{margin:12px 0 6px;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.deal{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px;background:var(--surface);min-width:0}
+.deal.in{border-left:4px solid var(--fill)}
+.deal p{margin:0 0 6px;overflow-wrap:anywhere}
+.deal-b{justify-content:flex-start;flex-wrap:wrap;gap:8px;align-items:center}
+.deal .ctr{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.deal .ctr input,.offrow input{width:9em;max-width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:6px 8px}
+.offrow{justify-content:flex-start;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.offrow .field{margin:0}
+.dold{margin:6px 0 0;padding-left:1.1em}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}

@@ -27,6 +27,7 @@ export const DEFAULTS: Record<string, any> = {
   weekends: true,
   market_size: 14, market_new: 4, ai_coaches: 30, market_prodigy_pct: 1,
   ace_bonus: 100000, market_coaches: 3,
+  ai_offer_chance: 0.04, offer_hours: 48, ai_lessons_mult: 1,
   mp_hole_mult: 1.9, tm_on: true, tm_fee_jr: 1000, tm_fee_col: 2000, tm_fee_p3: 4000, tm_fee_c2: 5000, tm_fee_p2: 8000, tm_fee_c1: 12000, tm_fee_p1: 20000, tm_hole_mult: 4.5, tm_size: 2,
   mp_on: true, mp_fee_jr: 250, mp_fee_col: 500, mp_fee_p3: 1000, mp_fee_c2: 1250, mp_fee_p2: 2000, mp_fee_c1: 3000, mp_fee_p1: 5000, mp_base: 0,
   qf_on: true, qf_every_min: 20, qf_fee: 200, qf_base: 20000, qf_add: 200, qf_bonus: 1000, qf_ace: 1000000,
@@ -80,6 +81,24 @@ export function valueOf(sk: any, yr: number) {
   return Math.max(1000, Math.round(50000 * Math.pow(5, (o - 64) / 6) * a / 500) * 500);
 }
 export const canSell = (g: any) => g.yr >= 4; // college freshmen and up
+export const r500 = (n: number) => Math.max(500, Math.round(n / 500) * 500);
+// What a rival roster thinks a golfer is worth: today's value, pulled halfway toward what he could become.
+export async function aiWorth(g: any) {
+  const V = valueOf(g.sk, g.yr);
+  const { data: sec } = await sb.from('golfer_secrets').select('ce').eq('golfer_id', g.id).maybeSingle();
+  if (!sec?.ce) return V;
+  const m: any = {};
+  for (const k in g.sk) m[k] = g.sk[k] + Math.max(0, (sec.ce[k] ?? g.sk[k]) - g.sk[k]) * 0.5;
+  return Math.max(V, Math.round((V + valueOf(m, g.yr)) / 2));
+}
+// a steady per-golfer, per-day mood (0..1), so asking twice the same day gets the same answer
+export const dayMood = (id: string, salt = '') => E.mulberry32(E.hash(id + etDate() + salt))();
+// The least a rival roster (or the tour, for a regular) will take for a golfer today.
+export async function aiAsk(g: any) {
+  const W = await aiWorth(g), m = dayMood(g.id, 'ask');
+  if (g.ask) return Math.max(r500(W * 0.95), r500(g.ask * (0.88 + m * 0.1)));
+  return r500(W * (g.stable ? 1.2 : 1.08) * (0.95 + m * 0.15));
+}
 // chance a rival coach meets the asking price on a given day
 export const saleChanceDay = (ask: number, val: number, mult = 1) => {
   const wk = ask <= val * 0.9 ? 0.9 : E.clamp(1.5 - ask / val, 0, 0.9);
