@@ -183,7 +183,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     const { data: ev } = await sb.from('events').select('*').eq('id', b.event).maybeSingle();
     if (!ev || ev.status !== 'open') no('Entries are closed for that event.');
     if (Date.parse(ev.starts_at) - s.deadline_min * 60e3 <= Date.now()) no('Entries are closed for that event.');
-    const q = /^(qf|mp|tm):/.test(String(ev.tour)), level = E.isCol(g.tour) ? 'col' : g.tour;
+    const q = /^(qf|mp|tm|da|db|dc):/.test(String(ev.tour)), level = E.isCol(g.tour) ? 'col' : g.tour;
     if (q ? ev.tour.slice(3) !== level : ev.tour !== g.tour) no(`${g.name} doesn't play at that level.`);
     const { data: ex } = await sb.from('entries').select('*').eq('event_id', ev.id).eq('golfer_id', g.id).maybeSingle();
     if (ex?.status === 'in') return {};
@@ -202,7 +202,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
   async enterAll({ uid, b, s }) {
     const { data: ev } = await sb.from('events').select('*').eq('id', b.event).maybeSingle();
     if (!ev || ev.status !== 'open' || Date.parse(ev.starts_at) - s.deadline_min * 60e3 <= Date.now()) no('Entries are closed for that event.');
-    const q = /^(qf|mp|tm):/.test(String(ev.tour)), team = String(ev.tour).startsWith('tm:');
+    const q = /^(qf|mp|tm|da|db|dc):/.test(String(ev.tour)), team = String(ev.tour).startsWith('tm:');
     const { data: gs } = await sb.from('golfers').select('id,name,tour,sk').eq('manager_id', uid).eq('retired', false);
     const { data: ex } = await sb.from('entries').select('golfer_id,status').eq('event_id', ev.id).eq('manager_id', uid);
     const inn = new Set((ex || []).filter((x: any) => x.status === 'in').map((x: any) => x.golfer_id));

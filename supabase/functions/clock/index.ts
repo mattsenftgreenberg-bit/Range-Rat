@@ -27,6 +27,7 @@ Deno.serve(async (req) => {
     await ensureWorld(s, done);
     await scheduleQuick(s, done);
     await scheduleMatch(s, done);
+    await scheduleDouble(s, done);
     await scheduleTeam(s, done);
     await topUpSeason(s, done);
     await hourly(s, done);
@@ -168,7 +169,13 @@ async function topUpSeason(s: any, done: string[]) {
 const QT = ['jr', 'col', 'p3', 'p2', 'p1', 'c2', 'c1'];
 // Each level's base pot follows the main tours: the college pot is `qf_base`, the others scale by their tour purse.
 const qfBase = (s: any, lv: string) => Math.round(s.qf_base * E.TOURS[lv === 'col' ? 'col0' : lv].purse / E.TOURS.col0.purse / 1000) * 1000;
-const isQ = (tour: string) => String(tour).startsWith('qf');
+// Double Up: same two rounds and full field as a Quick-Fire, three buy-ins per level ('da:', 'db:', 'dc:'):
+// finish in the top `du_places` (ties included) and the entry fee comes back doubled.
+const DU = ['da', 'db', 'dc'] as const;
+const isD = (tour: string) => /^d[abc]:/.test(String(tour));
+const duFee = (s: any, k: string) => Number(s['du_fee_' + k.slice(1)] ?? { a: 5000, b: 25000, c: 150000 }[k.slice(1)]);
+const duName = (fee: number) => `Double Up ${fee >= 1000 ? fmt$(fee).replace(/,000$/, 'K') : fmt$(fee)}`;
+const isQ = (tour: string) => String(tour).startsWith('qf') || isD(tour);
 const qLevel = (tour: string) => String(tour).split(':')[1] || '';
 async function scheduleQuick(s: any, done: string[]) {
   if (!s.qf_on) return;
@@ -183,10 +190,24 @@ async function scheduleQuick(s: any, done: string[]) {
   }));
   if (rows.length) { await sb.from('events').upsert(rows, { onConflict: 'tour,starts_at', ignoreDuplicates: true }); done.push(`scheduled ${rows.length} Quick-Fire`); }
 }
+// Double Ups tee off with each Quick-Fire round: every level, every buy-in.
+async function scheduleDouble(s: any, done: string[]) {
+  if (!s.du_on) return;
+  const step = s.qf_every_min * 60e3, first = Math.ceil((Date.now() + (s.deadline_min + 1) * 60e3) / step) * step;
+  const want = [0, 1, 2].map((k) => new Date(first + k * step).toISOString());
+  const { data: have } = await sb.from('events').select('tour,starts_at').or('tour.like.da:*,tour.like.db:*,tour.like.dc:*').gte('starts_at', want[0]);
+  const got = new Set((have || []).map((e: any) => e.tour + '|' + new Date(e.starts_at).toISOString()));
+  const { data: w } = await sb.from('world').select('season').maybeSingle();
+  const rows = want.flatMap((at) => QT.flatMap((lv) => DU.map((k) => ({ lv, at, k })))).filter(({ lv, at, k }) => !got.has(k + ':' + lv + '|' + at)).map(({ lv, at, k }) => ({
+    tour: k + ':' + lv, season: w?.season || 1, week: 0, name: duName(duFee(s, k)), ci: Math.floor(Math.random() * E.COURSES.length), type: 'Double Up',
+    purse: 0, fee: duFee(s, k), pm: 0, starts_at: at, round_min: s.round_min, rounds: 2,
+  }));
+  if (rows.length) { await sb.from('events').upsert(rows, { onConflict: 'tour,starts_at', ignoreDuplicates: true }); done.push(`scheduled ${rows.length} Double Up`); }
+}
 async function lockQuick(ev: any, s: any, done: string[]) {
   const { data: ents } = await sb.from('entries').select('golfer_id').eq('event_id', ev.id).eq('status', 'in');
   const ids = (ents || []).map((e: any) => e.golfer_id);
-  if (!ids.length) { await sb.from('events').delete().eq('id', ev.id); done.push('Quick-Fire skipped: nobody entered'); return; }
+  if (!ids.length) { await sb.from('events').delete().eq('id', ev.id); done.push(`${isD(ev.tour) ? 'Double Up' : 'Quick-Fire'} skipped: nobody entered`); return; }
   const { data: w } = await sb.from('world').select('season').single();
   // the rest of the field: regulars from this level
   const lv = qLevel(ev.tour), tours = lv === 'col' ? ['col0'] : [lv];
@@ -201,9 +222,9 @@ async function lockQuick(ev: any, s: any, done: string[]) {
   const probs = E.winProbs(fl.map((f) => ({ r: rs.get(f.id) ?? 60, cur: 0, H: 36 })), 4000);
   const { error } = await sb.from('event_players').insert(fl.map((f, i) => ({ event_id: ev.id, golfer_id: f.id, managed: f.managed, slot0: Math.floor(Math.random() * 3), odds0: probs[i] })));
   if (error) throw new Error('quick field: ' + error.message);
-  const purse = qfBase(s, qLevel(ev.tour)) + s.qf_add * ids.length;
+  const purse = isD(ev.tour) ? 0 : qfBase(s, qLevel(ev.tour)) + s.qf_add * ids.length;
   await sb.from('events').update({ field: fl.length, purse }).eq('id', ev.id);
-  done.push(`locked Quick-Fire: ${ids.length} entered, pot ${purse}`);
+  done.push(`locked ${isD(ev.tour) ? ev.name : 'Quick-Fire'}: ${ids.length} entered${purse ? `, pot ${purse}` : ''}`);
 }
 // Greens in regulation, the longest drive and aces, read from one hole's shots.
 // One hole's numbers: green in regulation, fairway hit, putts, up and down, the drive and aces.
@@ -603,7 +624,7 @@ async function finalizeDue(s: any, done: string[]) {
   const ids = (evs || []).filter((ev: any) => isM(ev.tour) || isT(ev.tour) ? ev.mpend != null && Date.parse(ev.starts_at) + Number(ev.mpend) * 1000 <= Date.now()
     : ev.rounds_done >= (ev.rounds || 4) && Date.parse(ev.starts_at) + (ev.rounds || 4) * Number(ev.round_min || s.round_min) * 60e3 <= Date.now()).slice(0, 2).map((ev: any) => ev.id);
   const { data: due } = ids.length ? await sb.from('events').select('*').in('id', ids) : { data: [] as any[] };
-  for (const ev of due || []) await (isQ(ev.tour) ? finalizeQuick(ev, s, done) : isM(ev.tour) ? finalizeMatch(ev, s, done) : isT(ev.tour) ? finalizeTeam(ev, s, done) : finalize(ev, s, done));
+  for (const ev of due || []) await (isD(ev.tour) ? finalizeDouble(ev, s, done) : isQ(ev.tour) ? finalizeQuick(ev, s, done) : isM(ev.tour) ? finalizeMatch(ev, s, done) : isT(ev.tour) ? finalizeTeam(ev, s, done) : finalize(ev, s, done));
 }
 async function finalize(ev: any, s: any, done: string[]) {
   const { data: claimed } = await sb.from('events').update({ status: 'final' }).eq('id', ev.id).eq('status', 'locked').select('id');
@@ -694,6 +715,47 @@ async function finalizeQuick(ev: any, s: any, done: string[]) {
   }
   for (const mid in news) await addNews(mid, news[mid]);
   done.push(`final Quick-Fire: won by ${eng.order[0]?.g?.name}`);
+}
+
+// A Double Up pays back twice the entry fee to every manager's golfer in the top `du_places` (ties at the line included),
+// plus the usual hole-in-one bonus. No points, no stamina, no effect on skills or career records.
+async function finalizeDouble(ev: any, s: any, done: string[]) {
+  const { data: claimed } = await sb.from('events').update({ status: 'final' }).eq('id', ev.id).eq('status', 'locked').select('id');
+  if (!claimed?.length) return;
+  const F = await loadField(ev), last = (ev.rounds || 2) - 1, line = s.du_places || 60;
+  const eng: any = { ci: ev.ci, course: E.COURSES[ev.ci], round: last, last, noCut: true, hole: 0, wind: (ev.meta?.wind || []).at(-1) || { mph: 8, dir: 0 }, payf: Array(F.length).fill(0) };
+  eng.players = F.map(({ ep, g }: any) => {
+    const p: any = { g, ep, managed: ep.managed, evPar: ep.ev_par, rounds: (ep.scores || []).map(sumA), cut: false, weekForm: ep.week_form, slot: ep.slot ?? 1, x: ep.extra || { gir: 0, drive: 0, aces: 0 } };
+    p.st = E.initState(g, p.slot, (ep.mood || 0) * 0.3, ep.week_form);
+    return p;
+  });
+  E.finishEvent(eng);
+  const { data: ents } = await sb.from('entries').select('golfer_id,fee').eq('event_id', ev.id).eq('status', 'in');
+  const feeOf = new Map((ents || []).map((e: any) => [e.golfer_id, Number(e.fee) || 0]));
+  const lineScore = eng.order[Math.min(line, eng.order.length) - 1]?.evPar;
+  for (const p of eng.players) {
+    p.in = p.evPar <= lineScore;
+    p.pay = p.managed && p.in ? 2 * (feeOf.get(p.g.id) ?? ev.fee) : 0;
+    p.bon = p.managed && p.x.aces ? s.ace_bonus * p.x.aces : 0;
+  }
+  await sb.from('event_players').upsert(eng.players.map((p: any) => ({ event_id: ev.id, golfer_id: p.g.id, pos: p.pos, pos_n: p.posN, pts: 0, pay: p.pay + p.bon, won: !!p.won,
+    extra: { ...p.x, prize: p.pay, bonus: p.bon, doubled: !!(p.managed && p.in), why: p.bon ? [p.x.aces > 1 ? `${p.x.aces} holes in one` : 'a hole in one'] : [] } })));
+  const nIn = eng.players.filter((p: any) => p.in).length;
+  await sb.from('events').update({ meta: { ...ev.meta, du: { line: lineScore, n: nIn }, bonus: { aces: eng.players.filter((p: any) => p.managed && p.x.aces).map((p: any) => p.g.id) } } }).eq('id', ev.id);
+  const news: Record<string, string[]> = {};
+  for (const p of eng.players) {
+    const g = p.g; if (!g.manager_id) continue;
+    const fee = feeOf.get(g.id) ?? ev.fee;
+    if (p.pay) await cash(g.manager_id, p.pay, 'prize', `${g.name}: ${p.pos} at the ${ev.name}, doubled up`, true, g.id);
+    if (p.bon) await cash(g.manager_id, p.bon, 'bonus', `${g.name}: ${p.x.aces > 1 ? `${p.x.aces} holes in one` : 'hole in one'} at the ${ev.name}`, true, g.id);
+    const S = { ...(g.stats || {}) }; S.du_ev = (S.du_ev || 0) + 1; S.du_in = (S.du_in || 0) + (p.in ? 1 : 0); S.du_net = (S.du_net || 0) + p.pay + p.bon - fee;
+    await sb.from('golfers').update({ stats: S }).eq('id', g.id);
+    (news[g.manager_id] ??= []).push(p.in
+      ? `${g.name} finished ${p.pos} in the ${ev.name} and doubled up: ${fmt$(p.pay)}.${p.bon ? ` Plus ${fmt$(p.bon)} for a hole in one!` : ''}`
+      : `${g.name} finished ${p.pos} in the ${ev.name}, outside the top ${line}: the ${fmt$(fee)} entry is gone.${p.bon ? ` But a hole in one paid ${fmt$(p.bon)}!` : ''}`);
+  }
+  for (const mid in news) await addNews(mid, news[mid]);
+  done.push(`final ${ev.name}: ${nIn} doubled at ${lineScore}`);
 }
 
 // Coaching ratings are public once a golfer coaches; keep a copy on the coaching record.
