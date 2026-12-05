@@ -1425,8 +1425,8 @@ function resultsHTML(t){loadRes();const R=ui.res;if(!R)return '';if(R.err)return
   ${evs.length>lim?`<button class="btn sm" data-act="resMore">Show ${Math.min(10,evs.length-lim)} more</button>`:''}</section>`;}
 /* ---------- quick events each golfer has played today (New York day, by tee time); tour events don't count ---------- */
 const etDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(d));
-async function loadQToday(){const t0=Date.now(),{data}=await SB.from('entries').select('golfer_id,events!inner(tour,starts_at)').eq('manager_id',D.user.id).eq('status','in').gte('events.starts_at',new Date(t0-36*36e5).toISOString()).lte('events.starts_at',new Date(t0+36*36e5).toISOString());
-  const today=etDay(t0),m={};for(const x of data||[]){if(/^(qf|mp|tm|da|db|dc):/.test(x.events.tour)&&etDay(x.events.starts_at)===today)m[x.golfer_id]=(m[x.golfer_id]||0)+1;}D.qToday=m;}
+async function loadQToday(){const t0=Date.now(),{data}=await SB.from('entries').select('golfer_id,created_at,events!inner(tour,starts_at)').eq('manager_id',D.user.id).eq('status','in').gte('events.starts_at',new Date(t0-36*36e5).toISOString()).lte('events.starts_at',new Date(t0+36*36e5).toISOString());
+  const today=etDay(t0),m={};for(const x of data||[]){const gq=D.golfers.find(g=>g.id===x.golfer_id),qr=Date.parse(gq&&gq.stats&&gq.stats.qr||0)||0;if(/^(qf|mp|tm|da|db|dc):/.test(x.events.tour)&&etDay(x.events.starts_at)===today&&Date.parse(x.created_at)>=qr)m[x.golfer_id]=(m[x.golfer_id]||0)+1;}D.qToday=m;}
 const qToday=id=>(D.qToday||{})[id]||0;
 /* ---------- offers between rosters, and giving a golfer away ---------- */
 async function loadOffers(){const uid=D.user.id;const {data}=await SB.from('offers').select('*,golfers(id,name,country,manager_id)').or(`from_mid.eq.${uid},to_mid.eq.${uid}`).gte('created_at',new Date(Date.now()-7*864e5).toISOString()).order('created_at',{ascending:false}).limit(150);D.offers=data||[];}

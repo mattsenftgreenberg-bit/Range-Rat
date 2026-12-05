@@ -54,9 +54,14 @@ const QUICK = /^(qf|mp|tm|da|db|dc):/;
 async function quickCounts(gids: string[], at: string) {
   const day = etDate(new Date(at)), t = Date.parse(at), n = new Map<string, number>();
   if (!gids.length) return n;
-  const { data } = await sb.from('entries').select('golfer_id,events!inner(tour,starts_at)').in('golfer_id', gids).eq('status', 'in')
-    .gte('events.starts_at', new Date(t - 36 * 3600e3).toISOString()).lte('events.starts_at', new Date(t + 36 * 3600e3).toISOString());
-  for (const x of (data || []) as any[]) if (QUICK.test(x.events.tour) && etDate(new Date(x.events.starts_at)) === day) n.set(x.golfer_id, (n.get(x.golfer_id) || 0) + 1);
+  const [{ data }, { data: gs }] = await Promise.all([
+    sb.from('entries').select('golfer_id,created_at,events!inner(tour,starts_at)').in('golfer_id', gids).eq('status', 'in')
+      .gte('events.starts_at', new Date(t - 36 * 3600e3).toISOString()).lte('events.starts_at', new Date(t + 36 * 3600e3).toISOString()),
+    sb.from('golfers').select('id,stats').in('id', gids),
+  ]);
+  // an admin reset (stats.qr): entries made before it don't count
+  const qr = new Map(((gs || []) as any[]).map((g) => [g.id, Date.parse(g.stats?.qr || 0) || 0]));
+  for (const x of (data || []) as any[]) if (QUICK.test(x.events.tour) && etDate(new Date(x.events.starts_at)) === day && Date.parse(x.created_at) >= (qr.get(x.golfer_id) || 0)) n.set(x.golfer_id, (n.get(x.golfer_id) || 0) + 1);
   return n;
 }
 async function offerRow(id: string) {
