@@ -3,7 +3,7 @@
 import {
   sb, E, settings, json, CORS, cash, addNews, fmt$, valueOf, canSell, coachRatings, rawCo, fairPrice, fameOf,
   golferRow, insertGolfers, COLLEGE_TOUR, trainOnce, lesson, EQC, coOvr, DEFAULTS,
-  gradeOf, r500, aiAsk, aiWorth, RIVALS, etDate,
+  gradeOf, r500, aiAsk, aiWorth, RIVALS, etDate, rosterFull, rosterGroup,
 } from '../_shared/common.ts';
 
 class Oops extends Error {}
@@ -121,7 +121,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     return { prospect: await newScout(uid, me.rerolls - 1) };
   },
   async sign({ uid, me, b, s }) {
-    if ((await activeCount(uid)) >= s.max_golfers) no(`Your roster is full at ${s.max_golfers} active golfers.`);
+    { const why = await rosterFull(uid, { tour: 'jr', yr: 1 }, s); if (why) no(why); }
     const { data: sec } = await sb.from('manager_secrets').select('prospect').eq('id', uid).maybeSingle();
     const p = sec?.prospect; if (!p) no('Scout a junior first.');
     const cost = s.recruit_cost || 0;
@@ -203,7 +203,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (q ? ev.tour.slice(3) !== level : ev.tour !== g.tour) no(`${g.name} doesn't play at that level.`);
     const { data: ex } = await sb.from('entries').select('*').eq('event_id', ev.id).eq('golfer_id', g.id).maybeSingle();
     if (ex?.status === 'in') return {};
-    if (q && ((await quickCounts([g.id], ev.starts_at)).get(g.id) || 0) >= (s.daily_events ?? 10)) no(`${g.name} has already played ${s.daily_events ?? 10} quick events that day. Tour events don't count, and the count starts again at midnight.`);
+    if (q && ((await quickCounts([g.id], ev.starts_at)).get(g.id) || 0) >= (s.daily_events ?? 5)) no(`${g.name} has already played ${s.daily_events ?? 5} quick events that day. Tour events don't count, and the count starts again at midnight.`);
     let fee = ev.test ? 0 : ev.fee;
     // Team Match Play: a manager's golfers make teams of tm_size in the order they were entered, and each new team pays the fee once
     const tm = String(ev.tour).startsWith('tm:');
@@ -225,11 +225,11 @@ const A: Record<string, (c: any) => Promise<any>> = {
     const inn = new Set((ex || []).filter((x: any) => x.status === 'in').map((x: any) => x.golfer_id));
     let todo = (gs || []).filter((g: any) => (q ? ev.tour.slice(3) === (E.isCol(g.tour) ? 'col' : g.tour) : ev.tour === g.tour) && !inn.has(g.id));
     let capped = 0;
-    if (q) { const cnt = await quickCounts(todo.map((g: any) => g.id), ev.starts_at), cap = s.daily_events ?? 10; const before = todo.length; todo = todo.filter((g: any) => (cnt.get(g.id) || 0) < cap); capped = before - todo.length; }
+    if (q) { const cnt = await quickCounts(todo.map((g: any) => g.id), ev.starts_at), cap = s.daily_events ?? 5; const before = todo.length; todo = todo.filter((g: any) => (cnt.get(g.id) || 0) < cap); capped = before - todo.length; }
     // a team: the best of those not yet in, enough to finish the team being made or make a new one (one fee per team)
     const TS = tmSize(s);
     if (team) todo = todo.sort((a: any, b: any) => E.ovr(b.sk) - E.ovr(a.sk)).slice(0, TS - (inn.size % TS));
-    if (!todo.length) no(capped ? `Your golfers at this level have all played ${s.daily_events ?? 10} quick events that day.` : team ? 'No more of your golfers can play at this level.' : 'All your golfers who can play are already in.');
+    if (!todo.length) no(capped ? `Your golfers at this level have all played ${s.daily_events ?? 5} quick events that day.` : team ? 'No more of your golfers can play at this level.' : 'All your golfers who can play are already in.');
     let fee = ev.test ? 0 : ev.fee, n = 0, short = 0, paid = 0;
     for (const g of todo) {
       const f = team && (inn.size + n) % TS ? 0 : fee;
@@ -238,7 +238,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     }
     if (team) await tmRefee(ev, uid, s);
     if (team && short && !n) no(`Not enough money for the ${fmt$(fee)} team fee.`);
-    return { msg: `${n} golfer${n === 1 ? '' : 's'} entered${paid ? ` for ${fmt$(paid)}` : ''}.${short && !team ? ` ${short} left out: not enough money.` : ''}${capped ? ` ${capped} left out: already played ${s.daily_events ?? 10} quick events that day.` : ''}` };
+    return { msg: `${n} golfer${n === 1 ? '' : 's'} entered${paid ? ` for ${fmt$(paid)}` : ''}.${short && !team ? ` ${short} left out: not enough money.` : ''}${capped ? ` ${capped} left out: already played ${s.daily_events ?? 5} quick events that day.` : ''}` };
   },
   // Match Play bracket, revealed hole by hole on the clock: a match's result shows once its last hole has been played,
   // and a later-round pairing appears once both matches feeding it are decided.
@@ -332,7 +332,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     // hire and retire: a golfer old enough to coach can be bought straight onto the coaching staff, so he needs no roster place
     const toCoach = !!b.retire;
     if (toCoach && g.yr < s.coach_age_yr) no(`He's too young to retire: golfers can coach from age ${ageOfYr(s.coach_age_yr)}.`);
-    if (!toCoach && (await activeCount(uid)) >= s.max_golfers) no(`Your roster is full at ${s.max_golfers} active golfers.`);
+    if (!toCoach) { const why = await rosterFull(uid, g, s); if (why) no(why); }
     const { data: ok, error } = await sb.rpc('transfer_golfer', { gid: g.id, buyer: uid, price: g.ask });
     if (error) no(error.message.includes('insufficient_funds') ? 'Not enough money in the bank for that.' : 'That sale fell through.');
     if (!ok) no('The price changed or he was sold. Have another look.');
@@ -361,7 +361,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (!g || g.retired) no("He isn't playing any more.");
     if (g.manager_id === uid) no("He's already yours.");
     if (!canSell(g)) no('Juniors stay with their roster until college. Try again when he turns 18.');
-    if ((await activeCount(uid)) >= s.max_golfers) no(`Your roster is full at ${s.max_golfers} active golfers.`);
+    { const why = await rosterFull(uid, g, s); if (why) no(why); }
     const { data: mine } = await sb.from('offers').select('id,golfer_id').eq('from_mid', uid).in('status', ['open', 'countered']);
     if ((mine || []).some((o: any) => o.golfer_id === g.id)) no('You already have an offer in for him. Withdraw it first to make a new one.');
     if ((mine || []).length >= 10) no('You have 10 offers out already. Wait for some answers first.');
@@ -383,7 +383,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     const o = await offerRow(b.oid);
     if (o.to_mid === uid && o.status === 'open') {
       // you are selling: to a person or to a rival roster
-      if (o.from_mid && (await activeCount(o.from_mid)) >= s.max_golfers) { await closeOffer(o, 'void', 'Their roster filled up.'); no(`${o.from_name}'s roster is full now, so the deal is off.`); }
+      if (o.from_mid) { const { data: og } = await sb.from('golfers').select('tour,yr,retired').eq('id', o.golfer_id).single(); if (og && (await rosterFull(o.from_mid, og, s))) { await closeOffer(o, 'void', 'Their roster filled up.'); no(`${o.from_name} has no room for him now, so the deal is off.`); } }
       const price = o.amount;
       const { data: ok, error } = await sb.rpc('offer_transfer', { gid: o.golfer_id, seller: uid, seller_stable: null, buyer: o.from_mid, buyer_stable: o.from_mid ? null : o.from_name, price });
       if (error) { await closeOffer(o, 'void', "They couldn't pay."); no(error.message.includes('insufficient_funds') ? `${o.from_name} can't cover it any more, so the deal is off.` : 'That deal fell through.'); }
@@ -396,8 +396,8 @@ const A: Record<string, (c: any) => Promise<any>> = {
     }
     if (o.from_mid === uid && o.status === 'countered' && !o.to_mid && o.counter) {
       // you are buying at a rival's counter-offer
-      if ((await activeCount(uid)) >= s.max_golfers) no(`Your roster is full at ${s.max_golfers} active golfers.`);
-      const { data: g } = await sb.from('golfers').select('manager_id,stable').eq('id', o.golfer_id).single();
+      const { data: g } = await sb.from('golfers').select('manager_id,stable,tour,yr,retired').eq('id', o.golfer_id).single();
+      { const why = g && (await rosterFull(uid, g, s)); if (why) no(why); }
       const { data: ok, error } = await sb.rpc('offer_transfer', { gid: o.golfer_id, seller: null, seller_stable: g?.stable ?? null, buyer: uid, buyer_stable: null, price: o.counter });
       if (error) no(error.message.includes('insufficient_funds') ? 'Not enough money in the bank for that.' : 'That deal fell through.');
       if (!ok) { await closeOffer(o, 'void'); no('He has moved on to another roster, so the counter-offer is off.'); }
@@ -441,7 +441,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (b.to === uid) no("He's already yours.");
     const { data: t } = await sb.from('managers').select('id,name').eq('id', b.to).maybeSingle();
     if (!t) no('Pick a manager to send him to.');
-    if (!g.retired && (await activeCount(t.id)) >= s.max_golfers) no(`${t.name}'s roster is full.`);
+    { const why = await rosterFull(t.id, g, s, `${t.name}'s`); if (why) no(why); }
     const { data: ok } = await sb.rpc('gift_golfer', { gid: g.id, giver: uid, taker: t.id });
     if (!ok) no('That transfer fell through.');
     await addNews(t.id, [`${me.name} sent you ${g.retired ? 'their coach ' : ''}${g.name}, free. He's on your roster now.`]);
@@ -450,10 +450,11 @@ const A: Record<string, (c: any) => Promise<any>> = {
   },
   async managers({ uid }) {
     const { data } = await sb.from('managers').select('id,name').neq('id', uid).order('name');
-    const { data: gs } = await sb.from('golfers').select('manager_id').in('manager_id', (data || []).map((m: any) => m.id)).eq('retired', false);
+    const { data: gs } = await sb.from('golfers').select('manager_id,tour,yr,retired').in('manager_id', (data || []).map((m: any) => m.id)).eq('retired', false);
     const n: Record<string, number> = {};
-    for (const g of gs || []) n[g.manager_id] = (n[g.manager_id] || 0) + 1;
-    return { managers: (data || []).map((m: any) => ({ ...m, n: n[m.id] || 0 })) };
+    const c: Record<string, any> = {};
+    for (const g of gs || []) { const k = rosterGroup(g); (c[g.manager_id] ??= { jr: 0, col: 0, pro: 0 })[k] = (c[g.manager_id]?.[k] || 0) + 1; }
+    return { managers: (data || []).map((m: any) => ({ ...m, ...(c[m.id] || { jr: 0, col: 0, pro: 0 }) })) };
   },
   async report({ uid, b }) {
     const { data: g } = await sb.from('golfers').select('id,name,manager_id,ask,sk,retired').eq('id', b.id).maybeSingle();

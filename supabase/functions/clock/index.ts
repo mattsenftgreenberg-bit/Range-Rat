@@ -5,7 +5,7 @@
 import {
   sb, E, settings, clockSecretOk, json, CORS, etParts, etDate, etInstant, TORDER, RIVALS, rawCo, coLift, coachRatings,
   fairPrice, coachValue, fameOf, pBook, golferRow, insertGolfers, marketProspect, valueOf, canSell, saleChanceDay, cash, addNews,
-  addSkill, trainOnce, fmt$, lesson, ageOf, classOf, seasonal, collegeOffers, Y, aiWorth, aiAsk, r500, dayMood, worthOf, botCeiling, coMult,
+  addSkill, trainOnce, fmt$, lesson, ageOf, classOf, seasonal, collegeOffers, Y, aiWorth, aiAsk, r500, dayMood, worthOf, botCeiling, coMult, rosterFull,
 } from '../_shared/common.ts';
 
 const ZONE = Math.round(E.FIELD * 0.2);
@@ -1014,7 +1014,7 @@ async function offersTick(s: any, done: string[]) {
       if (g.manager_id || (g.stable || 'the tour') !== o.to_name) { await closeO(o, 'void'); say(o.from_mid, `${g.name} signed somewhere else before ${who} could answer your offer.`); continue; }
       const want = await aiAsk(g);
       if (o.amount >= want) {
-        if ((await activeCount(o.from_mid)) >= s.max_golfers) { await closeO(o, 'void', { note: 'roster full' }); say(o.from_mid, `${who} said yes to ${fmt$(o.amount)} for ${g.name}, but your roster is full, so the deal is off.`); continue; }
+        if (await rosterFull(o.from_mid, g, s)) { await closeO(o, 'void', { note: 'roster full' }); say(o.from_mid, `${who} said yes to ${fmt$(o.amount)} for ${g.name}, but your roster is full, so the deal is off.`); continue; }
         const { data: ok, error } = await sb.rpc('offer_transfer', { gid: g.id, seller: null, seller_stable: g.stable ?? null, buyer: o.from_mid, buyer_stable: null, price: o.amount });
         if (error || !ok) { await closeO(o, 'void', { note: error ? 'no money' : null }); say(o.from_mid, error?.message.includes('insufficient_funds') ? `${who} said yes to ${fmt$(o.amount)} for ${g.name}, but you couldn't cover it, so the deal is off.` : `Your offer for ${g.name} fell through.`); continue; }
         await closeO(o, 'accepted');

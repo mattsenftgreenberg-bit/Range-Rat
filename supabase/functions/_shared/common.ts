@@ -20,9 +20,9 @@ export const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPA
 
 // Every number the admin page can change. Values in the settings table override these.
 export const DEFAULTS: Record<string, any> = {
-  start_cash: 75000, max_golfers: 8, sessions_per_day: 1, lessons_per_day: 5, coach_max: 1.5,
+  start_cash: 75000, max_golfers: 8, max_jr: 5, max_col: 5, sessions_per_day: 1, lessons_per_day: 5, coach_max: 1.5,
   deadline_min: 5, round_min: 7.5, events_per_season: 8, hours: [18, 19, 20, 21],
-  gain_mult: 1, rust_per_day: 0.025, recovery_per_day: 15, event_fatigue: 0, train_fatigue: 0, daily_events: 10,
+  gain_mult: 1, rust_per_day: 0.025, recovery_per_day: 15, event_fatigue: 0, train_fatigue: 0, daily_events: 5,
   purse_mult: 1, fee_mult: 1, sale_chance_mult: 1, coach_age_yr: 18, recruit_cost: 5000,
   weekends: true,
   market_size: 14, market_new: 4, ai_coaches: 30, market_prodigy_pct: 1,
@@ -115,6 +115,17 @@ export function worthOf(g: any, ce?: any) {
   return Math.max(1000, Math.round((55000 * careerPV(o0, oc, g.yr) / PV_REF + gearValue(g.eq) * 0.5) / 500) * 500);
 }
 export const canSell = (g: any) => g.yr >= 4; // college freshmen and up
+// Roster limits: a manager may have at most max_jr juniors and max_col college golfers; pros, seniors and coaches are unlimited.
+export const rosterGroup = (g: any) => (g.retired ? 'coach' : g.tour === 'jr' || (g.yr || 0) <= 3 ? 'jr' : E.isCol(g.tour) || (g.yr || 0) <= 7 ? 'col' : 'pro');
+// null if the manager has room for this golfer, otherwise the reason they don't
+export async function rosterFull(mid: string, g: any, s: any, who = 'Your') {
+  const grp = rosterGroup(g);
+  if (grp === 'pro' || grp === 'coach') return null;
+  const cap = grp === 'jr' ? s.max_jr ?? 5 : s.max_col ?? 5;
+  const { data } = await sb.from('golfers').select('tour,yr,retired').eq('manager_id', mid).eq('retired', false);
+  const n = ((data || []) as any[]).filter((x) => rosterGroup(x) === grp).length;
+  return n >= cap ? `${who} roster already has ${n} ${grp === 'jr' ? 'juniors' : 'college golfers'}, the most allowed (${cap}). Pros and seniors are unlimited.` : null;
+}
 export const r500 = (n: number) => Math.max(500, Math.round(n / 500) * 500);
 // What a rival roster thinks a golfer is worth: today's value, pulled halfway toward what he could become.
 export async function aiWorth(g: any) {
