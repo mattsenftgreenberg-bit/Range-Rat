@@ -28,6 +28,7 @@ export const DEFAULTS: Record<string, any> = {
   market_size: 14, market_new: 4, ai_coaches: 30, market_prodigy_pct: 1,
   ace_bonus: 100000, market_coaches: 3,
   ai_offer_chance: 0.04, offer_hours: 48, ai_lessons_mult: 1, ai_coach_offer_chance: 0.03,
+  ai_lesson_cap: 6, ai_lesson_power: 0.5, ai_market_lessons: 40, ai_lesson_share: 0.75,
   du_on: true, du_fee_a: 5000, du_fee_b: 25000, du_fee_c: 150000, du_places: 60,
   mp_hole_mult: 1.9, tm_on: true, tm_fee_jr: 1000, tm_fee_col: 2000, tm_fee_p3: 4000, tm_fee_c2: 5000, tm_fee_p2: 8000, tm_fee_c1: 12000, tm_fee_p1: 20000, tm_hole_mult: 4.5, tm_size: 2,
   mp_on: true, mp_fee_jr: 250, mp_fee_col: 500, mp_fee_p3: 1000, mp_fee_c2: 1250, mp_fee_p2: 2000, mp_fee_c1: 3000, mp_fee_p1: 5000, mp_base: 0,

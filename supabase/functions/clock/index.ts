@@ -5,7 +5,7 @@
 import {
   sb, E, settings, clockSecretOk, json, CORS, etParts, etDate, etInstant, TORDER, RIVALS, rawCo, coLift, coachRatings,
   fairPrice, coachValue, fameOf, pBook, golferRow, insertGolfers, marketProspect, valueOf, canSell, saleChanceDay, cash, addNews,
-  addSkill, trainOnce, fmt$, lesson, ageOf, classOf, seasonal, collegeOffers, Y, aiWorth, aiAsk, r500, dayMood, worthOf, botCeiling,
+  addSkill, trainOnce, fmt$, lesson, ageOf, classOf, seasonal, collegeOffers, Y, aiWorth, aiAsk, r500, dayMood, worthOf, botCeiling, coMult,
 } from '../_shared/common.ts';
 
 const ZONE = Math.round(E.FIELD * 0.2);
@@ -1126,15 +1126,45 @@ async function aiBuys(s: any, done: string[]) {
 }
 // Once an hour: rival rosters book lessons with managers' coaches, if the price is fair.
 // These are extra: they never use up the coach's five lessons a day for real managers.
+// Rival golfers train too, but less than a manager's golfer can: each lesson works the coach's best area at
+// half the strength a manager's golfer gets, and a rival golfer gets at most `ai_lesson_cap` lessons a season
+// (a manager's golfer can train three times a day, every day, with a coach).
+async function rivalPupils(k: number) {
+  const { data: ids } = await sb.from('golfers').select('id').is('manager_id', null).not('stable', 'is', null).eq('retired', false).lte('yr', 18);
+  const pick = shuffle(((ids || []) as any[]).map((x) => x.id)).slice(0, k);
+  if (!pick.length) return [];
+  const [{ data: gs }, { data: secs }] = await Promise.all([
+    sb.from('golfers').select('id,name,stable,sk,yr,stats,fatigue,carry,trained,best').in('id', pick),
+    sb.from('golfer_secrets').select('golfer_id,ce').in('golfer_id', pick),
+  ]);
+  const ce = new Map(((secs || []) as any[]).map((x) => [x.golfer_id, x.ce]));
+  return ((gs || []) as any[]).filter((g) => ce.get(g.id)).map((g) => ({ ...g, ce: ce.get(g.id) }));
+}
+// How much a rival golfer may gain from lessons in a season (overall rating points): what a manager's golfer
+// trained every day with a good coach gains at his age, times `ai_lesson_share` (0.75), less the growth the rival
+// already gets on his own that season. College rivals already grow nearly that fast, so they get almost nothing extra.
+const DAILY = (yr: number) => (yr <= 3 ? 6.5 : yr <= 7 ? 4.6 : yr <= 11 ? 2.9 : yr <= 15 ? 2 : 1);
+const OWN = (yr: number) => (yr <= 2 ? 2.5 : yr === 3 ? 5 : yr <= 6 ? 3.5 : yr <= 11 ? 1.5 : yr <= 15 ? 0.75 : 0);
+const lessonBudget = (yr: number, s: any) => Math.max(0.3, DAILY(yr) * (s.ai_lesson_share ?? 0.75) - OWN(yr));
+async function rivalLesson(g: any, o: any, season: number, s: any) {
+  const st = { ...(g.stats || {}) }, cur = st.ail?.s === season ? st.ail : { s: season, n: 0, g: 0 };
+  if (cur.n >= (s.ai_lesson_cap ?? 6) || (cur.g || 0) >= lessonBudget(g.yr, s)) return false;
+  const u = 'smlx'.split('').sort((a, b) => (o[b] || 0) - (o[a] || 0))[0], f0 = g.fatigue || 0, o0 = E.ovr(g.sk);
+  trainOnce(g, g.ce, u, coMult(o[u] || 40, s.coach_max || 1.5) * (s.ai_lesson_power ?? 0.5), s);
+  st.ail = { s: season, n: cur.n + 1, g: Math.round(((cur.g || 0) + E.ovr(g.sk) - o0) * 100) / 100 };
+  g.stats = st;
+  await sb.from('golfers').update({ sk: g.sk, stats: st, fatigue: f0, best: Math.max(g.best || 0, E.ovr(g.sk)) }).eq('id', g.id);
+  return true;
+}
 async function aiLessons(s: any, done: string[]) {
   const mult = s.ai_lessons_mult ?? 1;
   if (!(mult > 0)) return;
+  const { data: w } = await sb.from('world').select('season').maybeSingle(), season = w?.season || 1;
   const { data: cs } = await sb.from('golfers').select('id,name,manager_id,sk,best,stats,trophies,seasons,tour,cr').eq('retired', true).not('cr', 'is', null).not('manager_id', 'is', null);
-  if (!cs?.length) return;
-  const { data: pupils } = await sb.from('golfers').select('id,name,stable').is('manager_id', null).in('stable', RIVALS).eq('retired', false).limit(300);
-  if (!pupils?.length) return;
-  let n = 0;
-  for (const c of cs) {
+  const pupils = await rivalPupils(200);
+  if (!pupils.length) return;
+  let n = 0, trained = 0;
+  for (const c of cs || []) {
     const cr = c.cr;
     if (!cr?.price || !cr.o) continue;
     // a fairly priced coach gets about six rival lessons a day; cheaper ones more, dear ones far fewer
@@ -1143,15 +1173,25 @@ async function aiLessons(s: any, done: string[]) {
     if (!k) continue;
     const area = 'smlx'.split('').sort((a, b) => cr.o[b] - cr.o[a])[0];
     for (let i = 0; i < k; i++) {
-      const pu = E.pick(pupils);
+      const pu = pupils.length ? pupils.splice(Math.floor(Math.random() * pupils.length), 1)[0] : null;
+      if (!pu) break;
       await cash(c.manager_id, cr.price, 'coaching', `${c.name}: lesson for ${pu.name} (${pu.stable})`, true, c.id, area);
+      if (await rivalLesson(pu, cr.o, season, s)) trained++;
     }
     const fresh = (await sb.from('golfers').select('cr').eq('id', c.id).single()).data?.cr || cr;
     fresh.given = (fresh.given || 0) + k; fresh.earn = (fresh.earn || 0) + cr.price * k; fresh.ai = (fresh.ai || 0) + k; fresh.aiEarn = (fresh.aiEarn || 0) + cr.price * k;
     await sb.from('golfers').update({ cr: fresh }).eq('id', c.id);
     n += k;
   }
-  if (n) done.push(`rival lessons with managers' coaches: ${n}`);
+  // and the computer's own market coaches take some rival pupils (no money changes hands with managers)
+  const { data: mc } = await sb.from('golfers').select('id,cr').eq('retired', true).not('cr', 'is', null).is('manager_id', null);
+  const coaches = ((mc || []) as any[]).filter((c) => c.cr?.o);
+  let m = 0;
+  for (let i = 0; i < Math.round((s.ai_market_lessons ?? 40) * mult) && coaches.length && pupils.length; i++) {
+    const pu = pupils.splice(Math.floor(Math.random() * pupils.length), 1)[0];
+    if (await rivalLesson(pu, E.pick(coaches).cr.o, season, s)) m++;
+  }
+  if (n || m) done.push(`rival lessons: ${n} with managers' coaches (${trained} improved), ${m} with market coaches`);
 }
 
 // ---------- the end of a season ----------
