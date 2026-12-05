@@ -68,7 +68,7 @@ export const fmt$ = (n: number) => (n < 0 ? '-' : '') + '$' + Math.abs(Math.roun
 export async function addNews(mid: string, lines: string[]) {
   if (!lines.length) return;
   const { data } = await sb.from('managers').select('news').eq('id', mid).single();
-  const news = (lines.map((t) => ({ t, at: nowISO() }))).concat(data?.news || []).slice(0, 60);
+  const news = (lines.map((t) => ({ t, at: nowISO() }))).concat(data?.news || []).slice(0, 200);
   await sb.from('managers').update({ news }).eq('id', mid);
 }
 // gid/area (optional): which golfer the money was for and, for lessons and gear, which area (s, m, l, x)
