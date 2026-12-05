@@ -1,6 +1,9 @@
-# Range Rat is a static site: no build step, the repository root is published as is.
+# Range Rat now lives on GitHub Pages; Netlify is no longer used.
+# "ignore" exiting 0 tells Netlify to skip every build from this repository, so pushes publish nothing there
+# and use no Netlify deploy credits. (To switch Netlify fully off, unlink the repository in Netlify's settings.)
 [build]
   publish = "."
+  ignore = "exit 0"
 
 [[headers]]
   for = "/*"
