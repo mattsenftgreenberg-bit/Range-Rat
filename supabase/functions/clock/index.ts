@@ -22,6 +22,12 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (!(await clockSecretOk(req))) return json({ error: 'forbidden' }, 403);
   const t0 = performance.now(), done: string[] = [];
+  // the round runner: a second, faster schedule that only plays rounds (one per call keeps it inside the CPU limit)
+  const body = await req.json().catch(() => ({}));
+  if (body?.sim) {
+    try { const did = await simNext(null, done); return json({ ok: true, did, done, ms: Math.round(performance.now() - t0) }); }
+    catch (e) { return json({ ok: false, error: String((e as any)?.message || e), done }, 500); }
+  }
   try {
     const s = await settings();
     await ensureWorld(s, done);
@@ -577,9 +583,19 @@ async function loadField(ev: any) {
 }
 async function simNext(s: any, done: string[]) {
   // brackets (Match Play, Team Match Play) are played whole when they lock, so they never need a round simulated
-  const { data: evs } = await sb.from('events').select('*').eq('status', 'locked').not('tour', 'like', 'mp:%').not('tour', 'like', 'tm:%').order('starts_at').limit(20);
-  const ev = (evs || []).find((e: any) => e.rounds_done < (e.rounds || 4)); if (!ev) return false;
-  await simRound(ev); done.push(`played ${ev.name} round ${ev.rounds_done + 1}`); return true;
+  // most overdue round first (when its round should start showing), and each round is claimed so two runners never play it twice
+  const { data: evs } = await sb.from('events').select('*').eq('status', 'locked').not('tour', 'like', 'mp:%').not('tour', 'like', 'tm:%').order('starts_at').limit(60);
+  const due = (e: any) => Date.parse(e.starts_at) + e.rounds_done * (e.round_min || 5) * 60e3;
+  const todo = (evs || []).filter((e: any) => e.rounds_done < (e.rounds || 4)).sort((a: any, b: any) => due(a) - due(b));
+  const stale = new Date(Date.now() - 90e3).toISOString();
+  for (const ev of todo.slice(0, 6)) {
+    const { data: got } = await sb.from('events').update({ sim_claim: new Date().toISOString() }).eq('id', ev.id).eq('status', 'locked').eq('rounds_done', ev.rounds_done)
+      .or(`sim_claim.is.null,sim_claim.lt.${stale}`).select('id');
+    if (!got?.length) continue;
+    try { await simRound(ev); } catch (e) { await sb.from('events').update({ sim_claim: null }).eq('id', ev.id); throw e; }
+    done.push(`played ${ev.name} round ${ev.rounds_done + 1}`); return true;
+  }
+  return false;
 }
 const r1 = (v: number) => Math.round(v * 10) / 10;
 async function simRound(ev: any) {
@@ -616,7 +632,7 @@ async function simRound(ev: any) {
   const { error } = await sb.from('event_players').upsert(rows);
   if (error) throw new Error('round save: ' + error.message);
   for (let i = 0; i < shots.length; i += 500) await sb.from('event_shots').upsert(shots.slice(i, i + 500));
-  await sb.from('events').update({ rounds_done: r + 1, cut_line: r === 1 ? eng.cutLine : ev.cut_line, meta: { ...ev.meta, wind: [...(ev.meta?.wind || []), eng.wind] } }).eq('id', ev.id);
+  await sb.from('events').update({ sim_claim: null, rounds_done: r + 1, cut_line: r === 1 ? eng.cutLine : ev.cut_line, meta: { ...ev.meta, wind: [...(ev.meta?.wind || []), eng.wind] } }).eq('id', ev.id);
 }
 async function finalizeDue(s: any, done: string[]) {
   // a light look first (a bracket's meta is big); the full row only for the ones that are due
