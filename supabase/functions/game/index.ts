@@ -3,7 +3,7 @@
 import {
   sb, E, settings, json, CORS, cash, addNews, fmt$, valueOf, canSell, coachRatings, rawCo, fairPrice, fameOf,
   golferRow, insertGolfers, COLLEGE_TOUR, trainOnce, lesson, EQC, coOvr, DEFAULTS,
-  gradeOf, r500, aiAsk, aiWorth, RIVALS,
+  gradeOf, r500, aiAsk, aiWorth, RIVALS, etDate,
 } from '../_shared/common.ts';
 
 class Oops extends Error {}
@@ -47,6 +47,17 @@ async function myGolfer(uid: string, id: string, active = true) {
   if (!g || g.manager_id !== uid) no("That golfer isn't in your stable.");
   if (active && g.retired) no("He's retired.");
   return g;
+}
+// Quick events (Quick-Fire, Double Up, Match Play, Team) each golfer is in on a New York calendar day, by tee time.
+// Tour events don't count. A golfer may play at most `daily_events` of them a day.
+const QUICK = /^(qf|mp|tm|da|db|dc):/;
+async function quickCounts(gids: string[], at: string) {
+  const day = etDate(new Date(at)), t = Date.parse(at), n = new Map<string, number>();
+  if (!gids.length) return n;
+  const { data } = await sb.from('entries').select('golfer_id,events!inner(tour,starts_at)').in('golfer_id', gids).eq('status', 'in')
+    .gte('events.starts_at', new Date(t - 36 * 3600e3).toISOString()).lte('events.starts_at', new Date(t + 36 * 3600e3).toISOString());
+  for (const x of (data || []) as any[]) if (QUICK.test(x.events.tour) && etDate(new Date(x.events.starts_at)) === day) n.set(x.golfer_id, (n.get(x.golfer_id) || 0) + 1);
+  return n;
 }
 async function offerRow(id: string) {
   const { data: o } = await sb.from('offers').select('*').eq('id', id).maybeSingle();
@@ -187,6 +198,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (q ? ev.tour.slice(3) !== level : ev.tour !== g.tour) no(`${g.name} doesn't play at that level.`);
     const { data: ex } = await sb.from('entries').select('*').eq('event_id', ev.id).eq('golfer_id', g.id).maybeSingle();
     if (ex?.status === 'in') return {};
+    if (q && ((await quickCounts([g.id], ev.starts_at)).get(g.id) || 0) >= (s.daily_events ?? 10)) no(`${g.name} has already played ${s.daily_events ?? 10} quick events that day. Tour events don't count, and the count starts again at midnight.`);
     let fee = ev.test ? 0 : ev.fee;
     // Team Match Play: a manager's golfers make teams of tm_size in the order they were entered, and each new team pays the fee once
     const tm = String(ev.tour).startsWith('tm:');
@@ -207,10 +219,12 @@ const A: Record<string, (c: any) => Promise<any>> = {
     const { data: ex } = await sb.from('entries').select('golfer_id,status').eq('event_id', ev.id).eq('manager_id', uid);
     const inn = new Set((ex || []).filter((x: any) => x.status === 'in').map((x: any) => x.golfer_id));
     let todo = (gs || []).filter((g: any) => (q ? ev.tour.slice(3) === (E.isCol(g.tour) ? 'col' : g.tour) : ev.tour === g.tour) && !inn.has(g.id));
+    let capped = 0;
+    if (q) { const cnt = await quickCounts(todo.map((g: any) => g.id), ev.starts_at), cap = s.daily_events ?? 10; const before = todo.length; todo = todo.filter((g: any) => (cnt.get(g.id) || 0) < cap); capped = before - todo.length; }
     // a team: the best of those not yet in, enough to finish the team being made or make a new one (one fee per team)
     const TS = tmSize(s);
     if (team) todo = todo.sort((a: any, b: any) => E.ovr(b.sk) - E.ovr(a.sk)).slice(0, TS - (inn.size % TS));
-    if (!todo.length) no(team ? 'No more of your golfers can play at this level.' : 'All your golfers who can play are already in.');
+    if (!todo.length) no(capped ? `Your golfers at this level have all played ${s.daily_events ?? 10} quick events that day.` : team ? 'No more of your golfers can play at this level.' : 'All your golfers who can play are already in.');
     let fee = ev.test ? 0 : ev.fee, n = 0, short = 0, paid = 0;
     for (const g of todo) {
       const f = team && (inn.size + n) % TS ? 0 : fee;
@@ -219,7 +233,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     }
     if (team) await tmRefee(ev, uid, s);
     if (team && short && !n) no(`Not enough money for the ${fmt$(fee)} team fee.`);
-    return { msg: `${n} golfer${n === 1 ? '' : 's'} entered${paid ? ` for ${fmt$(paid)}` : ''}.${short && !team ? ` ${short} left out: not enough money.` : ''}` };
+    return { msg: `${n} golfer${n === 1 ? '' : 's'} entered${paid ? ` for ${fmt$(paid)}` : ''}.${short && !team ? ` ${short} left out: not enough money.` : ''}${capped ? ` ${capped} left out: already played ${s.daily_events ?? 10} quick events that day.` : ''}` };
   },
   // Match Play bracket, revealed hole by hole on the clock: a match's result shows once its last hole has been played,
   // and a later-round pairing appears once both matches feeding it are decided.

@@ -22,7 +22,7 @@ export const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPA
 export const DEFAULTS: Record<string, any> = {
   start_cash: 75000, max_golfers: 8, sessions_per_day: 1, lessons_per_day: 5, coach_max: 1.5,
   deadline_min: 5, round_min: 7.5, events_per_season: 8, hours: [18, 19, 20, 21],
-  gain_mult: 1, rust_per_day: 0.025, recovery_per_day: 15, event_fatigue: 20, train_fatigue: 15,
+  gain_mult: 1, rust_per_day: 0.025, recovery_per_day: 15, event_fatigue: 0, train_fatigue: 0, daily_events: 10,
   purse_mult: 1, fee_mult: 1, sale_chance_mult: 1, coach_age_yr: 18, recruit_cost: 5000,
   weekends: true,
   market_size: 14, market_new: 4, ai_coaches: 30, market_prodigy_pct: 1,
@@ -171,7 +171,7 @@ export function addSkill(g: any, ce: any, k: string, x: number) {
 // One range session. Returns the message to show. `coach` is {name, co, own} or null.
 export function trainOnce(g: any, ce: any, what: string, cm: number, s: any) {
   if (what === 'rest') { g.fatigue = Math.max(0, g.fatigue - 30); g.carry = E.clamp((g.carry || 0) + 0.05, -0.4, 0.4); return 'Day off. He comes back looser.'; }
-  g.fatigue = Math.min(100, g.fatigue + (s.train_fatigue || 15));
+  g.fatigue = Math.min(100, (g.fatigue || 0) + (s.train_fatigue ?? 0)); // stamina is off online: 0 unless the admin turns it back on
   if (E.SUB[what]) {
     const b = E.um(g.sk, what); for (const k of E.SUB[what]) addSkill(g, ce, k, gain(g, ce, k, 0.5 * cm, s));
     g.trained = { ...(g.trained || {}), [what]: 1 };
