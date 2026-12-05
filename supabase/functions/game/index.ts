@@ -128,7 +128,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (cost) await cash(uid, -cost, 'recruit', `Signing fee: ${clean(b.name) || 'Tucker Hale'}`, false);
     const country = /^[A-Z]{2,3}$/.test(String(b.country)) ? b.country : 'US';
     const [id] = await insertGolfers([golferRow({ name: clean(b.name) || 'Tucker Hale', country, college: null, arch: p.arch, sk: p.sk, tour: 'jr', yr: 1 },
-      { manager_id: uid, stable: me.name, career: true, color: E.clamp(+b.color || 0, 0, 5), sessions: s.sessions_per_day })], [{ ce: p.ce, peak: p.peak, agg: p.agg }]);
+      { manager_id: uid, stable: me.name, career: true, color: E.clamp(+b.color || 0, 0, 5), sessions: s.sessions_per_day })], [{ ce: p.ce, peak: p.peak, agg: p.agg, grade: p.grade }]);
     if (cost) await sb.from('ledger').update({ golfer_id: id }).eq('manager_id', uid).eq('kind', 'recruit').eq('note', `Signing fee: ${clean(b.name) || 'Tucker Hale'}`).gte('at', new Date(Date.now() - 120e3).toISOString());
     await sb.from('manager_secrets').update({ prospect: null }).eq('id', uid);
     await sb.from('managers').update({ prospect: null }).eq('id', uid);
@@ -459,14 +459,18 @@ const A: Record<string, (c: any) => Promise<any>> = {
   async report({ uid, b }) {
     const { data: g } = await sb.from('golfers').select('id,name,manager_id,ask,sk,retired').eq('id', b.id).maybeSingle();
     if (!g || g.retired) no('No report on him.');
-    const { data: sec } = await sb.from('golfer_secrets').select('ce').eq('golfer_id', g.id).single();
-    const ce = sec!.ce, r = E.mulberry32(E.hash('report-' + g.id)), out: any = {};
+    const { data: sec } = await sb.from('golfer_secrets').select('ce,grade').eq('golfer_id', g.id).single();
+    // the grades are decided once and kept, so a golfer's report never changes its mind
+    const ce = sec!.ce, r = E.mulberry32(E.hash('report-' + g.id)), out: any = {}, gr: any = sec!.grade || {};
+    let fresh = false;
     for (const u of 'smlx') {
       const cv = E.um(ce, u), room = cv - E.um(g.sk, u);
-      const grade = gradeOf(cv, r);
+      const g0 = gradeOf(cv, r), grade = gr[u] || g0;
+      if (!gr[u]) { gr[u] = grade; fresh = true; }
       let ri = room > 8 ? 0 : room > 3 ? 1 : 2; if (r() < 0.2) ri = E.clamp(ri + (r() < 0.5 ? -1 : 1), 0, 2);
       out[u] = { grade, room: ['Plenty of room to grow', 'Some room left', 'Close to his ceiling'][ri] };
     }
+    if (fresh) await sb.from('golfer_secrets').update({ grade: gr }).eq('golfer_id', g.id);
     return { report: out };
   },
 
