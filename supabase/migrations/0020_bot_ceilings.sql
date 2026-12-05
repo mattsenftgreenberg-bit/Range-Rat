@@ -1,0 +1,3 @@
+-- One-off data fix (applied directly): computer golfers were created with ceiling = starting skills, so their
+-- ceilings fell behind as they aged up. Raised every unmanaged golfer's ceiling to his natural path plus some
+-- training room (same formula as botCeiling() in _shared/common.ts). Ceilings were only raised, never lowered.

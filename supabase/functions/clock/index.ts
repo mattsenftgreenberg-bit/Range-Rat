@@ -5,7 +5,7 @@
 import {
   sb, E, settings, clockSecretOk, json, CORS, etParts, etDate, etInstant, TORDER, RIVALS, rawCo, coLift, coachRatings,
   fairPrice, coachValue, fameOf, pBook, golferRow, insertGolfers, marketProspect, valueOf, canSell, saleChanceDay, cash, addNews,
-  addSkill, trainOnce, fmt$, lesson, ageOf, classOf, seasonal, collegeOffers, Y, aiWorth, aiAsk, r500, dayMood, worthOf,
+  addSkill, trainOnce, fmt$, lesson, ageOf, classOf, seasonal, collegeOffers, Y, aiWorth, aiAsk, r500, dayMood, worthOf, botCeiling,
 } from '../_shared/common.ts';
 
 const ZONE = Math.round(E.FIELD * 0.2);
@@ -80,14 +80,14 @@ async function fixedPools(season: number, tours: string[]) {
         const yr = 1 + (i % 3), sk: any = {};
         for (const k in a.sk) sk[k] = Math.round(E.clamp(a.sk[k] - (a.yr - 1) * 3.5 - 10 + (yr - 1) * 2.5, 25, 99));
         rows.push(golferRow({ ...a, college: null, sk, tour, yr }, { stable: E.pick(RIVALS), career: false, pool_season: season, fatigue: 0, sessions: 0 }));
-        secs.push({ ce: sk, peak: a.peak, agg: a.agg });
+        secs.push({ ce: botCeiling(sk, yr), peak: a.peak, agg: a.agg });
       });
       continue;
     }
     const col = E.isCol(tour);
     for (const a of E.pool(tour, season)) {
       rows.push(golferRow({ ...a, tour, yr: col ? a.yr + 3 : tour === 'c1' || tour === 'c2' ? Y.sen + Math.floor(Math.random() * 10) : Y.pro + Math.floor(Math.random() * 16) }, { stable: E.pick(RIVALS), career: false, pool_season: col ? season : null, fatigue: 0, sessions: 0 }));
-      secs.push({ ce: a.sk, peak: a.peak, agg: a.agg });
+      secs.push({ ce: botCeiling(a.sk, rows[rows.length - 1].yr), peak: a.peak, agg: a.agg });
     }
   }
   await insertGolfers(rows, secs);
@@ -111,7 +111,7 @@ async function advanceBots(season: number, next: number) {
   E.pool('col0', 'J' + next).filter((_: any, i: number) => i % 3 === 0).forEach((a: any) => {
     const sk: any = {}; for (const k in a.sk) sk[k] = Math.round(E.clamp(a.sk[k] - (a.yr - 1) * 3.5 - 10, 25, 99));
     rows.push(golferRow({ ...a, college: null, sk, tour: 'jr', yr: 1 }, { stable: E.pick(RIVALS), career: false, pool_season: next, fatigue: 0, sessions: 0 }));
-    secs.push({ ce: sk, peak: a.peak, agg: a.agg });
+    secs.push({ ce: botCeiling(sk, 1), peak: a.peak, agg: a.agg });
   });
   await insertGolfers(rows, secs);
 }

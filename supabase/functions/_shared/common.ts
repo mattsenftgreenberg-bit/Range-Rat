@@ -83,6 +83,15 @@ export function valueOf(sk: any, yr: number) {
   const o = E.ovr(sk), a = yr <= 3 ? [0.1, 0.14, 0.18][yr - 1] : yr <= 7 ? [0.2, 0.3, 0.45, 0.7][yr - 4] : yr <= 15 ? 1.15 - (yr - 8) * 0.02 : yr <= 23 ? 1 - (yr - 15) * 0.07 : Math.max(0.04, 0.3 - (yr - 24) * 0.03);
   return Math.max(1000, Math.round(50000 * Math.pow(5, (o - 64) / 6) * a / 500) * 500);
 }
+// ---- a computer golfer's ceiling: where his natural path takes him (juniors +2.5 a season, +5 into college,
+// +3.5 a college season, a little more early in his pro years), with golfer-to-golfer variation, plus some room for training ----
+const BOT_REM = [0, 29.5, 27, 24.5, 19.5, 16, 12.5, 9, 9, 7.5, 6, 4.5, 3, 2.25, 1.5, 0.75];
+export function botCeiling(sk: any, yr: number, old?: any) {
+  const rem = BOT_REM[yr] ?? 0, extra = yr <= 7 ? 10 : yr <= 12 ? 6 : yr <= 18 ? 3 : 1;
+  const t = 0.75 + Math.random() * 0.4, x = 0.2 + Math.random() * 0.6, ce: any = {};
+  for (const k in sk) ce[k] = Math.min(99, Math.round(Math.max(old?.[k] ?? 0, sk[k] + rem * t + extra * x + (Math.random() - 0.5) * 2) * 10) / 10);
+  return ce;
+}
 // ---- what a golfer is worth: the earnings he can expect over the rest of his career ----
 // His rating is projected toward his ceiling until his peak (career year 13, age 27), then eases down after year 18.
 // Each year's earning power grows fast with rating; college and senior years earn less; nearer years count more.
