@@ -170,7 +170,7 @@ scout(){const p=D.me.prospect,full=!roomFor({tour:'jr',yr:1}),P=ui.pros;
 stable(){
   if(!D.golfers.length)return V.scout();
   const act=mine(),coaches=D.golfers.filter(x=>x.retired);
-  const card=g=>`<button class="rcard" data-act="golfer" data-v="${g.id}"><div class="rtop">${avatarO(g)}<div class="rwho"><b>${flagHTML(g.country)}${esc(g.name)}</b><span>Age ${ageOf(g.yr)} \u00b7 ${tourOf(g)}</span></div><div class="rovr"><b>${Math.round(ovr(g.sk))}</b><span>OVR</span></div></div>
+  const card=g=>`<button class="rcard" data-act="golfer" data-v="${g.id}"><div class="rtop">${avatarO(g)}<div class="rwho"><b>${flagHTML(g.country)}${esc(g.name)}</b><span>Age ${ageOf(g.yr)} \u00b7 ${tourOf(g)}</span>${qPill(g)}</div><div class="rovr"><b>${Math.round(ovr(g.sk))}</b><span>OVR</span></div></div>
   <div class="rbars">${'smlx'.split('').map(u=>{const v=um(g.sk,u);return `<span class="rl">${UMB[u]}</span><span class="track"><i style="width:${clamp(v,0,100)}%;background:${barC(v)}"></i></span><b>${Math.round(v)}</b>`;}).join('')}</div>
   ${offIn().some(o=>o.golfer_id===g.id&&o.status==='open')?'<span class="tag hot">Offer waiting</span> ':''}${g.offers?'<span class="tag hot">College offers waiting</span>':g.sessions>0?`<span class="tag">${g.sessions} range session${g.sessions>1?'s':''} left today</span>`:''}</button>`;
   return `<section class="intro"><p class="eyebrow">Locker room</p><h1>${esc(D.me.name)}</h1><p class="lede">${grpN('jr')} of ${grpCap('jr')} junior places and ${grpN('col')} of ${grpCap('col')} college places used; pros and seniors are unlimited. Tap a golfer for his full page.</p><div class="row" style="justify-content:flex-start"><button class="btn primary sm" data-act="go" data-v="range">Range and lessons</button>${roomFor({tour:'jr',yr:1})?'<button class="btn sm" data-act="go" data-v="scout">+ Scout a junior</button>':''}</div></section>
@@ -181,7 +181,7 @@ golfer(){
   if(!D.golfers.length)return V.scout();
   const g=G();ui.sel=g.id;
   const picker=`<div class="row" style="justify-content:flex-start;flex-wrap:wrap">${D.golfers.map(x=>`<button class="btn sm${x.id===g.id?' on':''}" data-act="sel" data-v="${x.id}">${esc(x.name)}${x.retired?' (coach)':''}</button>`).join('')}${roomFor({tour:'jr',yr:1})?'<button class="btn sm" data-act="go" data-v="scout">+ Scout a junior</button>':''}</div>`;
-  const head=`<section class="sec"><button class="btn sm" data-act="go" data-v="stable">\u2190 Roster</button><div class="who">${avatarO(g)}<div><h1>${flagHTML(g.country)} ${esc(g.name)}</h1><p class="muted">${g.arch?esc(g.arch)+'. ':''}Age ${ageOf(g.yr)}. ${tourOf(g)}. Overall ${Math.round(ovr(g.sk))}.</p><button class="btn sm" data-act="bkg" data-v="${g.id}">His books: spending and earnings</button></div></div>${picker}</section>`;
+  const head=`<section class="sec"><button class="btn sm" data-act="go" data-v="stable">\u2190 Roster</button><div class="who">${avatarO(g)}<div><h1>${flagHTML(g.country)} ${esc(g.name)}</h1><p class="muted">${g.arch?esc(g.arch)+'. ':''}Age ${ageOf(g.yr)}. ${tourOf(g)}. Overall ${Math.round(ovr(g.sk))}.</p>${g.retired?'':`<p>${qPill(g)}</p>`}<button class="btn sm" data-act="bkg" data-v="${g.id}">His books: spending and earnings</button></div></div>${picker}</section>`;
   const hisOff=offIn().filter(o=>o.golfer_id===g.id),offSec=hisOff.length?`<section class="sec deals"><h2>Offers for him</h2>${hisOff.map(dealRow).join('')}${flash()}${ui.msg?`<p class="hand">${esc(ui.msg)}</p>`:''}</section>`:'';
   if(g.retired)return head+offSec+coachMine(g)+giftHTML(g);
   if(!ui.myRep||ui.myRep.id!==g.id)loadMyReport(g.id);
@@ -235,6 +235,7 @@ events(){
   return `<section class="intro"><p class="eyebrow">Season ${D.world?D.world.season:1}${D.world?`, through ${new Date(D.world.season_end+'T12:00:00Z').toLocaleDateString('en-US',{month:'long',day:'numeric'})}`:''}</p><h1>Events</h1><p class="lede">Every event starts on the clock and takes about ${Math.round(4*S().round_min)} minutes: four rounds, one hole every ${Math.round(S().round_min*60/18)} seconds. Everyone watches the same holes at the same time.</p></section>
 <section class="sec"><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="btn sm${t==='all'?' on':''}" data-act="tour" data-v="all">All tours</button>${tours.map(x=>`<button class="btn sm${t===x?' on':''}" data-act="tour" data-v="${x}">${T(x).name}</button>`).join('')}</div></section>
 ${quickBoard(t)}
+${t==='all'||t===QF||t===DU||t===TM?staminaStrip():''}
 ${resultsHTML(t)}
 ${live.length?`<section class="sec"><h2>On the course now</h2><div class="shop">${live.map(row).join('')}</div></section>`:''}
 <section class="sec"><h2>Coming up</h2>${next.length?`<div class="shop">${next.map(row).join('')}</div>`:'<p class="muted">Nothing scheduled.</p>'}</section>
@@ -1118,6 +1119,8 @@ function coachBoard(g){const cur=g.coach_id&&D.coaches.find(x=>x.id===g.coach_id
    <div class="cplist" id="cplist">${list.length?list.map(row).join(''):'<p class="muted small" style="padding:8px">No coaches here.</p>'}</div>`:''}</section>`;}
 /* ---------- Match Play: the bracket ---------- */
 // Quick-Fire and Match Play side by side: one row per level, with the next event to enter and the one playing now
+function staminaStrip(){const act=mine();if(!act.length)return '';const cap=S().daily_events??5;
+  return `<section class="sec qstrip"><h2>Quick events left today</h2><p class="muted small">Each golfer can play ${cap} Quick-Fire, Double Up or Team events a day (New York time). Tour events don't count.</p><div class="qgrid">${act.slice().sort((a,b)=>qLeft(b)-qLeft(a)).map(g=>`<button class="qg${qLeft(g)?'':' out'}" data-act="golfer" data-v="${g.id}"><span>${flagHTML(g.country)}${esc(g.name)}</span>${qPill(g)}</button>`).join('')}</div></section>`;}
 function quickBoard(t){const showQ=t==='all'||t===QF,showD=t==='all'||t===DU,showM=(t==='all'&&S().mp_on)||t===MP,showT=t==='all'||t===TM;if(!showQ&&!showD&&!showM&&!showT)return '';
   const L=['jr','col','p3','p2','p1','c2','c1'],kinds=[showQ&&{k:'q',is:isQF,name:'Quick-Fire'},...(showD?['a','b','c'].map(x=>({k:'d'+x,du:1,is:e=>String(e.tour).startsWith('d'+x+':'),name:`Double Up ${duK(x)}`,short:duK(x)})):[]),showM&&{k:'m',is:isM,name:'Match Play'},showT&&{k:'t',is:isT,name:'Team'}].filter(Boolean);
   const nextOf=K=>{const q=D.events.filter(e=>K.is(e)&&phase(e)==='open')[0];return q?D.events.filter(e=>K.is(e)&&e.starts_at===q.starts_at):[];};
@@ -1478,6 +1481,9 @@ const etDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year
 async function loadQToday(){const t0=Date.now(),{data}=await SB.from('entries').select('golfer_id,created_at,events!inner(tour,starts_at)').eq('manager_id',D.user.id).eq('status','in').gte('events.starts_at',new Date(t0-36*36e5).toISOString()).lte('events.starts_at',new Date(t0+36*36e5).toISOString());
   const today=etDay(t0),m={};for(const x of data||[]){const gq=D.golfers.find(g=>g.id===x.golfer_id),qr=Date.parse(gq&&gq.stats&&gq.stats.qr||0)||0;if(/^(qf|mp|tm|da|db|dc):/.test(x.events.tour)&&etDay(x.events.starts_at)===today&&Date.parse(x.created_at)>=qr)m[x.golfer_id]=(m[x.golfer_id]||0)+1;}D.qToday=m;}
 const qToday=id=>(D.qToday||{})[id]||0;
+const qLeft=g=>Math.max(0,(S().daily_events??5)-qToday(g.id));
+// a small "stamina" pill: quick events this golfer can still play today
+const qPill=g=>{if(!g||g.retired)return '';const n=qLeft(g),cap=S().daily_events??5;return `<span class="qpill${n?'':' out'}" title="Quick events (Quick-Fire, Double Up, Team) left today; tour events don't count">${pips(n,cap)}<b>${n}/${cap}</b> today</span>`;};
 /* ---------- offers between rosters, and giving a golfer away ---------- */
 async function loadOffers(){const uid=D.user.id;const {data}=await SB.from('offers').select('*,golfers(id,name,country,manager_id)').or(`from_mid.eq.${uid},to_mid.eq.${uid}`).gte('created_at',new Date(Date.now()-7*864e5).toISOString()).order('created_at',{ascending:false}).limit(150);D.offers=data||[];}
 const OPEN=o=>(o.status==='open'||o.status==='countered')&&Date.parse(o.expires_at)>Date.now();
