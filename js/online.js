@@ -1403,7 +1403,8 @@ function bkSum(rows){const z={buy:0,train:0,ta:{s:0,m:0,l:0,x:0,old:0},clubs:0,c
     case 'transfer':case 'recruit':if(a<0)z.buy-=a;else z.sold+=a;break;
     case 'lesson':z.train-=a;z.ta[r.area&&z.ta[r.area]!==undefined&&r.area!=='old'?r.area:'old']-=a;break;
     case 'gear':if(r.area==='x')z.caddy-=a;else z.clubs-=a;break;
-    case 'entry':case 'refund':z.entry-=a;break; // a refund (withdrawing) takes the fee back offcase 'prize':z.prize+=a;break;case 'bonus':z.bonus+=a;break;case 'nil':z.nil+=a;break;case 'coaching':z.coach+=a;break;
+    case 'entry':case 'refund':z.entry-=a;break;/* a refund (withdrawing) takes the fee back off */
+    case 'prize':z.prize+=a;break;case 'bonus':z.bonus+=a;break;case 'nil':z.nil+=a;break;case 'coaching':z.coach+=a;break;
     default:z.other+=a;}}
   z.spent=z.buy+z.train+z.clubs+z.caddy+z.entry;z.earned=z.prize+z.bonus+z.nil+z.coach+z.sold;z.net=z.earned-z.spent+z.other;return z;}
 const bkNow=g=>!g?'':g.manager_id!==D.user.id?(g.retired?'Retired':`Now with ${g.stable||'another roster'}`):g.retired?'Your coach':isCol(g.tour)?'College':T(g.tour).name;
