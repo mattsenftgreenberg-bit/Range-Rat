@@ -211,7 +211,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
       const { count } = await sb.from('entries').select('golfer_id', { count: 'exact', head: true }).eq('event_id', ev.id).eq('manager_id', uid).eq('status', 'in');
       if ((count || 0) % tmSize(s)) fee = 0;
     }
-    if (fee) await cash(uid, -fee, 'entry', `Entry: ${ev.name}${tm ? ' (new team)' : ''}`, false);
+    if (fee) await cash(uid, -fee, 'entry', `Entry: ${ev.name} (${tm ? 'new team' : g.name})`, false, tm ? null : g.id);
     await sb.from('entries').upsert({ event_id: ev.id, golfer_id: g.id, manager_id: uid, status: 'in', fee, created_at: new Date().toISOString() });
     if (tm) await tmRefee(ev, uid, s);
   },
@@ -233,7 +233,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     let fee = ev.test ? 0 : ev.fee, n = 0, short = 0, paid = 0;
     for (const g of todo) {
       const f = team && (inn.size + n) % TS ? 0 : fee;
-      if (f) { try { await cash(uid, -f, 'entry', `Entry: ${ev.name} (${team ? 'new team' : g.name})`, false); paid += f; } catch { short++; if (team) break; continue; } }
+      if (f) { try { await cash(uid, -f, 'entry', `Entry: ${ev.name} (${team ? 'new team' : g.name})`, false, team ? null : g.id); paid += f; } catch { short++; if (team) break; continue; } }
       await sb.from('entries').upsert({ event_id: ev.id, golfer_id: g.id, manager_id: uid, status: 'in', fee: f, created_at: new Date(Date.now() + n).toISOString() }); n++;
     }
     if (team) await tmRefee(ev, uid, s);
@@ -289,7 +289,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
       await tmRefee(ev, uid, s);
       return {};
     }
-    if (ex?.status === 'in' && ex.fee) await cash(uid, ex.fee, 'refund', `Withdrew from ${ev.name}`);
+    if (ex?.status === 'in' && ex.fee) await cash(uid, ex.fee, 'refund', `Withdrew ${g.name} from ${ev.name}`, true, g.id);
     await sb.from('entries').upsert({ event_id: ev.id, golfer_id: g.id, manager_id: uid, status: 'out', fee: 0 });
   },
   async rule({ uid, b }) {
