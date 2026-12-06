@@ -584,7 +584,10 @@ async function loadField(ev: any) {
 async function simNext(s: any, done: string[]) {
   // brackets (Match Play, Team Match Play) are played whole when they lock, so they never need a round simulated
   // most overdue round first (when its round should start showing), and each round is claimed so two runners never play it twice
-  const { data: evs } = await sb.from('events').select('*').eq('status', 'locked').not('tour', 'like', 'mp:%').not('tour', 'like', 'tm:%').order('starts_at').limit(60);
+  // This runs every few seconds, so ask only for the small scheduling columns, and only for events that still have a
+  // round to play (usually none). The full row, with its large meta, is fetched only for the one event being played.
+  const LEFT = 'and(rounds.eq.1,rounds_done.lt.1),and(rounds.eq.2,rounds_done.lt.2),and(rounds.eq.3,rounds_done.lt.3),and(rounds.eq.4,rounds_done.lt.4),and(rounds.is.null,rounds_done.lt.4)';
+  const { data: evs } = await sb.from('events').select('id,name,tour,starts_at,rounds_done,rounds,round_min').eq('status', 'locked').not('tour', 'like', 'mp:%').not('tour', 'like', 'tm:%').or(LEFT).order('starts_at').limit(60);
   const due = (e: any) => Date.parse(e.starts_at) + e.rounds_done * (e.round_min || 5) * 60e3;
   const todo = (evs || []).filter((e: any) => e.rounds_done < (e.rounds || 4)).sort((a: any, b: any) => due(a) - due(b));
   const stale = new Date(Date.now() - 90e3).toISOString();
@@ -592,7 +595,9 @@ async function simNext(s: any, done: string[]) {
     const { data: got } = await sb.from('events').update({ sim_claim: new Date().toISOString() }).eq('id', ev.id).eq('status', 'locked').eq('rounds_done', ev.rounds_done)
       .or(`sim_claim.is.null,sim_claim.lt.${stale}`).select('id');
     if (!got?.length) continue;
-    try { await simRound(ev); } catch (e) { await sb.from('events').update({ sim_claim: null }).eq('id', ev.id); throw e; }
+    const { data: full } = await sb.from('events').select('*').eq('id', ev.id).single();
+    if (!full || full.rounds_done !== ev.rounds_done) { await sb.from('events').update({ sim_claim: null }).eq('id', ev.id); continue; }
+    try { await simRound(full); } catch (e) { await sb.from('events').update({ sim_claim: null }).eq('id', ev.id); throw e; }
     done.push(`played ${ev.name} round ${ev.rounds_done + 1}`); return true;
   }
   return false;

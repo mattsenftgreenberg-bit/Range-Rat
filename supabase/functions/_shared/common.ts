@@ -268,9 +268,16 @@ export function marketProspect(tour: string, yr: number, mu: number, prodigyPct 
 }
 export const json = (body: any, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...CORS } });
 export const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-clock-secret', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
+// The clock's password is checked on every run (every few seconds); keep it for 10 minutes instead of asking the database each time.
+let secretCache: { v: string; at: number } | null = null;
 export async function clockSecretOk(req: Request) {
   const h = req.headers.get('x-clock-secret'); if (!h) return false;
-  const { data } = await sb.rpc('clock_secret'); return !!data && h === data;
+  if (!secretCache || Date.now() - secretCache.at > 600e3 || h !== secretCache.v) {
+    const { data } = await sb.rpc('clock_secret');
+    if (data) secretCache = { v: data, at: Date.now() };
+    return !!data && h === data;
+  }
+  return true;
 }
 
 // ---- college recruiting ----

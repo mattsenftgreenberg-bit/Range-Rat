@@ -98,11 +98,15 @@ async function act(action,args,after){
   ui.busy=false;render();
 }
 const EVCOLS='id,tour,season,week,name,ci,type,purse,fee,pm,starts_at,status,rounds_done,field,test,round_min,rounds';
-async function load(){
-  const uid=D.user.id;
+// your golfers, without 'hist' (every event each has played: most of the bytes); a golfer's history loads when his page opens
+const GCOLS='id,manager_id,stable,name,country,college,color,arch,tour,pool_season,career,yr,sk,eq,fatigue,conf,carry,sessions,trained,coach_id,enter_rule,orders,stats,seasons,trophies,best,s_pts,retired,ret_age,cr,ask,listed_at,created_at,updated_at,offers,val';
+const QWIN=2*36e5; // quick events: the last two hours (your results go back further, from my_results)
+// light: the 30-second background refresh, which re-reads your golfers only every two minutes
+async function load(light){
+  const uid=D.user.id,needG=!light||!D.gAt||Date.now()-D.gAt>120e3;
   const [me,gs,ev,en,w,st,co,mk,qk,qe]=await Promise.all([
     SB.from('managers').select('*').eq('id',uid).maybeSingle(),
-    SB.from('golfers').select('*').eq('manager_id',uid).order('created_at'),
+    needG?SB.from('golfers').select(GCOLS).eq('manager_id',uid).order('created_at'):Promise.resolve({data:D.golfers,keep:true}),
     // tour events from the last three days, and the quick events (Quick-Fire, Match Play) only from the last six hours:
     // there are dozens of those an hour, and one shared list would crowd the Finales out
     SB.from('events').select(EVCOLS).gte('starts_at',new Date(Date.now()-3*864e5).toISOString()).not('tour','like','qf:%').not('tour','like','mp:%').not('tour','like','tm:%').not('tour','like','da:%').not('tour','like','db:%').not('tour','like','dc:%').order('starts_at').limit(400),
@@ -113,10 +117,10 @@ async function load(){
     SB.from('settings').select('key,value'),
     SB.from('golfers').select('id,name,country,manager_id,stable,cr,best,tour,stats,trophies,ret_age,color,ask,listed_at').eq('retired',true).not('cr','is',null),
     SB.from('golfers').select('id,name,country,manager_id,stable,sk,yr,tour,college,ask,arch,stats,listed_at,color,val,eq').not('ask','is',null).eq('retired',false).order('ask'),
-    SB.from('events').select(EVCOLS).gte('starts_at',new Date(Date.now()-6*36e5).toISOString()).or('tour.like.qf:*,tour.like.mp:*,tour.like.tm:*,tour.like.da:*,tour.like.db:*,tour.like.dc:*').order('starts_at').limit(600),
-    SB.from('entries').select('*,events!inner(starts_at,tour)').eq('manager_id',uid).gte('events.starts_at',new Date(Date.now()-6*36e5).toISOString()).or('tour.like.qf:*,tour.like.mp:*,tour.like.tm:*,tour.like.da:*,tour.like.db:*,tour.like.dc:*',{referencedTable:'events'}),
+    SB.from('events').select(EVCOLS).gte('starts_at',new Date(Date.now()-QWIN).toISOString()).or('tour.like.qf:*,tour.like.mp:*,tour.like.tm:*,tour.like.da:*,tour.like.db:*,tour.like.dc:*').order('starts_at').limit(600),
+    SB.from('entries').select('*,events!inner(starts_at,tour)').eq('manager_id',uid).gte('events.starts_at',new Date(Date.now()-QWIN).toISOString()).or('tour.like.qf:*,tour.like.mp:*,tour.like.tm:*,tour.like.da:*,tour.like.db:*,tour.like.dc:*',{referencedTable:'events'}),
   ]);
-  D.me=me.data;D.golfers=gs.data||[];D.events=(ev.data||[]).concat(qk.data||[]).filter(e=>e.tour!=='col1'&&e.tour!=='col2').sort((a,b)=>a.starts_at<b.starts_at?-1:a.starts_at>b.starts_at?1:0);/* the old college circuits are gone */D.entries=(en.data||[]).concat(qe.data||[]);if(en.error||qe.error){const f=await SB.from('entries').select('*').eq('manager_id',uid).order('created_at',{ascending:false}).limit(1000);D.entries=f.data||D.entries;}
+  D.me=me.data;D.golfers=gs.data||[];if(needG&&!gs.error)D.gAt=Date.now();D.events=(ev.data||[]).concat(qk.data||[]).filter(e=>e.tour!=='col1'&&e.tour!=='col2').sort((a,b)=>a.starts_at<b.starts_at?-1:a.starts_at>b.starts_at?1:0);/* the old college circuits are gone */D.entries=(en.data||[]).concat(qe.data||[]);if(en.error||qe.error){const f=await SB.from('entries').select('*').eq('manager_id',uid).order('created_at',{ascending:false}).limit(1000);D.entries=f.data||D.entries;}
   await loadOffers();
   await loadStars();
   await loadQToday();
@@ -290,9 +294,12 @@ function mineIn(e){const gs=mine().filter(g=>canPlay(e,g));if(!gs.length)return'
 function evItem(e,g,full){const ph=phase(e),inn=inField(e,g),x=entryOf(e,g),qk=/^(qf|mp|tm|da|db|dc):/.test(String(e.tour))&&etDay(e.starts_at)===etDay(Date.now()),cap=S().daily_events??5,used=qToday(g.id),capd=qk&&!inn&&used>=cap;
   const state=ph!=='open'?(e.status==='final'?'Finished':'Entries closed'):inn?(x&&x.status==='in'?'Entered':'Entered automatically'):'Not entered';
   return `<div class="item"><b>${full?esc(g.name):esc(e.name)}${e.test?' <span class="tag">Test</span>':''}</b><span>${full?'':`${COURSES[e.ci].name}. ${when(e.starts_at)}. `}${e.type}. ${e.fee&&!e.test?`Entry ${fmt$(e.fee)}. `:'No entry fee. '}${ph==='open'?`Closes in ${until(new Date(deadline(e)).toISOString())}.`:''}</span><span class="tag${inn&&ph==='open'?' hot':''}">${state}</span>${ph==='open'?(inn?`<button class="btn sm" data-act="withdraw" data-v="${e.id}" data-g="${g.id}" ${ui.busy?'disabled':''}>Withdraw</button>`:(capd?`<span class="tag">Played ${cap} today</span>`:`<button class="btn sm" data-act="enter" data-v="${e.id}" data-g="${g.id}" ${ui.busy?'disabled':''}>Enter</button>`)+(qk&&!capd?`<span class="muted small">${Math.max(0,cap-used)} of ${cap} quick events left today</span>`:'')):`<button class="btn sm" data-act="board" data-v="${e.id}">${e.status==='final'?'Results':'Watch'}</button>`}</div>`;}
-function careerHTML(g){const s=Object.assign({ev:0,cuts:0,wins:0,top10:0,earn:0,rounds:0,par:0,low:null},g.stats);
+// a golfer's event history: on the player page it comes with him; for your own golfers it loads when his page opens
+async function loadHist(id){ui.hist={id,h:null};const {data}=await SB.from('golfers').select('hist').eq('id',id).maybeSingle();if(ui.hist&&ui.hist.id===id){ui.hist={id,h:(data&&data.hist)||[],at:Date.now()};if(ui.view==='golfer')keepScroll(render);}}
+function histOf(g){if(g.hist)return g.hist;if(!ui.hist||ui.hist.id!==g.id||(ui.hist.at&&Date.now()-ui.hist.at>120e3&&ui.hist.h)){loadHist(g.id);return null;}return ui.hist.h;}
+function careerHTML(g){const hist=histOf(g);const s=Object.assign({ev:0,cuts:0,wins:0,top10:0,earn:0,rounds:0,par:0,low:null},g.stats);
   return `${s.qf_ev?`<p class="muted small">Quick-Fire Opens: ${s.qf_ev} played, ${s.qf_wins||0} won, ${fmt$(s.qf_earn||0)} earned${s.qf_aces?`, ${s.qf_aces} hole${s.qf_aces>1?'s':''} in one`:''}. These don't count toward his career record.</p>`:''}<div class="stats"><div><b>${s.ev}</b><span>Events</span></div><div><b>${s.wins}</b><span>Wins</span></div><div><b>${s.top10}</b><span>Top tens</span></div><div><b>${s.ev?s.cuts+'/'+s.ev:'–'}</b><span>Cuts made</span></div><div><b>${s.low===null?'–':fmtPar(s.low)}</b><span>Low round</span></div><div><b>${fmt$(s.earn)}</b><span>Earned</span></div><div><b>${s.holes?Math.round(100*s.gir/s.holes)+'%':'\u2013'}</b><span>Greens in reg.</span></div><div><b>${s.fwc?Math.round(100*s.fw/s.fwc)+'%':'\u2013'}</b><span>Fairways hit</span></div><div><b>${s.holes?(s.putts/s.holes).toFixed(2):'\u2013'}</b><span>Putts per hole</span></div><div><b>${(s.aces||0)+(s.qf_aces||0)}</b><span>Holes in one</span></div></div>
-  ${(g.hist||[]).length?`<div class="scroll"><table class="tbl"><thead><tr><th>Event</th><th class="num">R1</th><th class="num">R2</th><th class="num">R3</th><th class="num">R4</th><th class="num">Par</th><th class="num">Pos</th><th class="num">Won</th></tr></thead><tbody>${g.hist.slice(0,12).map(x=>`<tr><td>${esc(x.n)}</td>${[0,1,2,3].map(j=>`<td class="num">${x.r[j]||''}</td>`).join('')}<td class="num${x.par<0?' under':''}">${fmtPar(x.par)}</td><td class="num">${x.pos}</td><td class="num">${x.pay?fmt$(x.pay):''}</td></tr>`).join('')}</tbody></table></div>`:''}`;}
+  ${hist===null?'<p class="muted small">Loading his recent events\u2026</p>':(hist||[]).length?`<div class="scroll"><table class="tbl"><thead><tr><th>Event</th><th class="num">R1</th><th class="num">R2</th><th class="num">R3</th><th class="num">R4</th><th class="num">Par</th><th class="num">Pos</th><th class="num">Won</th></tr></thead><tbody>${hist.slice(0,12).map(x=>`<tr><td>${esc(x.n)}</td>${[0,1,2,3].map(j=>`<td class="num">${x.r[j]||''}</td>`).join('')}<td class="num${x.par<0?' under':''}">${fmtPar(x.par)}</td><td class="num">${x.pos}</td><td class="num">${x.pay?fmt$(x.pay):''}</td></tr>`).join('')}</tbody></table></div>`:''}`;}
 function sellHTML(g){if(!canSellC(g))return '<p class="muted">Junior Tour golfers can’t be sold until they reach college at 18.</p>';const val=gVal(g);
   return g.ask?`<p>Listed at ${fmt$(g.ask)} (market value ${fmt$(val)}). Rival coaches look once a day; other managers can buy him any time.</p><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><input id="askIn" type="number" min="1000" step="500" value="${g.ask}"><button class="btn sm" data-act="list">Change price</button><button class="btn sm" data-act="unlist">Take him off the market</button></div>`
   :`<p class="muted">Market value about ${fmt$(val)}. A rival coach will take him now for ${fmt$(Math.round(val*.6/100)*100)}.</p><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><input id="askIn" type="number" min="1000" step="500" value="${val}"><button class="btn sm" data-act="list">List him</button>${ui.confirm==='qs'?'<button class="btn sm primary" data-act="quicksell">Yes, sell now</button>':'<button class="btn sm" data-act="confirm" data-v="qs">Quick sale</button>'}</div>`;}
@@ -1680,7 +1687,7 @@ if(SB){
   });
   start();
   // keep things fresh: the world every 30 seconds, an open board every 5
-  setInterval(()=>{if(D.user&&D.me&&!ui.busy&&!['auth','join','scout','admin','news'].includes(ui.view)&&!document.hidden){const a=document.activeElement;if(a&&/INPUT|SELECT/.test(a.tagName))return;load().then(()=>{if(ui.view!=='board')render();}).catch(()=>{});}},30000);
+  setInterval(()=>{if(D.user&&D.me&&!ui.busy&&!['auth','join','scout','admin','news'].includes(ui.view)&&!document.hidden){const a=document.activeElement;if(a&&/INPUT|SELECT/.test(a.tagName))return;load(true).then(()=>{if(ui.view!=='board')render();}).catch(()=>{});}},30000);
   setInterval(()=>{if(ui.view!=='board'||document.hidden)return;const e=evNow();
     if(e&&isB(e)&&phase(e)!=='open'){loadMp().then(mpPoll);return;}
     if(e&&phase(e)==='open'){(Date.now()%15000<5000?loadPreview(e):Promise.resolve()).then(()=>{const a=document.activeElement;if(!(a&&a.tagName==='SELECT'))keepScroll(render);});return;}
