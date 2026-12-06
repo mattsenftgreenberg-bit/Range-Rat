@@ -3,7 +3,7 @@
 import {
   sb, E, settings, json, CORS, cash, addNews, fmt$, valueOf, canSell, coachRatings, rawCo, fairPrice, fameOf,
   golferRow, insertGolfers, COLLEGE_TOUR, trainOnce, lesson, EQC, coOvr, DEFAULTS,
-  gradeOf, r500, aiAsk, aiWorth, RIVALS, etDate, rosterFull, rosterGroup,
+  gradeOf, r500, aiAsk, aiWorth, RIVALS, etDate, rosterFull, rosterGroup, notifyWatchers,
 } from '../_shared/common.ts';
 
 class Oops extends Error {}
@@ -305,6 +305,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (!g.retired && !canSell(g)) no('Junior Tour golfers can’t be sold until they reach college.');
     const ask = Math.round(+b.ask); if (!(ask >= 1000 && ask <= 1e9)) no('Set a price of at least $1,000.');
     await sb.from('golfers').update({ ask, listed_at: new Date().toISOString() }).eq('id', g.id);
+    await notifyWatchers(g.id, `${g.retired ? 'Coach ' : ''}${g.name}, on your watch list, is for sale: ${fmt$(ask)}. He's on the Market now.`, uid);
   },
   async unlist({ uid, b }) { const g = await myGolfer(uid, b.id, false); await sb.from('golfers').update({ ask: null, listed_at: null }).eq('id', g.id); },
   async quicksell({ uid, b }) {

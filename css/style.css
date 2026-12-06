@@ -537,3 +537,13 @@ small.age{display:inline-block;margin-left:6px;font-size:.72em;font-weight:500;o
 .res .rtbl tr.win td{background:color-mix(in srgb,var(--fill) 12%,transparent)}
 .nfil{justify-content:flex-start;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 @media (max-width:440px){.res .rtbl td small{display:none}.res .rtbl th,.res .rtbl td{padding-inline:4px}}
+/* ---- online: watch list ---- */
+.star{background:none;border:0;padding:0 4px 0 0;font-size:1.05rem;line-height:1;cursor:pointer;color:var(--muted);vertical-align:-1px}
+.star.on{color:#c99a1a}
+.star.big{font-size:1.5rem;vertical-align:2px}
+.star:focus-visible{outline:2px solid var(--fill);outline-offset:2px;border-radius:3px}
+.wl .wtbl tr.sale td{background:color-mix(in srgb,var(--fill) 12%,transparent)}
+.wl .wtbl small.age{display:block;color:var(--muted)}
+.wl .wtbl td,.wl .wtbl th{white-space:normal}
+.wl .wtbl td:nth-child(2){min-width:9em}
+.wl .wtbl small.age{white-space:normal}

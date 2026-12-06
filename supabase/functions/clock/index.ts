@@ -5,7 +5,7 @@
 import {
   sb, E, settings, clockSecretOk, json, CORS, etParts, etDate, etInstant, TORDER, RIVALS, rawCo, coLift, coachRatings,
   fairPrice, coachValue, fameOf, pBook, golferRow, insertGolfers, marketProspect, valueOf, canSell, saleChanceDay, cash, addNews,
-  addSkill, trainOnce, fmt$, lesson, ageOf, classOf, seasonal, collegeOffers, Y, aiWorth, aiAsk, r500, dayMood, worthOf, botCeiling, coMult, rosterFull,
+  addSkill, trainOnce, fmt$, lesson, ageOf, classOf, seasonal, collegeOffers, Y, aiWorth, aiAsk, r500, dayMood, worthOf, botCeiling, coMult, rosterFull, notifyWatchers,
 } from '../_shared/common.ts';
 
 const ZONE = Math.round(E.FIELD * 0.2);
@@ -875,6 +875,7 @@ async function hourly(s: any, done: string[]) {
       const g = byTour.get(tour)!.pop(); if (!g) continue;
       const rec = await recordFor(g, w.season), ask = Math.round((await aiWorth(g)) * (0.85 + Math.random() * 0.45) / 500) * 500;
       await sb.from('golfers').update({ ask, listed_at: new Date(Date.now() + added).toISOString(), ...rec }).eq('id', g.id);
+      await notifyWatchers(g.id, `${g.name}, on your watch list, is for sale: ${fmt$(ask)}. He's on the Market now.`);
       const { data: sec } = await sb.from('golfer_secrets').select('ce').eq('golfer_id', g.id).maybeSingle();
       const room = sec?.ce ? Object.keys(g.sk).reduce((a, k) => a + (sec.ce[k] - g.sk[k]), 0) / Object.keys(g.sk).length : 0;
       if (!sec) await sb.from('golfer_secrets').insert({ golfer_id: g.id, ce: regularCeiling(g.sk, g.yr), peak: 1, agg: 0 });

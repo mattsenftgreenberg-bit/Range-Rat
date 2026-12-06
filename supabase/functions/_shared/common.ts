@@ -126,6 +126,11 @@ export async function rosterFull(mid: string, g: any, s: any, who = 'Your') {
   const n = ((data || []) as any[]).filter((x) => rosterGroup(x) === grp).length;
   return n >= cap ? `${who} roster already has ${n} ${grp === 'jr' ? 'juniors' : 'college golfers'}, the most allowed (${cap}). Pros and seniors are unlimited.` : null;
 }
+// Tell every manager who has this golfer on their watch list (except the one selling him).
+export async function notifyWatchers(gid: string, text: string, except?: string | null) {
+  const { data } = await sb.from('watch').select('manager_id').eq('golfer_id', gid);
+  for (const w of (data || []) as any[]) if (w.manager_id !== except) await addNews(w.manager_id, [text]);
+}
 export const r500 = (n: number) => Math.max(500, Math.round(n / 500) * 500);
 // What a rival roster thinks a golfer is worth: today's value, pulled halfway toward what he could become.
 export async function aiWorth(g: any) {
