@@ -76,10 +76,16 @@ const EVCOLS='id,tour,season,week,name,ci,type,purse,fee,pm,starts_at,status,rou
 const GCOLS='id,manager_id,stable,name,country,college,color,arch,tour,pool_season,career,yr,sk,eq,fatigue,conf,carry,sessions,trained,coach_id,enter_rule,orders,stats,seasons,trophies,best,s_pts,retired,ret_age,cr,ask,listed_at,created_at,updated_at,offers,val';
 const QWIN=2*36e5; // quick events: the last two hours (your results go back further, from my_results)
 // light: the 30-second background refresh, which re-reads your golfers only every two minutes
+// The background refresh skips what the open page doesn't show: the news feed (only on News), the coach list
+// (Range, Roster, a golfer's page, Market) and the market list (Market, a player's page), each re-read at most once a minute there.
+const MECOLS='id,name,cash,cosmetics,prospect,rerolls,is_admin,created_at';
 async function load(light){
-  const uid=D.user.id,needG=!light||!D.gAt||Date.now()-D.gAt>120e3;
+  const uid=D.user.id,needG=!light||!D.gAt||Date.now()-D.gAt>120e3,v=ui.view,now=Date.now(),
+    needNews=!light||v==='news'||!D.me||D.me.news===undefined,
+    needCo=!light||!D.coaches||(['range','golfer','stable','market','player'].includes(v)&&now-(D.coAt||0)>60e3),
+    needMk=!light||!D.market||(['market','player'].includes(v)&&now-(D.mkAt||0)>60e3);
   const [me,gs,ev,en,w,st,co,mk,qk,qe]=await Promise.all([
-    SB.from('managers').select('*').eq('id',uid).maybeSingle(),
+    SB.from('managers').select(needNews?'*':MECOLS).eq('id',uid).maybeSingle(),
     needG?SB.from('golfers').select(GCOLS).eq('manager_id',uid).order('created_at'):Promise.resolve({data:D.golfers,keep:true}),
     // tour events from the last three days, and the quick events (Quick-Fire, Match Play) only from the last six hours:
     // there are dozens of those an hour, and one shared list would crowd the Finales out
@@ -89,12 +95,12 @@ async function load(light){
     SB.from('entries').select('*,events!inner(starts_at,tour)').eq('manager_id',uid).gte('events.starts_at',new Date(Date.now()-3*864e5).toISOString()).not('events.tour','like','qf:%').not('events.tour','like','mp:%').not('events.tour','like','tm:%').not('events.tour','like','da:%').not('events.tour','like','db:%').not('events.tour','like','dc:%'),
     SB.from('world').select('*').maybeSingle(),
     SB.from('settings').select('key,value'),
-    SB.from('golfers').select('id,name,country,manager_id,stable,cr,best,tour,stats,trophies,ret_age,color,ask,listed_at').eq('retired',true).not('cr','is',null),
-    SB.from('golfers').select('id,name,country,manager_id,stable,sk,yr,tour,college,ask,arch,stats,listed_at,color,val,eq').not('ask','is',null).eq('retired',false).order('ask'),
+    needCo?SB.from('golfers').select('id,name,country,manager_id,stable,cr,best,tour,stats,trophies,ret_age,color,ask,listed_at').eq('retired',true).not('cr','is',null):Promise.resolve({data:D.coaches}),
+    needMk?SB.from('golfers').select('id,name,country,manager_id,stable,sk,yr,tour,college,ask,arch,stats,listed_at,color,val,eq').not('ask','is',null).eq('retired',false).order('ask'):Promise.resolve({data:D.market}),
     SB.from('events').select(EVCOLS).gte('starts_at',new Date(Date.now()-QWIN).toISOString()).or('tour.like.qf:*,tour.like.mp:*,tour.like.tm:*,tour.like.da:*,tour.like.db:*,tour.like.dc:*').order('starts_at').limit(600),
     SB.from('entries').select('*,events!inner(starts_at,tour)').eq('manager_id',uid).gte('events.starts_at',new Date(Date.now()-QWIN).toISOString()).or('tour.like.qf:*,tour.like.mp:*,tour.like.tm:*,tour.like.da:*,tour.like.db:*,tour.like.dc:*',{referencedTable:'events'}),
   ]);
-  D.me=me.data;D.golfers=gs.data||[];if(needG&&!gs.error)D.gAt=Date.now();D.events=(ev.data||[]).concat(qk.data||[]).filter(e=>e.tour!=='col1'&&e.tour!=='col2').sort((a,b)=>a.starts_at<b.starts_at?-1:a.starts_at>b.starts_at?1:0);/* the old college circuits are gone */D.entries=(en.data||[]).concat(qe.data||[]);if(en.error||qe.error){const f=await SB.from('entries').select('*').eq('manager_id',uid).order('created_at',{ascending:false}).limit(1000);D.entries=f.data||D.entries;}
+  const oldNews=D.me&&D.me.news;D.me=me.data;if(D.me&&!needNews)D.me.news=oldNews;if(needCo&&!co.error)D.coAt=now;if(needMk&&!mk.error)D.mkAt=now;D.golfers=gs.data||[];if(needG&&!gs.error)D.gAt=Date.now();D.events=(ev.data||[]).concat(qk.data||[]).filter(e=>e.tour!=='col1'&&e.tour!=='col2').sort((a,b)=>a.starts_at<b.starts_at?-1:a.starts_at>b.starts_at?1:0);/* the old college circuits are gone */D.entries=(en.data||[]).concat(qe.data||[]);if(en.error||qe.error){const f=await SB.from('entries').select('*').eq('manager_id',uid).order('created_at',{ascending:false}).limit(1000);D.entries=f.data||D.entries;}
   await loadOffers();
   await loadStars();
   await loadQToday();
@@ -1542,7 +1548,7 @@ function render(){nav();const v=document.getElementById('view');const f=V[ui.vie
   if(ui.view==='board'&&ui.mpw&&document.getElementById('mcv')){mFit();if(ui.ma&&ui.ma.key===ui.mpw){mHUD();mSide();mPaintFeed();}mpSync();}
   const af=document.getElementById('authForm');if(af)af.onsubmit=ev=>{ev.preventDefault();submitAuth();};}
 document.addEventListener('toggle',ev=>{const d=ev.target;if(d&&d.matches&&d.matches('details.resev')){(ui.resOpen??={})[d.dataset.rid]=d.open;}},true);
-function go(v){if(v==='league')ui.league=null;const pv=ui.view;ui.view=v;if(v==='events')loadRes(true);if(v==='news')ui.nf='all';ui.err='';ui.msg='';ui.confirm=null;if(v!=='board'){ui.ev=null;ui.board=null;ui.watch=null;}if(v==='market')ui.wl=null;if(v==='books'){ui.bkg=null;ui.bkk='all';ui.bklim=100;loadBooks(true);}if(v==='standings'){ui.stand=null;if(pv!=='player')ui.sseason=null;}render();window.scrollTo(0,0);}
+function go(v){if(v==='league')ui.league=null;const pv=ui.view;ui.view=v;if(v==='events')loadRes(true);if(v==='news')ui.nf='all';ui.err='';ui.msg='';ui.confirm=null;if(v!=='board'){ui.ev=null;ui.board=null;ui.watch=null;}if(v==='market')ui.wl=null;if(['news','market','range','golfer','stable','player'].includes(v)&&D.user&&D.me&&!ui.busy)setTimeout(()=>load(true).then(()=>{if(ui.view===v)keepScroll(render);}).catch(()=>{}),0);if(v==='books'){ui.bkg=null;ui.bkk='all';ui.bklim=100;loadBooks(true);}if(v==='standings'){ui.stand=null;if(pv!=='player')ui.sseason=null;}render();window.scrollTo(0,0);}
 const val=id=>{const n=document.getElementById(id);return n?n.value:'';};
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,v=b.dataset.v;
   if(a==='go')return go(v);
@@ -1660,9 +1666,14 @@ if(SB){
     const u=session?session.user:null;if(u&&(!D.user||D.user.id!==u.id)&&ui.auth.mode!=='newpass'){D.user=u;ui.view='loading';render();load().then(()=>{applyRoute();render();}).catch(()=>{});}
   });
   start();
-  // keep things fresh: the world every 30 seconds, an open board every 5
-  setInterval(()=>{if(D.user&&D.me&&!ui.busy&&!['auth','join','scout','admin','news'].includes(ui.view)&&!document.hidden){const a=document.activeElement;if(a&&/INPUT|SELECT/.test(a.tagName))return;load(true).then(()=>{if(ui.view!=='board')render();}).catch(()=>{});}},30000);
-  setInterval(()=>{if(ui.view!=='board'||document.hidden)return;const e=evNow();
+  // keep things fresh: the world every 30 seconds, an open board every 5. Both pause in a hidden tab, and after
+  // 10 minutes without a tap, click, key or scroll (30 for a leaderboard being watched); the page catches up on return.
+  let lastAct=Date.now();const idleFor=m=>Date.now()-lastAct>m*60e3;
+  const wake=()=>{const was=idleFor(10);lastAct=Date.now();if(was&&D.user&&D.me&&!ui.busy)load(true).then(()=>{if(ui.view!=='board')keepScroll(render);}).catch(()=>{});};
+  ['pointerdown','keydown','wheel','touchstart','scroll'].forEach(t=>addEventListener(t,wake,{passive:true,capture:true}));
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){lastAct=Date.now()-10*60e3-1;wake();}});
+  setInterval(()=>{if(D.user&&D.me&&!ui.busy&&!['auth','join','scout','admin','news'].includes(ui.view)&&!document.hidden&&!idleFor(10)){const a=document.activeElement;if(a&&/INPUT|SELECT/.test(a.tagName))return;load(true).then(()=>{if(ui.view!=='board')render();}).catch(()=>{});}},30000);
+  setInterval(()=>{if(ui.view!=='board'||document.hidden||idleFor(30))return;const e=evNow();
     if(e&&isB(e)&&phase(e)!=='open'){loadMp().then(mpPoll);return;}
     if(e&&phase(e)==='open'){(Date.now()%15000<5000?loadPreview(e):Promise.resolve()).then(()=>{const a=document.activeElement;if(!(a&&a.tagName==='SELECT'))keepScroll(render);});return;}
     const was=ui.board&&ui.board.event&&ui.board.event.status,hadPlayers=ui.board&&ui.board.players&&ui.board.players.length;
