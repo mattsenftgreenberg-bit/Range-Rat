@@ -45,12 +45,13 @@ const evNow=()=>{const d=D.events.find(x=>x.id===ui.ev),s=ui.board&&ui.board.eve
 function phase(e){if(e.status==='final')return'final';const now=Date.now();if(now<deadline(e))return'open';if(now<Date.parse(e.starts_at))return'closed';return'live';}
 const entryOf=(e,g)=>D.entries.find(x=>x.event_id===e.id&&x.golfer_id===g.id);
 function inField(e,g){const x=entryOf(e,g);if(x)return x.status==='in';if(isQ(e)||isB(e))return false;return e.test||g.enter_rule==='all'||(g.enter_rule==='signature'&&['Signature','Finale'].includes(e.type));}
-const subRowO=(g,k,ro,kid)=>`<div class="sn${kid?' kid':''}">${SUBN[k]}<small>${SUBD[k]}</small></div><div class="track"><i style="width:${clamp(g.sk[k],0,100)}%;background:${barC(g.sk[k])}"></i></div><div class="sv">${Math.round(g.sk[k])}</div>${ro?'':`<button class="btn xs" data-act="train" data-v="${k}" ${g.sessions>0?'':'disabled'}>Drill</button>`}`;
+const subRowO=(g,k,ro,kid)=>{const lg=!ro&&ui.view==='range'?lastG(g.id,k):null;return `<div class="sn${kid?' kid':''}">${SUBN[k]}<small>${SUBD[k]}</small>${lg?`<small class="lastg">Last session ${gfmt(lg.d)} · ${tday(lg.at)}</small>`:''}</div><div class="track"><i style="width:${clamp(g.sk[k],0,100)}%;background:${barC(g.sk[k])}"></i></div><div class="sv">${Math.round(g.sk[k])}</div>${ro?'':`<button class="btn xs" data-act="train" data-v="${k}" ${g.sessions>0?'':'disabled'}>Drill</button>`}`;};
 function umbO(g,u,ro){const v=um(g.sk,u);let rows;
   if(u==='s'){const pv=(g.sk.sputt+g.sk.lputt)/2;rows=['wedge','pitch','chip','bunker'].map(k=>subRowO(g,k,ro)).join('')+`<div class="sn grp">Putting</div><div class="track"><i style="width:${pv}%;background:${barC(pv)}"></i></div><div class="sv">${Math.round(pv)}</div>${ro?'':'<span></span>'}`+subRowO(g,'sputt',ro,1)+subRowO(g,'lputt',ro,1);}
   else rows=SUB[u].map(k=>subRowO(g,k,ro)).join('');
   const c=!ro&&g.coach_id&&D.coaches.find(x=>x.id===g.coach_id),m=c&&c.cr.o?coMultC(c.cr.o[u]):0;
-  return `<div class="umb"><div class="uhead"><div><h2>${UMB[u]}</h2><small>${UMBD[u]}${m?(c.cr.left>0?` <span class="tag">×${m.toFixed(2)} with ${esc(c.name)}</span>`:` <span class="tag hot">Solo today: ${esc(c.name)} booked up</span>`):''}</small></div><b>${Math.round(v)}</b></div><div class="track thick"><i style="width:${v}%;background:${barC(v)}"></i></div><div class="subs${ro?' ro':''}">${rows}</div>${ro?'':`<button class="btn sm" data-act="train" data-v="${u}" ${g.sessions>0?'':'disabled'} style="align-self:flex-start">General ${UMB[u].toLowerCase()} session</button>`}</div>`;}
+  const R=!ro&&ui.view==='range'&&ui.myRep&&ui.myRep.id===g.id&&ui.myRep.r&&!ui.myRep.r.err?ui.myRep.r[u]:null;
+  return `<div class="umb"><div class="uhead"><div><h2>${UMB[u]}</h2>${R?`<p class="scoutl"><b class="grade g${R.grade}">${R.grade}</b><span>Scouts: ${esc(R.room)}</span></p>`:''}<small>${UMBD[u]}${m?(c.cr.left>0?` <span class="tag">×${m.toFixed(2)} with ${esc(c.name)}</span>`:` <span class="tag hot">Solo today: ${esc(c.name)} booked up</span>`):''}</small></div><b>${Math.round(v)}</b></div><div class="track thick"><i style="width:${v}%;background:${barC(v)}"></i></div><div class="subs${ro?' ro':''}">${rows}</div>${ro?'':`<button class="btn sm" data-act="train" data-v="${u}" ${g.sessions>0?'':'disabled'} style="align-self:flex-start">General ${UMB[u].toLowerCase()} session</button>`}</div>`;}
 const coMultC=v=>1+(S().coach_max-1)*Math.pow(clamp((v-35)/60,0,1),1.2);
 const coOvrC=o=>(o.s+o.m+o.l+o.x)/4;
 // what a coach is worth to buy (mirrors coachValue on the server): about 45 lessons at a fair fee for his ratings
@@ -199,7 +200,8 @@ range(){
  <div class="row" style="justify-content:flex-start"><button class="btn sm" data-act="train" data-v="rest" ${g.sessions>0&&!ui.busy?'':'disabled'}>Give him a day off</button><span class="muted small">Areas he doesn't work on get slightly rusty each day.</span></div>
 </section>
 ${coachBoard(g)}
-<section class="umbs">${'smlx'.split('').map(u=>umbO(g,u)).join('')}</section>
+${(()=>{if(!ui.myRep||ui.myRep.id!==g.id)loadMyReport(g.id);loadTlog(g.id);return '';})()}<section class="umbs">${'smlx'.split('').map(u=>umbO(g,u)).join('')}</section>
+${tlogHTML(g)}
 <section class="sec">
  <h2>Standing orders</h2>
  <p class="muted small">If his session goes unused by midnight, he follows these on his own.</p>
@@ -1383,7 +1385,29 @@ ${co.length?`<section class="sec"><h2>Coaches</h2><div class="shop">${co.map(c=>
 // Scouting report: the scouts' grade for how high he can go in each area, and where he is now.
 function reportBody(g,R){if(!R)return '<p class="muted">Asking the scouts\u2026</p>';if(R.err)return `<p class="muted">${esc(R.err)}</p>`;
   return `<p class="muted small">How high the scouts think he can go in each area (A is the highest, then B, C, D, and F the lowest), with his rating now. They're right most of the time.</p><div class="gfacts">${'smlx'.split('').map(u=>`<div><b class="grade g${R[u].grade}">${R[u].grade}</b><span><b style="font-size:.95rem">${UMB[u]}</b><br>Now ${Math.round(um(g.sk,u))}</span></div>`).join('')}</div>`;}
-async function loadMyReport(id){ui.myRep={id,r:null};try{const r=await call('report',{id});ui.myRep={id,r:r.report};}catch(e){ui.myRep={id,r:{err:e.message}};}if(ui.view==='golfer')render();}
+async function loadMyReport(id){ui.myRep={id,r:null};try{const r=await call('report',{id});ui.myRep={id,r:r.report};}catch(e){ui.myRep={id,r:{err:e.message}};}if(ui.view==='golfer'||ui.view==='range')keepScroll(render);}
+/* ---------- training history: every session he trains, and how much each skill moved ---------- */
+async function loadTlog(gid){ui.tlog=ui.tlog||{};if(ui.tlog[gid]!==undefined)return;ui.tlog[gid]=null;
+  const {data}=await SB.from('train_log').select('at,what,coach,mult,auto,gains').eq('golfer_id',gid).order('at',{ascending:false}).limit(500);
+  ui.tlog[gid]=data||[];if(ui.view==='range')keepScroll(render);}
+const tday=at=>{const f=d=>new Date(d).toLocaleDateString('en-US',{timeZone:'America/New_York'}),t=f(at);return t===f(Date.now())?'Today':t===f(Date.now()-864e5)?'Yesterday':new Date(at).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/New_York'});};
+const gfmt=d=>(d>=0?'+':'−')+Math.abs(d).toFixed(1);
+// his most recent gain in one skill, for the line under it on the range
+function lastG(gid,k){const L=ui.tlog&&ui.tlog[gid];if(!L)return null;const r=L.find(x=>x.gains&&x.gains[k]!=null);return r?{d:r.gains[k],at:r.at}:null;}
+const tWhat=w=>SUB[w]?`General ${UMB[w].toLowerCase()} session`:`Drill: ${SUBN[w]||w}`;
+function tlogHTML(g){const L=ui.tlog&&ui.tlog[g.id];if(L===undefined){loadTlog(g.id);return '';}
+  const head='<h2>Training history</h2>';
+  if(L===null)return `<section class="sec">${head}<p class="muted">Loading…</p></section>`;
+  if(!L.length)return `<section class="sec">${head}<p class="muted">Nothing saved yet. From now on, every session ${esc(g.name)} trains is kept here, with how much each skill went up.</p></section>`;
+  const first=L[L.length-1].at,rows=[];
+  for(const u of 'smlx')for(const k of SUB[u]){const xs=L.filter(r=>r.gains&&r.gains[k]!=null);if(!xs.length)continue;const tot=xs.reduce((a,r)=>a+r.gains[k],0);
+    rows.push(`<tr><td>${SUBN[k]}<small>${UMB[u]}</small></td><td>${xs.length}</td><td class="pos">${gfmt(tot)}</td><td>${gfmt(tot/xs.length)}</td><td>${gfmt(xs[0].gains[k])}<small>${tday(xs[0].at)}</small></td></tr>`);}
+  const n=ui.tlogAll===g.id?L.length:Math.min(15,L.length);
+  const list=L.slice(0,n).map(r=>{const gs=Object.entries(r.gains||{}).sort((a,b)=>b[1]-a[1]);
+    return `<div class="tl"><div class="tl-h"><b>${esc(tWhat(r.what))}</b><span class="muted small">${tday(r.at)}, ${new Date(r.at).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'})}</span></div><div class="small">${r.coach?`With ${esc(r.coach)}${r.mult?` (×${(+r.mult).toFixed(2)})`:''}`:'Worked alone'}${r.auto?' · standing orders':''}</div><div class="small">${gs.map(([k,d])=>`${SUBN[k]} <b class="${d>=0?'pos':'neg'}">${gfmt(d)}</b>`).join(', ')||'<span class="muted">No change: topped out.</span>'}</div></div>`;}).join('');
+  return `<section class="sec">${head}<p class="muted small">Every session since ${tday(first).toLowerCase()==='today'?'today':tday(first)}. When a skill’s gains keep shrinking, he’s nearing his limit there.</p>
+<div class="tscroll"><table class="ttab"><thead><tr><th>Skill</th><th>Sessions</th><th>Total</th><th>Average</th><th>Last</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
+<h3>Session by session</h3><div class="tls">${list}</div>${L.length>n?`<button class="btn sm" data-act="tlogAll" data-v="${g.id}">Show all ${L.length}</button>`:''}</section>`;}
 /* ---------- season recap page: built each Monday morning by the clock, one per season ---------- */
 const RKL={rename:'Name changes',prize:'Prize money',bonus:'Season bonuses',nil:'NIL deals',coaching:'Your coaches’ lessons',transfer:'Golfers bought and sold',recruit:'Signings',entry:'Entry fees',refund:'Entry refunds',lesson:'Lessons',gear:'Gear and caddies',admin:'Adjustments'};
 async function loadRecaps(s){if(ui.rcLoading)return;ui.rcLoading=true;
@@ -1695,7 +1719,8 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   if(a==='scout'){keepPros();return act('scout',{fresh:v==='fresh'});}
   if(a==='sign'){keepPros();const P=ui.pros;return act('sign',{name:P.name||'',country:P.country,color:P.color},r=>{ui.sel=r.id;ui.pros={name:'',country:'US',college:'',color:0};ui.view='golfer';});}
   const g=G();
-  if(a==='train'){ui.msg='';return act('train',{id:g.id,what:v});}
+  if(a==='train'){ui.msg='';return act('train',{id:g.id,what:v},()=>{if(ui.tlog)delete ui.tlog[g.id];});}
+  if(a==='tlogAll'){ui.tlogAll=v;return keepScroll(render);}
   if(a==='orders'){const f=val('oFocus');return act('orders',{id:g.id,orders:f?{focus:f,rest_below:0,report:true}:null},()=>{ui.msg='Standing orders saved.';});}
   if(a==='gear')return act('gear',{id:g.id,u:v});
   if(a==='commit')return act('commit',{id:g.id,i:+v});

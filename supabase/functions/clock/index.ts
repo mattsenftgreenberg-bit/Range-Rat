@@ -5,7 +5,7 @@
 import {
   sb, E, settings, clockSecretOk, json, CORS, etParts, etDate, etInstant, uniqueName, TORDER, RIVALS, rawCo, coLift, coachRatings,
   fairPrice, coachValue, fameOf, pBook, golferRow, insertGolfers, marketProspect, valueOf, canSell, saleChanceDay, cash, addNews, pushTo,
-  addSkill, trainOnce, fmt$, lesson, ageOf, classOf, seasonal, collegeOffers, Y, aiWorth, aiAsk, r500, dayMood, worthOf, botCeiling, coMult, rosterFull, notifyWatchers,
+  addSkill, trainOnce, fmt$, lesson, logTrain, ageOf, classOf, seasonal, collegeOffers, Y, aiWorth, aiAsk, r500, dayMood, worthOf, botCeiling, coMult, rosterFull, notifyWatchers,
 } from '../_shared/common.ts';
 
 const ZONE = Math.round(E.FIELD * 0.2);
@@ -1059,7 +1059,9 @@ async function dailyRefresh(s: any, done: string[]) {
         const o = g.orders, what = o.rest_below && stam(g) < o.rest_below ? 'rest' : o.focus === 'auto' || !o.focus ? weakest(g) : o.focus;
         const L = await lesson(g, what, s);
         if (L.clear) g.coach_id = null;
+        const before = { ...g.sk };
         const msg = trainOnce(g, ce, what, L.cm, s);
+        await logTrain(g, what, before, L, true);
         if (o.report) say(g.manager_id, `${g.name}'s standing orders: ${msg}${L.note}`);
       }
     }

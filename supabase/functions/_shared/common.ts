@@ -250,6 +250,14 @@ export function trainOnce(g: any, ce: any, what: string, cm: number, s: any) {
   return g.sk[what] >= ce[what] - 0.05 ? `${E.SUBN[what]}: he's topped out. This is as good as it gets.` : `${E.SUBN[what]} +${d.toFixed(1)}.` + (room < 0.3 ? ' The gains are getting thin. He may be near his limit.' : '');
 }
 
+// Keeps a record of one range session for the Training history: how much each skill moved. Best effort.
+export async function logTrain(g: any, what: string, before: Record<string, number>, L: any, auto = false) {
+  if (what === 'rest' || !g.manager_id) return;
+  const gains: Record<string, number> = {};
+  for (const k of E.KEYS) { const d = Math.round(((g.sk[k] || 0) - (before[k] || 0)) * 100) / 100; if (Math.abs(d) >= 0.01) gains[k] = d; }
+  try { await sb.from('train_log').insert({ manager_id: g.manager_id, golfer_id: g.id, what, coach: L?.coach || null, mult: L?.coach ? Math.round((L.cm || 1) * 100) / 100 : null, auto, gains }); } catch (_) { /* the history is a nicety */ }
+}
+
 // A lesson from the golfer's booked coach, if any. Uses one of the coach's lessons for the day,
 // charges the golfer's manager (unless they own the coach) and pays the coach's owner.
 // Returns the multiplier, a note for the message, and whether the booking should be cleared.
@@ -270,7 +278,7 @@ export async function lesson(g: any, what: string, s: any) {
   const { data: sec } = await sb.from('golfer_secrets').select('co').eq('golfer_id', c.id).maybeSingle();
   const o = coachRatings(c, sec?.co || rawCo(c.id)), u = E.SUB[what] ? what : umbOf(what);
   const cm = coMult(o[u], s.coach_max || 1.5);
-  return { cm, note: ` Coached by ${c.name} (×${cm.toFixed(2)}${price ? `, ${fmt$(price)}` : ''}).`, clear: false };
+  return { cm, note: ` Coached by ${c.name} (×${cm.toFixed(2)}${price ? `, ${fmt$(price)}` : ''}).`, clear: false, coach: c.name as string };
 }
 
 // ---- creating golfers ----

@@ -2,7 +2,7 @@
 // it calls this with { action, ...args } and the signed-in player's token.
 import {
   sb, E, settings, json, CORS, cash, addNews, fmt$, valueOf, canSell, coachRatings, rawCo, fairPrice, fameOf,
-  golferRow, insertGolfers, COLLEGE_TOUR, trainOnce, lesson, EQC, coOvr, DEFAULTS,
+  golferRow, insertGolfers, COLLEGE_TOUR, trainOnce, lesson, logTrain, EQC, coOvr, DEFAULTS,
   gradeOf, r500, aiAsk, aiWorth, RIVALS, etDate, rosterFull, rosterGroup, notifyWatchers, pushTo, takenNames, uniqueName,
 } from '../_shared/common.ts';
 
@@ -147,10 +147,10 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (cost) await cash(uid, -cost, 'recruit', `Signing fee: ${name}`, false);
     const [id] = await insertGolfers([golferRow({ name, country, college: null, arch: p.arch, sk: p.sk, tour: 'jr', yr: 1 },
       { manager_id: uid, stable: me.name, career: true, color: E.clamp(+b.color || 0, 0, 5), sessions: s.sessions_per_day })], [{ ce: p.ce, peak: p.peak, agg: p.agg, grade: p.grade }]);
-    if (cost) await sb.from('ledger').update({ golfer_id: id }).eq('manager_id', uid).eq('kind', 'recruit').eq('note', `Signing fee: ${clean(b.name) || 'Tucker Hale'}`).gte('at', new Date(Date.now() - 120e3).toISOString());
+    if (cost) await sb.from('ledger').update({ golfer_id: id }).eq('manager_id', uid).eq('kind', 'recruit').eq('note', `Signing fee: ${name}`).gte('at', new Date(Date.now() - 120e3).toISOString());
     await sb.from('manager_secrets').update({ prospect: null }).eq('id', uid);
     await sb.from('managers').update({ prospect: null }).eq('id', uid);
-    await addNews(uid, [`${clean(b.name) || 'Tucker Hale'} signs with you at 15 and starts on the Junior Tour.${cost ? ` Signing fee ${fmt$(cost)}.` : ''}`]);
+    await addNews(uid, [`${name} signs with you at 15 and starts on the Junior Tour.${cost ? ` Signing fee ${fmt$(cost)}.` : ''}`]);
     return { id };
   },
 
@@ -164,8 +164,10 @@ const A: Record<string, (c: any) => Promise<any>> = {
     const { data: sec } = await sb.from('golfer_secrets').select('ce').eq('golfer_id', g.id).single();
     const L = await lesson(g, what, s);
     if (L.clear) g.coach_id = null;
+    const before = { ...g.sk };
     const msg = trainOnce(g, sec!.ce, what, L.cm, s) + L.note;
     await sb.from('golfers').update({ sk: g.sk, fatigue: g.fatigue, carry: g.carry, trained: g.trained, coach_id: g.coach_id }).eq('id', g.id);
+    await logTrain(g, what, before, L);
     return { msg };
   },
   async orders({ uid, b }) {
