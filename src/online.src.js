@@ -1451,8 +1451,8 @@ function resultsHTML(t){loadRes();const R=ui.res;if(!R)return '';if(R.err)return
   ${evs.length>lim?`<button class="btn sm" data-act="resMore">Show ${Math.min(10,evs.length-lim)} more</button>`:''}</section>`;}
 /* ---------- phone and desktop alerts (web push) ---------- */
 const VAPID_PUB='BGGLq5kN-J0Gpv8v_GJzKQs1I1lRBaMnZrGxs4UzCYhlthPXoWoIg-h16H610fGlPbHilqMLmmXRbTgjX9r-zZg'; // public by design
-const PUSHK=[['offers','Offers for your golfers and coaches, and sales'],['watch','A golfer on your watch list goes up for sale'],['results','Your golfers’ Quick-Fire and Double Up results'],['announce','Announcements from the commissioner']];
-const PUSHDEF={offers:true,watch:true,results:false,announce:true};
+const PUSHK=[['offers','Offers for your golfers and coaches, and sales'],['watch','A golfer on your watch list goes up for sale'],['results','Your golfers’ Quick-Fire and Double Up results'],['start','Your golfers’ main tour event is about to start'],['announce','Announcements from the commissioner']];
+const PUSHDEF={offers:true,watch:true,results:false,start:true,announce:true};
 const isIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const pushOK=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;

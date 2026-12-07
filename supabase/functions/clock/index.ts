@@ -4,7 +4,7 @@
 // run the daily refresh at midnight New York time, and close the season at the end of each month.
 import {
   sb, E, settings, clockSecretOk, json, CORS, etParts, etDate, etInstant, TORDER, RIVALS, rawCo, coLift, coachRatings,
-  fairPrice, coachValue, fameOf, pBook, golferRow, insertGolfers, marketProspect, valueOf, canSell, saleChanceDay, cash, addNews,
+  fairPrice, coachValue, fameOf, pBook, golferRow, insertGolfers, marketProspect, valueOf, canSell, saleChanceDay, cash, addNews, pushTo,
   addSkill, trainOnce, fmt$, lesson, ageOf, classOf, seasonal, collegeOffers, Y, aiWorth, aiAsk, r500, dayMood, worthOf, botCeiling, coMult, rosterFull, notifyWatchers,
 } from '../_shared/common.ts';
 
@@ -571,7 +571,18 @@ async function lockEvent(ev: any, done: string[]) {
   if (error) throw new Error('field: ' + error.message);
   await sb.from('events').update({ field: rows.length }).eq('id', ev.id);
   for (const mid in news) await addNews(mid, news[mid]);
+  if (!ev.test) await teeAlerts(ev, mine || [], new Set(field.filter((f) => f.managed).map((f) => f.id)));
   done.push(`locked ${ev.name}: ${rows.length} golfers, ${field.filter((f) => f.managed).length} managed`);
+}
+// a heads-up to each manager whose golfers are in a main-tour event, sent as the field is set (a few minutes before the start)
+async function teeAlerts(ev: any, mine: any[], inField: Set<string>) {
+  const by: Record<string, string[]> = {};
+  for (const g of mine) if (inField.has(g.id)) (by[g.manager_id] ??= []).push(g.name);
+  const mins = Math.max(1, Math.round((Date.parse(ev.starts_at) - Date.now()) / 60e3));
+  const tour = E.TOURS[ev.tour]?.name || 'Tour', when = `starting in ${mins} min${mins === 1 ? '' : 's'}`;
+  const names = (a: string[]) => a.length === 1 ? a[0] : a.length === 2 ? `${a[0]} and ${a[1]}` : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`;
+  await Promise.all(Object.entries(by).map(([mid, gs]) =>
+    pushTo(mid, 'start', [`${names(gs)} ${gs.length === 1 ? 'is' : 'are'} playing in the ${ev.name.includes(tour) ? ev.name : tour + ': ' + ev.name}, ${when}.`], { tag: 'start-' + ev.id, ttl: mins * 60 + 600 }).catch(() => {})));
 }
 async function loadField(ev: any) {
   const { data: eps } = await sb.from('event_players').select('*').eq('event_id', ev.id);

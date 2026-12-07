@@ -80,10 +80,10 @@ export async function addNews(mid: string, lines: string[], kind?: string) {
 // The public half of the signing key is public by design (browsers need it); the private half is in Vault.
 export const VAPID_PUBLIC = 'BGGLq5kN-J0Gpv8v_GJzKQs1I1lRBaMnZrGxs4UzCYhlthPXoWoIg-h16H610fGlPbHilqMLmmXRbTgjX9r-zZg';
 const SITE = 'https://mattsenftgreenberg-bit.github.io/Range-Rat/';
-const PUSH_DEF: Record<string, boolean> = { offers: true, watch: true, results: false, announce: true };
+const PUSH_DEF: Record<string, boolean> = { offers: true, watch: true, results: false, start: true, announce: true };
 const PUSH_TITLE: Record<string, [string, string]> = {
   offers: ['Range Rat: offers', '#stable'], watch: ['Range Rat: watch list', '#market'],
-  results: ['Range Rat: results', '#events'], announce: ['Range Rat', '#news'],
+  results: ['Range Rat: results', '#events'], start: ['Range Rat: tee time', '#events'], announce: ['Range Rat', '#news'],
 };
 // which alert a news line is, or null for none
 export function pushKind(t: string) {
@@ -104,7 +104,8 @@ async function pushNews(mid: string, lines: string[], kind?: string) {
   for (const t of lines) { const k = kind || pushKind(t); if (k) (by[k] ??= []).push(t); }
   for (const k in by) await pushTo(mid, k, by[k]);
 }
-export async function pushTo(mid: string, kind: string, lines: string[]) {
+// o.tag keeps separate alerts from replacing each other; o.ttl drops an alert the phone couldn't get in time
+export async function pushTo(mid: string, kind: string, lines: string[], o: { tag?: string; ttl?: number } = {}) {
   const { data: subs } = await sb.from('push_subs').select('endpoint,p256dh,auth,prefs').eq('manager_id', mid);
   const want = ((subs || []) as any[]).filter((x) => x.prefs?.[kind] ?? PUSH_DEF[kind]);
   if (!want.length) return;
@@ -112,11 +113,11 @@ export async function pushTo(mid: string, kind: string, lines: string[]) {
   const [title, hash] = PUSH_TITLE[kind] || PUSH_TITLE.announce;
   let body = lines.join('\n');
   if (body.length > 300) body = body.slice(0, 297) + '\u2026';
-  const payload = JSON.stringify({ title: lines.length > 1 && kind !== 'announce' ? `${title} (${lines.length})` : title, body, url: hash, tag: kind });
+  const payload = JSON.stringify({ title: lines.length > 1 && kind !== 'announce' ? `${title} (${lines.length})` : title, body, url: hash, tag: o.tag || kind });
   await Promise.all(want.map(async (x) => {
     try {
       // the library only encrypts and signs; the request itself is a plain fetch
-      const d: any = webpush.generateRequestDetails({ endpoint: x.endpoint, keys: { p256dh: x.p256dh, auth: x.auth } }, payload, { TTL: 86400, urgency: kind === 'offers' ? 'high' : 'normal' });
+      const d: any = webpush.generateRequestDetails({ endpoint: x.endpoint, keys: { p256dh: x.p256dh, auth: x.auth } }, payload, { TTL: o.ttl || 86400, urgency: kind === 'offers' || kind === 'start' ? 'high' : 'normal' });
       const res = await fetch(d.endpoint, { method: d.method, headers: d.headers, body: d.body, signal: AbortSignal.timeout(6000) });
       if (res.status === 404 || res.status === 410) await sb.from('push_subs').delete().eq('endpoint', x.endpoint); // the device turned alerts off
     } catch (_) { /* one device failing shouldn't stop the rest */ }
