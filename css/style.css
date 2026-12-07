@@ -572,9 +572,9 @@ small.age{display:inline-block;margin-left:6px;font-size:.72em;font-weight:500;o
 .lstats.rc4{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:520px){.lstats.rc4{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:12px}}
 .money.neg{color:var(--bad)}
-.rcards{display:flex;flex-direction:column;gap:10px}
-.rcard{border:1px solid var(--line);border-radius:6px;padding:10px;background:var(--surface);display:flex;flex-direction:column;gap:6px;min-width:0}
-.rcard p{margin:0}
+.rsums{display:flex;flex-direction:column;gap:10px}
+.rsum{border:1px solid var(--line);border-radius:6px;padding:10px;background:var(--surface);display:flex;flex-direction:column;gap:6px;min-width:0}
+.rsum p{margin:0}
 .rc-top{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:10px;align-items:center}
 .rc-top .rc-pay{display:flex;flex-direction:column;align-items:flex-end;text-align:right;grid-column:auto;flex-wrap:nowrap;gap:0}
 .rc-top{grid-template-columns:52px minmax(0,1fr) auto}

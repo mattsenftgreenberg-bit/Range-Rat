@@ -115,6 +115,19 @@ const A: Record<string, (c: any) => Promise<any>> = {
     await sb.from('managers').update({ name }).eq('id', uid);
     await sb.from('golfers').update({ stable: name }).eq('manager_id', uid);
   },
+  // a new name for one of your golfers (or coaches): costs rename_cost, and no other golfer may have it
+  async renameGolfer({ uid, b, s }) {
+    const { data: g } = await sb.from('golfers').select('id,name,manager_id').eq('id', b.id).maybeSingle();
+    if (!g || g.manager_id !== uid) no('He isn\'t on your roster.');
+    const name = clean(b.name);
+    if (!name) no('Type his new name.');
+    if (name === g.name) no('That\'s already his name.');
+    if ((await takenNames()).has(name.toLowerCase())) no(`There's already a golfer called ${name}. Pick another name.`);
+    const cost = s.rename_cost ?? 8000;
+    if (cost) await cash(uid, -cost, 'rename', `Name change: ${g.name} is now ${name}`, false, g.id);
+    await sb.from('golfers').update({ name }).eq('id', g.id);
+    return { name };
+  },
   async scout({ uid, me, b }) {
     if (b.fresh) return { prospect: await newScout(uid, 3) };
     if (me.rerolls <= 0) no('No scouting trips left for this prospect.');
