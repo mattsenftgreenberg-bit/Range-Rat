@@ -289,12 +289,12 @@ export async function takenNames(): Promise<Set<string>> {
 }
 export async function insertGolfers(rows: any[], secrets: any[]) {
   const out: any[] = [];
-  // computer golfers get a name nobody else has; a manager's own pick is kept as typed
-  if (rows.some((r) => !r.manager_id)) {
+  // every new golfer gets a name nobody else has (a manager's typed pick is checked before this, in sign)
+  {
     const taken = await takenNames();
     for (const r of rows) {
       const k = String(r.name).toLowerCase();
-      if (!r.manager_id && taken.has(k)) r.name = uniqueName(r.country, taken); else taken.add(k);
+      if (taken.has(k)) r.name = uniqueName(r.country, taken); else taken.add(k);
     }
   }
   for (let i = 0; i < rows.length; i += 400) {

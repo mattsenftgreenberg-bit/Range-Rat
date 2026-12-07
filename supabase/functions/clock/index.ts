@@ -3,7 +3,7 @@
 // set up the world, lock fields at the entry deadline, play rounds, pay out finished events,
 // run the daily refresh at midnight New York time, and close the season at the end of each month.
 import {
-  sb, E, settings, clockSecretOk, json, CORS, etParts, etDate, etInstant, TORDER, RIVALS, rawCo, coLift, coachRatings,
+  sb, E, settings, clockSecretOk, json, CORS, etParts, etDate, etInstant, uniqueName, TORDER, RIVALS, rawCo, coLift, coachRatings,
   fairPrice, coachValue, fameOf, pBook, golferRow, insertGolfers, marketProspect, valueOf, canSell, saleChanceDay, cash, addNews, pushTo,
   addSkill, trainOnce, fmt$, lesson, ageOf, classOf, seasonal, collegeOffers, Y, aiWorth, aiAsk, r500, dayMood, worthOf, botCeiling, coMult, rosterFull, notifyWatchers,
 } from '../_shared/common.ts';
@@ -44,6 +44,7 @@ Deno.serve(async (req) => {
     await finalizeDue(s, done);
     await dailyIfDue(s, done);
     await recapsDue(done);
+    await dedupeNames(done);
     await fillCoachRatings(done);
   } catch (e) {
     console.error(e);
@@ -929,6 +930,38 @@ async function hourly(s: any, done: string[]) {
   await aiBuys(s, done);
   await aiOffers(s, done);
   await aiLessons(s, done);
+}
+
+// ---------- one-off: give every computer golfer and coach a name of his own ----------
+// Some older golfers share a name with another. Each name is kept by one golfer (a manager's own first,
+// then an active golfer over a coach, then the oldest); the other computer golfers get a new name from
+// their own country. Managers' golfers are never renamed. Runs once, claimed through world.meta.
+let namesDone = false;
+async function dedupeNames(done: string[]) {
+  if (namesDone) return;
+  const { data: w } = await sb.from('world').select('meta').single();
+  if (w?.meta?.names_v1) { namesDone = true; return; }
+  const { data: cl } = await sb.from('world').update({ meta: { ...(w?.meta || {}), names_v1: true } }).eq('id', 1).is('meta->names_v1', null).select('id');
+  if (!cl?.length) { namesDone = true; return; }
+  const all: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data } = await sb.from('golfers').select('id,name,country,manager_id,retired,created_at').order('created_at').range(from, from + 999);
+    all.push(...(data || [])); if (!data || data.length < 1000) break;
+  }
+  const taken = new Set(all.map((g) => String(g.name).toLowerCase())), groups = new Map<string, any[]>();
+  for (const g of all) { const k = String(g.name).toLowerCase(); (groups.get(k) || groups.set(k, []).get(k)!).push(g); }
+  let n = 0;
+  for (const gs of groups.values()) {
+    if (gs.length < 2) continue;
+    gs.sort((a, b) => (b.manager_id ? 1 : 0) - (a.manager_id ? 1 : 0) || (a.retired ? 1 : 0) - (b.retired ? 1 : 0) || Date.parse(a.created_at) - Date.parse(b.created_at));
+    for (const g of gs.slice(1)) {
+      if (g.manager_id) continue;
+      const name = uniqueName(g.country, taken);
+      await sb.from('golfers').update({ name }).eq('id', g.id); n++;
+    }
+  }
+  namesDone = true;
+  done.push(`names: ${n} computer golfers renamed`);
 }
 
 // ---------- the Monday season recap ----------

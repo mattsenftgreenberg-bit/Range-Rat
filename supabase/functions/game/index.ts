@@ -3,7 +3,7 @@
 import {
   sb, E, settings, json, CORS, cash, addNews, fmt$, valueOf, canSell, coachRatings, rawCo, fairPrice, fameOf,
   golferRow, insertGolfers, COLLEGE_TOUR, trainOnce, lesson, EQC, coOvr, DEFAULTS,
-  gradeOf, r500, aiAsk, aiWorth, RIVALS, etDate, rosterFull, rosterGroup, notifyWatchers, pushTo,
+  gradeOf, r500, aiAsk, aiWorth, RIVALS, etDate, rosterFull, rosterGroup, notifyWatchers, pushTo, takenNames, uniqueName,
 } from '../_shared/common.ts';
 
 class Oops extends Error {}
@@ -125,9 +125,14 @@ const A: Record<string, (c: any) => Promise<any>> = {
     const { data: sec } = await sb.from('manager_secrets').select('prospect').eq('id', uid).maybeSingle();
     const p = sec?.prospect; if (!p) no('Scout a junior first.');
     const cost = s.recruit_cost || 0;
-    if (cost) await cash(uid, -cost, 'recruit', `Signing fee: ${clean(b.name) || 'Tucker Hale'}`, false);
     const country = /^[A-Z]{2,3}$/.test(String(b.country)) ? b.country : 'US';
-    const [id] = await insertGolfers([golferRow({ name: clean(b.name) || 'Tucker Hale', country, college: null, arch: p.arch, sk: p.sk, tour: 'jr', yr: 1 },
+    // every golfer's name is his own: a name already in the game is turned away before any money moves
+    const taken = await takenNames();
+    let name = clean(b.name);
+    if (name && taken.has(name.toLowerCase())) no(`There's already a golfer called ${name}. Pick another name.`);
+    if (!name) name = uniqueName(country, taken);
+    if (cost) await cash(uid, -cost, 'recruit', `Signing fee: ${name}`, false);
+    const [id] = await insertGolfers([golferRow({ name, country, college: null, arch: p.arch, sk: p.sk, tour: 'jr', yr: 1 },
       { manager_id: uid, stable: me.name, career: true, color: E.clamp(+b.color || 0, 0, 5), sessions: s.sessions_per_day })], [{ ce: p.ce, peak: p.peak, agg: p.agg, grade: p.grade }]);
     if (cost) await sb.from('ledger').update({ golfer_id: id }).eq('manager_id', uid).eq('kind', 'recruit').eq('note', `Signing fee: ${clean(b.name) || 'Tucker Hale'}`).gte('at', new Date(Date.now() - 120e3).toISOString());
     await sb.from('manager_secrets').update({ prospect: null }).eq('id', uid);
