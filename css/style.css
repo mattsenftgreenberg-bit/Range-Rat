@@ -568,3 +568,26 @@ small.age{display:inline-block;margin-left:6px;font-size:.72em;font-weight:500;o
 .annb span{min-width:0;overflow-wrap:anywhere}
 .annb .btn{flex:none;background:transparent;border-color:currentColor;color:inherit}
 .anntext{width:100%;box-sizing:border-box;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);margin:6px 0}
+/* ---- online: season recap page ---- */
+.lstats.rc4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:520px){.lstats.rc4{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:12px}}
+.money.neg{color:var(--bad)}
+.rcards{display:flex;flex-direction:column;gap:10px}
+.rcard{border:1px solid var(--line);border-radius:6px;padding:10px;background:var(--surface);display:flex;flex-direction:column;gap:6px;min-width:0}
+.rcard p{margin:0}
+.rc-top{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:10px;align-items:center}
+.rc-top .rc-pay{display:flex;flex-direction:column;align-items:flex-end;text-align:right;grid-column:auto;flex-wrap:nowrap;gap:0}
+.rc-top{grid-template-columns:52px minmax(0,1fr) auto}
+.rc-top .rc-who .linkbtn{align-self:flex-start;text-align:left}
+.mrow b.cost{font-variant-numeric:tabular-nums}
+.rc-top .rc-pay span{font-size:.72rem;color:var(--muted)}
+.rc-who{display:flex;flex-direction:column;min-width:0}
+.rstats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;border-top:1px solid var(--line);padding-top:6px}
+@media (max-width:520px){.rstats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.rstats>div{display:flex;flex-direction:column;min-width:0}
+.rstats b{font-family:var(--display);overflow-wrap:anywhere}
+.rstats span{font-size:.72rem;color:var(--muted)}
+.mcols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media (max-width:520px){.mcols{grid-template-columns:1fr}}
+.mcols h3{display:flex;justify-content:space-between;gap:8px;margin:0 0 6px}
+.mrow{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dotted var(--line)}

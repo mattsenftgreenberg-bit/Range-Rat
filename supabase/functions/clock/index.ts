@@ -43,6 +43,7 @@ Deno.serve(async (req) => {
     await simNext(s, done); // one round per call keeps each call well inside its time limit
     await finalizeDue(s, done);
     await dailyIfDue(s, done);
+    await recapsDue(done);
     await fillCoachRatings(done);
   } catch (e) {
     console.error(e);
@@ -928,6 +929,74 @@ async function hourly(s: any, done: string[]) {
   await aiBuys(s, done);
   await aiOffers(s, done);
   await aiLessons(s, done);
+}
+
+// ---------- the Monday season recap ----------
+// Once the season has rolled over, at 8am New York time on the Monday, each manager gets a recap of the
+// season just finished: every golfer's results and where the money came from and went. Saved for the
+// Recap page, with a News line and a phone alert.
+let recapDone = 0;
+async function recapsDue(done: string[]) {
+  const { data: w } = await sb.from('world').select('season,season_start').single();
+  const P = (w?.season || 1) - 1;
+  if (P < 1 || recapDone === P || !w?.season_start) return;
+  const [y, m, d] = w.season_start.split('-').map(Number);
+  const due = etInstant(y, m, d, 8).getTime();
+  if (Date.now() < due || Date.now() > due + 3 * 864e5) return;
+  const { count } = await sb.from('recaps').select('season', { count: 'exact', head: true }).eq('season', P);
+  if (count) { recapDone = P; return; }
+  // the season's week, from just after one rollover to just after the next (so season bonuses and NIL deals count)
+  const t1 = new Date(etInstant(y, m, d, 0).getTime() + 30 * 60e3), t0 = new Date(t1.getTime() - 7 * 864e5);
+  const { data: mgrs } = await sb.from('managers').select('id');
+  const rows: any[] = [];
+  for (const mg of mgrs || []) {
+    const data = await buildRecap(mg.id, P, t0.toISOString(), t1.toISOString());
+    if (data) rows.push({ manager_id: mg.id, season: P, data });
+  }
+  if (!rows.length) { recapDone = P; return; }
+  // saved once: if two clock calls got here together, only the one that saves a row sends its alert
+  const { data: saved } = await sb.from('recaps').upsert(rows, { onConflict: 'manager_id,season', ignoreDuplicates: true }).select('manager_id');
+  for (const r of saved || []) {
+    const x = rows.find((q) => q.manager_id === r.manager_id)!.data;
+    const bits = [x.wins ? `${x.wins} win${x.wins === 1 ? '' : 's'}` : '', x.top10 ? `${x.top10} top-10${x.top10 === 1 ? '' : 's'}` : ''].filter(Boolean);
+    await addNews(r.manager_id, [`Your Season ${P} recap is ready: ${bits.length ? bits.join(' and ') + ', ' : ''}${x.net >= 0 ? 'up' : 'down'} ${fmt$(Math.abs(x.net))} for the season. See how every golfer did on the Recap page.`], 'recap');
+  }
+  recapDone = P;
+  done.push(`season ${P} recaps: ${saved?.length || 0} sent`);
+}
+async function buildRecap(mid: string, P: number, t0: string, t1: string) {
+  const [{ data: gs }, { data: evs }, { data: mon }] = await Promise.all([
+    sb.from('golfers').select('id,name,country,tour,yr,retired,college,seasons').eq('manager_id', mid),
+    sb.rpc('recap_events', { mid, t0, t1 }),
+    sb.rpc('recap_money', { mid, t0, t1 }),
+  ]);
+  const ev = (evs || []) as any[], mo = (mon || []) as any[];
+  const golfers = ((gs || []) as any[]).map((g) => {
+    const e = (g.seasons || []).find((s: any) => s.gs === P);
+    const main = ev.find((x) => x.golfer_id === g.id && x.main), quick = ev.find((x) => x.golfer_id === g.id && !x.main);
+    if (!e && !main && !quick) return null;
+    const gm = mo.filter((x) => x.golfer_id === g.id), inn = gm.reduce((a, x) => a + Number(x.inn), 0), out = gm.reduce((a, x) => a + Number(x.outt), 0);
+    const from = e?.tour || g.tour;
+    let next = '';
+    if (g.retired) next = 'Retired: now coaching';
+    else if (g.tour === from) next = E.isCol(g.tour) ? `Back for his ${(classOf(g.yr) || '').toLowerCase()} year` : `Stays on the ${E.TOURS[g.tour]?.name || g.tour}`;
+    else if (E.UP[from] === g.tour) next = `Promoted to the ${E.TOURS[g.tour].name}`;
+    else if (E.DOWN[from] === g.tour) next = `Relegated to the ${E.TOURS[g.tour].name}`;
+    else if (E.isCol(g.tour)) next = g.college ? `Plays for ${g.college}` : 'Off to college';
+    else next = `Now on the ${E.TOURS[g.tour]?.name || g.tour}`;
+    const pick = (x: any) => x ? { n: x.n, made: x.made, wins: x.wins, top10: x.top10, best: x.best, best_ev: x.best_ev, pay: Number(x.pay), aces: x.aces, doubled: x.doubled, won: x.won_evs || [] } : null;
+    return { id: g.id, name: g.name, country: g.country, tour: from, rank: e?.rank ?? null, pts: e?.pts ?? 0, bonus: e?.bonus ?? 0, title: e?.rank === 1 && e?.pts > 0,
+      main: pick(main), quick: quick ? { ...pick(quick), won: [] } : null, inn, out, next };
+  }).filter(Boolean) as any[];
+  const kinds: Record<string, { inn: number; out: number }> = {};
+  for (const x of mo) { const k = (kinds[x.kind] ??= { inn: 0, out: 0 }); k.inn += Number(x.inn); k.out += Number(x.outt); }
+  const inn = Object.values(kinds).reduce((a, k) => a + k.inn, 0), out = Object.values(kinds).reduce((a, k) => a + k.out, 0);
+  if (!golfers.length && !inn && !out) return null;
+  golfers.sort((a, b) => (b.main?.wins || 0) - (a.main?.wins || 0) || (a.rank ?? 999) - (b.rank ?? 999));
+  const sum = (f: (g: any) => number) => golfers.reduce((a, g) => a + f(g), 0);
+  return { season: P, golfers, kinds, inn, out, net: inn - out,
+    wins: sum((g) => g.main?.wins || 0), top10: sum((g) => g.main?.top10 || 0), titles: golfers.filter((g) => g.title).length,
+    bonus: sum((g) => g.bonus || 0), aces: sum((g) => (g.main?.aces || 0) + (g.quick?.aces || 0)) };
 }
 
 // ---------- the daily refresh ----------

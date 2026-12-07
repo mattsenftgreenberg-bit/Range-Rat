@@ -284,6 +284,7 @@ ${own.length||cown.length?`<section class="sec mine-list"><h2>Your listings</h2>
  ${cl.length?`<div class="cgrid">${cl.map(c=>{const o=c.cr.o||{s:0,m:0,l:0,x:0};return `<div class="ccard"><div class="chead"><b>${flagHTML(c.country)}${esc(c.name)}</b><span class="muted small">${c.manager_id?`Sold by ${esc(c.stable||'a manager')} <span class="tag">Manager</span>`:esc(c.stable||'Computer coach')}</span></div><div class="cbars">${[['s','Short'],['m','Irons'],['l','Long'],['x','Head']].map(([u,l])=>`<span>${l}</span><span class="track"><i style="width:${o[u]||0}%;background:${barC(o[u]||0)}"></i></span><b>${o[u]??'\u2013'}</b>`).join('')}</div><p class="small">Coaching overall <b>${Math.round(coOvrC(o))}</b>. Lesson fee ${fmt$(c.cr.price)}; ${c.cr.given||0} lessons given. Worth about ${fmt$(coachValC(o))}.</p><div class="cfoot"><b>${fmt$(c.ask)}</b>${buyBtn(c,false,'Hire him')}</div></div>`;}).join('')}</div>`:'<p class="muted">No coaches for sale right now. A computer coach comes up for sale most hours.</p>'}</section>`;},
 guide:()=>guideHTML(),
 books:()=>booksHTML(),
+recap:()=>recapPage(),
 league:()=>leagueHTML(),
 mgr:()=>mgrHTML(),
 player:()=>playerHTML(),
@@ -1082,9 +1083,9 @@ function recapRows(){const season=D.world?D.world.season:1,prev=season-1;if(!ui.
     const bl=led.find(l=>l.kind==='bonus'&&l.note.startsWith(g.name+': season bonus')),bonus=e.bonus!=null?e.bonus:bl?bl.amount:0,nl=led.find(l=>l.kind==='nil'&&l.note.startsWith(g.name+':'));
     let next;if(g.retired)next='Retired: now coaching';else if(g.tour===e.tour)next=isCol(g.tour)?`Back for his ${(classOf(g.yr)||'').toLowerCase()} year`:`Stays on the ${T(g.tour).name}`;else if(UP[e.tour]===g.tour)next=`Promoted to the ${T(g.tour).name}`;else if(DOWN[e.tour]===g.tour)next=`Relegated to the ${T(g.tour).name}`;else if(isCol(g.tour))next=g.college?`Plays for ${g.college}`:'Off to college';else next=`Now on the ${T(g.tour).name}`;
     return {g,e,bonus,nil:nl?nl.amount:0,nilNote:nl?nl.note.split('NIL deal with ')[1]||'':'',next};}).filter(Boolean).sort((a,b)=>a.e.rank-b.e.rank);}
-function recapHTML(hero){loadRecap();const R=recapRows(),season=D.world?D.world.season:1;if(!R||!R.length)return '';
+function recapHTML(hero){loadRecap();if(!ui.rcList)loadRecaps();const R=recapRows(),season=D.world?D.world.season:1;if(!R||!R.length)return '';
   const tb=R.reduce((a,r)=>a+r.bonus,0),tn=R.reduce((a,r)=>a+r.nil,0);
-  return `<section class="sec recap${hero?' hero':''}"><div class="race-h"><h2>Season ${season-1} final results</h2>${hero?`<button class="btn sm" data-act="recapX" aria-label="Hide last season's results">Got it</button>`:''}</div>
+  return `<section class="sec recap${hero?' hero':''}"><div class="race-h"><h2>Season ${season-1} final results</h2>${ui.rcList&&ui.rcList[0]===season-1?`<button class="btn sm primary" data-act="go" data-v="recap">Full recap</button>`:''}${hero?`<button class="btn sm" data-act="recapX" aria-label="Hide last season's results">Got it</button>`:''}</div>
   <div class="lstats"><div><b class="money">${fmt$(tb)}</b><span>Season bonuses</span></div><div><b class="money">${fmt$(tn)}</b><span>NIL deals</span></div><div><b>${R.filter(r=>r.e.rank===1&&r.e.pts>0).length}</b><span>Season titles</span></div></div>
   <div class="recap-list">${R.map(r=>`<div class="rc"><div class="rc-place"><b>${r.e.pts>0?ordS(r.e.rank):'–'}</b><span>${esc(isCol(r.e.tour)?'College':T(r.e.tour).name)}</span></div><div class="rc-who"><button class="linkbtn" data-act="golfer" data-v="${r.g.id}">${flagHTML(r.g.country)}${esc(r.g.name)}</button><span class="small muted">${fmtPts(r.e.pts)} pts · ${r.e.wins||0} win${r.e.wins===1?'':'s'} · ${fmt$(r.e.earn||0)} earned</span><span class="small">${esc(r.next)}</span></div><div class="rc-pay">${r.bonus?`<div><b class="money">+${fmt$(r.bonus)}</b><span>season bonus</span></div>`:''}${r.nil?`<div><b class="money">+${fmt$(r.nil)}</b><span>NIL${r.nilNote?' · '+esc(r.nilNote):''}</span></div>`:''}</div></div>`).join('')}</div></section>`;}
 // college offers waiting: the biggest call to action in the game until it's answered
@@ -1099,7 +1100,7 @@ function newsFeedHTML(){const A=D.me.news||[];if(!A.length)return '<p class="mut
   const groups=[];L.forEach(n=>{const d=day(n.at);let gp=groups.find(x=>x.d===d);if(!gp)groups.push(gp={d,items:[]});gp.items.push(n);});
   return chips+groups.map(gp=>`<div class="nday"><h3>${gp.d===today?'Today':gp.d===yday?'Yesterday':new Date(gp.d+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}</h3>${gp.items.map(n=>{const [k,c]=newsKind(n.t);return `<div class="nitem"><span class="tag ${c}">${k}</span><p>${esc(n.t)}</p><span class="muted small">${etFmt.format(new Date(n.at)).replace(/^.*?, /,'')}</span></div>`;}).join('')}</div>`).join('');}
 function newsHTML(){return `<section class="intro"><p class="eyebrow">Season ${D.world?D.world.season:1}</p><h1>News</h1><p class="lede">${esc(D.me.name)}: your money, your golfers' results and what's next.</p></section>
-${alertsHTML()}${offersBanner()}${recapHTML(false)}${raceHTML()}<section class="sec"><h2>Latest</h2>${newsFeedHTML()}</section>
+${alertsHTML()}${recapLink()}${offersBanner()}${recapHTML(false)}${raceHTML()}<section class="sec"><h2>Latest</h2>${newsFeedHTML()}</section>
 <section class="sec"><h2>Roster name</h2><div class="row" style="justify-content:flex-start"><input id="stName" type="text" maxlength="30" value="${esc(D.me.name)}"><button class="btn sm" data-act="rename">Rename</button></div>${flash()}</section>`;}
 function offersHTML(g){const L=g.offers&&g.offers.list;if(!L||!L.length)return '';const left=Math.max(0,Date.parse(g.offers.at)+2*864e5-Date.now());
   return `<section class="sec offers"><h2>College offers</h2><p>${esc(g.name)} turned 18 and the colleges want him. Each offer comes with an NIL payment to you. Pick one${left?` within ${until(new Date(Date.now()+left).toISOString())}`:''}, or he takes the best.</p><div class="shop">${L.map((o,i)=>`<div class="item"><b>${esc(o.college)}</b><span>NIL deal</span><span class="tag hot">${fmt$(o.nil)}</span><button class="btn sm${i===0?' primary':''}" data-act="commit" data-v="${i}" ${ui.busy?'disabled':''}>Commit to ${esc(o.college)}</button></div>`).join('')}</div>${flash()}</section>`;}
@@ -1409,6 +1410,38 @@ ${co.length?`<section class="sec"><h2>Coaches</h2><div class="shop">${co.map(c=>
 function reportBody(g,R){if(!R)return '<p class="muted">Asking the scouts\u2026</p>';if(R.err)return `<p class="muted">${esc(R.err)}</p>`;
   return `<p class="muted small">How high the scouts think he can go in each area (A is the highest, then B, C, D, and F the lowest), with his rating now. They're right most of the time.</p><div class="gfacts">${'smlx'.split('').map(u=>`<div><b class="grade g${R[u].grade}">${R[u].grade}</b><span><b style="font-size:.95rem">${UMB[u]}</b><br>Now ${Math.round(um(g.sk,u))}</span></div>`).join('')}</div>`;}
 async function loadMyReport(id){ui.myRep={id,r:null};try{const r=await call('report',{id});ui.myRep={id,r:r.report};}catch(e){ui.myRep={id,r:{err:e.message}};}if(ui.view==='golfer')render();}
+/* ---------- season recap page: built each Monday morning by the clock, one per season ---------- */
+const RKL={prize:'Prize money',bonus:'Season bonuses',nil:'NIL deals',coaching:'Your coaches’ lessons',transfer:'Golfers bought and sold',recruit:'Signings',entry:'Entry fees',refund:'Entry refunds',lesson:'Lessons',gear:'Gear and caddies',admin:'Adjustments'};
+async function loadRecaps(s){if(ui.rcLoading)return;ui.rcLoading=true;
+  try{if(!ui.rcList){const {data}=await SB.from('recaps').select('season').eq('manager_id',D.user.id).order('season',{ascending:false}).limit(60);ui.rcList=(data||[]).map(r=>r.season);}
+    const want=s||ui.rs||ui.rcList[0];ui.rc=ui.rc||{};
+    if(want&&!ui.rc[want]){const {data}=await SB.from('recaps').select('data').eq('manager_id',D.user.id).eq('season',want).maybeSingle();ui.rc[want]=data?data.data:null;}
+    ui.rs=want||null;}catch(e){ui.rcList=ui.rcList||[];}
+  ui.rcLoading=false;if(['recap','news','stable'].includes(ui.view))keepScroll(render);}
+const pm$=n=>(n>=0?'+':'−')+fmt$(Math.abs(n));
+function recapPage(){const R=ui.rc||{};if(!ui.rcList||(ui.rs&&R[ui.rs]===undefined)||(!ui.rs&&ui.rcList.length)){loadRecaps(ui.rs);return `<section class="intro"><h1>Season recap</h1><p class="lede">Loading…</p></section>`;}
+  const season=D.world?D.world.season:1;
+  if(!ui.rcList.length)return `<section class="intro"><p class="eyebrow">Season ${season}</p><h1>Season recap</h1><p class="lede">Your first recap arrives the Monday morning after this season ends, with every golfer’s results and where your money came from and went.</p></section>`;
+  const x=ui.rc[ui.rs];if(!x)return `<section class="intro"><h1>Season recap</h1><p class="lede">That recap isn’t available.</p></section>`;
+  const chips=ui.rcList.length>1?`<div class="row nfil">${ui.rcList.map(s=>`<button class="btn sm${s===ui.rs?' on':''}" data-act="rcS" data-v="${s}">Season ${s}</button>`).join('')}</div>`:'';
+  const K=Object.entries(x.kinds||{}),inc=K.filter(([,v])=>v.inn).sort((a,b)=>b[1].inn-a[1].inn),cost=K.filter(([,v])=>v.out).sort((a,b)=>b[1].out-a[1].out);
+  const mline=(k,v,c)=>`<div class="mrow"><span>${esc(RKL[k]||k)}</span><b class="${c?'cost':'money'}">${fmt$(v)}</b></div>`;
+  const gcard=g=>{const m=g.main,q=g.quick;
+    return `<div class="rcard"><div class="rc-top"><div class="rc-place"><b>${g.rank&&g.pts>0?ordS(g.rank):'–'}</b><span>${esc(isCol(g.tour)?'College':T(g.tour).name)}</span></div>
+    <div class="rc-who"><button class="linkbtn" data-act="golfer" data-v="${g.id}">${flagHTML(g.country)}${esc(g.name)}</button><span class="small muted">${fmtPts(g.pts||0)} pts${g.title?' · <b class="pos">Season champion</b>':''}</span><span class="small">${esc(g.next||'')}</span></div>
+    <div class="rc-pay"><b class="money ${g.inn-g.out<0?'neg':''}">${pm$(g.inn-g.out)}</b><span>for the season</span></div></div>
+    ${m?`<div class="rstats"><div><b>${m.n}</b><span>Events</span></div><div><b>${m.made}</b><span>Cuts made</span></div><div><b>${m.wins}</b><span>Wins</span></div><div><b>${m.top10}</b><span>Top 10s</span></div><div><b>${m.best?ordS(m.best):'–'}</b><span>Best</span></div><div><b class="money">${fmt$(m.pay)}</b><span>Prize money</span></div></div>
+    <p class="small">${m.won.length?`Won the ${m.won.map(esc).join(', the ')}.`:m.best?`Best finish: ${ordS(m.best)} at the ${esc(m.best_ev)}.`:''}${g.bonus?` Season bonus ${fmt$(g.bonus)}.`:''}</p>`:'<p class="small muted">No main tour events this season.</p>'}
+    ${q?`<p class="small muted">Quick events: ${q.n} played, ${q.wins} won, ${fmt$(q.pay)} in prizes${q.doubled?`, ${q.doubled} Double Up${q.doubled===1?'':'s'} doubled`:''}${q.aces?`, ${q.aces} hole${q.aces===1?'':'s'} in one`:''}.</p>`:''}
+    <p class="small muted">Money in ${fmt$(g.inn)} · out ${fmt$(g.out)}</p></div>`;};
+  return `<section class="intro"><p class="eyebrow">${esc(D.me.name)}</p><h1>Season ${x.season} recap</h1><p class="lede">How your golfers did, and where your money came from and went.</p>${chips}</section>
+<section class="sec"><div class="lstats rc4"><div><b class="money ${x.net<0?'neg':''}">${pm$(x.net)}</b><span>Net for the season</span></div><div><b>${x.wins}</b><span>Main tour wins</span></div><div><b>${x.top10}</b><span>Top 10s</span></div><div><b>${x.titles}</b><span>Season titles</span></div></div></section>
+<section class="sec"><h2>Golfer by golfer</h2><div class="rcards">${x.golfers.map(gcard).join('')||'<p class="muted">No golfers played this season.</p>'}</div></section>
+<section class="sec"><h2>The money</h2><div class="mcols"><div><h3>Came in <span class="money">${fmt$(x.inn)}</span></h3>${inc.map(([k,v])=>mline(k,v.inn)).join('')||'<p class="muted small">Nothing.</p>'}</div><div><h3>Went out <span>${fmt$(x.out)}</span></h3>${cost.map(([k,v])=>mline(k,v.out,1)).join('')||'<p class="muted small">Nothing.</p>'}</div></div><p class="small muted">Every line is in your Books.</p></section>`;}
+// a link to the latest recap, for the News page
+function recapLink(){if(!ui.rcList){loadRecaps();return '';}if(!ui.rcList.length)return '';const s=ui.rcList[0],ss=D.world&&D.world.season_start,fresh=s===(D.world?D.world.season:1)-1&&ss&&Date.now()-Date.parse(ss+'T05:00:00Z')<3*864e5;
+  if(!fresh)return `<section class="sec"><button class="btn sm" data-act="go" data-v="recap">Season recaps</button></section>`;
+  return `<section class="sec nudge"><p><b>Your Season ${s} recap</b> is ready: every golfer’s results and the season’s money.</p><button class="btn sm primary" data-act="go" data-v="recap">See the recap</button></section>`;}
 /* ---------- the books: what every golfer has cost and earned you, and the ledger behind it ---------- */
 const BKA=[['s','Short game'],['m','Irons'],['l','Long game'],['x','Head']];
 async function loadBooks(force){if(ui.bkLoading||(!force&&ui.books&&Date.now()-ui.books.at<60000))return;ui.bkLoading=true;
@@ -1477,8 +1510,8 @@ function resultsHTML(t){loadRes();const R=ui.res;if(!R)return '';if(R.err)return
   ${evs.length>lim?`<button class="btn sm" data-act="resMore">Show ${Math.min(10,evs.length-lim)} more</button>`:''}</section>`;}
 /* ---------- phone and desktop alerts (web push) ---------- */
 const VAPID_PUB='BGGLq5kN-J0Gpv8v_GJzKQs1I1lRBaMnZrGxs4UzCYhlthPXoWoIg-h16H610fGlPbHilqMLmmXRbTgjX9r-zZg'; // public by design
-const PUSHK=[['offers','Offers for your golfers and coaches, and sales'],['watch','A golfer on your watch list goes up for sale'],['results','Your golfers’ Quick-Fire and Double Up results'],['start','Your golfers’ main tour event is about to start'],['announce','Announcements from the commissioner']];
-const PUSHDEF={offers:true,watch:true,results:false,start:true,announce:true};
+const PUSHK=[['offers','Offers for your golfers and coaches, and sales'],['watch','A golfer on your watch list goes up for sale'],['results','Your golfers’ Quick-Fire and Double Up results'],['start','Your golfers’ main tour event is about to start'],['recap','Your season recap, Monday mornings'],['announce','Announcements from the commissioner']];
+const PUSHDEF={offers:true,watch:true,results:false,start:true,recap:true,announce:true};
 const isIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const pushOK=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
@@ -1610,10 +1643,10 @@ ${seasons.length?`<h3>Seasons</h3><div class="scroll"><table class="tbl"><thead>
 /* ---------- render and events ---------- */
 function keepScroll(fn){const bs=document.getElementById('bscroll'),top=bs?bs.scrollTop:0,y=window.scrollY,cl=document.getElementById('cplist'),ctop=cl?cl.scrollTop:0;fn();const b2=document.getElementById('bscroll');if(b2&&top)b2.scrollTop=top;const c2=document.getElementById('cplist');if(c2&&ctop)c2.scrollTop=ctop;if(Math.abs(window.scrollY-y)>2)window.scrollTo(0,y);}
 function route(){const v=ui.view;if(['loading','auth','join'].includes(v))return '';
-  return '#'+(v==='board'&&ui.ev?'board/'+ui.ev+(ui.watch?'/'+ui.watch:''):(v==='golfer'||v==='range')&&ui.sel?v+'/'+ui.sel:v==='mgr'&&ui.mid?'mgr/'+ui.mid:v==='player'&&ui.pid?'player/'+ui.pid:v==='books'&&ui.bkg?'books/'+ui.bkg:(v==='standings'||v==='events')&&ui.tour?v+'/'+ui.tour:v);}
+  return '#'+(v==='board'&&ui.ev?'board/'+ui.ev+(ui.watch?'/'+ui.watch:''):(v==='golfer'||v==='range')&&ui.sel?v+'/'+ui.sel:v==='mgr'&&ui.mid?'mgr/'+ui.mid:v==='player'&&ui.pid?'player/'+ui.pid:v==='books'&&ui.bkg?'books/'+ui.bkg:v==='recap'&&ui.rs?'recap/'+ui.rs:(v==='standings'||v==='events')&&ui.tour?v+'/'+ui.tour:v);}
 function applyRoute(){const h=decodeURIComponent(location.hash.slice(1));if(!h||h.includes('=')||!D.me)return false;const [v,a,b]=h.split('/');
   if(!V[v]||['loading','auth','join'].includes(v)||(v==='admin'&&!D.me.is_admin))return false;
-  if(v==='coaches')ui.view='range';else if(v==='stable'&&a){ui.view='golfer';ui.sel=a;}else ui.view=v;if((v==='golfer'||v==='range')&&a)ui.sel=a;if(v==='mgr'){if(!a)return false;ui.mid=a;loadMgr(a);}if(v==='player'){if(!a)return false;ui.pid=a;ui.from='market';loadPlayer(a);}if(v==='books'){ui.bkg=a||null;}if((v==='standings'||v==='events')&&a)ui.tour=a;
+  if(v==='coaches')ui.view='range';else if(v==='stable'&&a){ui.view='golfer';ui.sel=a;}else ui.view=v;if((v==='golfer'||v==='range')&&a)ui.sel=a;if(v==='mgr'){if(!a)return false;ui.mid=a;loadMgr(a);}if(v==='player'){if(!a)return false;ui.pid=a;ui.from='market';loadPlayer(a);}if(v==='books'){ui.bkg=a||null;}if(v==='recap'){ui.rs=a?+a:null;}if((v==='standings'||v==='events')&&a)ui.tour=a;
   if(v==='board'){if(!a)return false;ui.ev=a;ui.watch=b||null;ui.anim=null;ui.board=null;
     loadBoard().then(()=>{const e=evNow();if(e&&phase(e)==='open')return loadPreview(e).then(render);render();});}
   return true;}
@@ -1644,6 +1677,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   if(a==='tour'){ui.tour=v;return render();}
   if(a==='stour'){ui.tour=v;ui.stand=null;return render();}
   if(a==='star'){toggleStar(v);return;}
+  if(a==='rcS'){ui.rs=+v;loadRecaps(+v);return keepScroll(render);}
   if(a==='pushOn'){pushOn();return;}
   if(a==='pushOff'){pushOff();return;}
   if(a==='pushTest')return act('pushTest',{});

@@ -80,10 +80,10 @@ export async function addNews(mid: string, lines: string[], kind?: string) {
 // The public half of the signing key is public by design (browsers need it); the private half is in Vault.
 export const VAPID_PUBLIC = 'BGGLq5kN-J0Gpv8v_GJzKQs1I1lRBaMnZrGxs4UzCYhlthPXoWoIg-h16H610fGlPbHilqMLmmXRbTgjX9r-zZg';
 const SITE = 'https://mattsenftgreenberg-bit.github.io/Range-Rat/';
-const PUSH_DEF: Record<string, boolean> = { offers: true, watch: true, results: false, start: true, announce: true };
+const PUSH_DEF: Record<string, boolean> = { offers: true, watch: true, results: false, start: true, recap: true, announce: true };
 const PUSH_TITLE: Record<string, [string, string]> = {
   offers: ['Range Rat: offers', '#stable'], watch: ['Range Rat: watch list', '#market'],
-  results: ['Range Rat: results', '#events'], start: ['Range Rat: tee time', '#events'], announce: ['Range Rat', '#news'],
+  results: ['Range Rat: results', '#events'], start: ['Range Rat: tee time', '#events'], recap: ['Range Rat: season recap', '#recap'], announce: ['Range Rat', '#news'],
 };
 // which alert a news line is, or null for none
 export function pushKind(t: string) {
