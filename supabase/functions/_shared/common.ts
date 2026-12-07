@@ -1,4 +1,5 @@
 // Shared by the `game` (player actions) and `clock` (the world's timekeeper) server functions.
+import webpush from 'npm:web-push@3.6.7';
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import * as E0 from './engine.js';
 import { uniqueName } from './names.ts';
@@ -66,11 +67,60 @@ export function etInstant(y: number, m: number, d: number, h: number) {
 
 export const fmt$ = (n: number) => (n < 0 ? '-' : '') + '$' + Math.abs(Math.round(n)).toLocaleString('en-US');
 
-export async function addNews(mid: string, lines: string[]) {
+// kind: force the alert kind for these lines (e.g. 'announce'); otherwise each line's kind is worked out from its words
+export async function addNews(mid: string, lines: string[], kind?: string) {
   if (!lines.length) return;
   const { data } = await sb.from('managers').select('news').eq('id', mid).single();
   const news = (lines.map((t) => ({ t, at: nowISO() }))).concat(data?.news || []).slice(0, 200);
   await sb.from('managers').update({ news }).eq('id', mid);
+  try { await pushNews(mid, lines, kind); } catch (_) { /* alerts are best effort */ }
+}
+
+// ---- phone and desktop alerts (web push) ----
+// The public half of the signing key is public by design (browsers need it); the private half is in Vault.
+export const VAPID_PUBLIC = 'BGGLq5kN-J0Gpv8v_GJzKQs1I1lRBaMnZrGxs4UzCYhlthPXoWoIg-h16H610fGlPbHilqMLmmXRbTgjX9r-zZg';
+const SITE = 'https://mattsenftgreenberg-bit.github.io/Range-Rat/';
+const PUSH_DEF: Record<string, boolean> = { offers: true, watch: true, results: false, announce: true };
+const PUSH_TITLE: Record<string, [string, string]> = {
+  offers: ['Range Rat: offers', '#stable'], watch: ['Range Rat: watch list', '#market'],
+  results: ['Range Rat: results', '#events'], announce: ['Range Rat', '#news'],
+};
+// which alert a news line is, or null for none
+export function pushKind(t: string) {
+  if (/on your watch list/i.test(t)) return 'watch';
+  if (/offer|counter|asked .* for|met your price|hired your coach|walked away|agreed to|won't go to|won't take|turned down|sold .* to|is yours|sent you/i.test(t)) return 'offers';
+  if (/double up|doubled up|quick-fire|won the|wins the|finished \S+ (at|in) the|hole in one|holes in one/i.test(t)) return 'results';
+  return null;
+}
+let vapidKey: string | null = null, subsAt = 0, subsMgrs = new Set<string>();
+async function pushNews(mid: string, lines: string[], kind?: string) {
+  // a quick check (cached for a minute) so managers without alerts cost nothing
+  if (Date.now() - subsAt > 60e3) {
+    const { data } = await sb.from('push_subs').select('manager_id');
+    subsMgrs = new Set(((data || []) as any[]).map((x) => x.manager_id)); subsAt = Date.now();
+  }
+  if (!subsMgrs.has(mid)) return;
+  const by: Record<string, string[]> = {};
+  for (const t of lines) { const k = kind || pushKind(t); if (k) (by[k] ??= []).push(t); }
+  for (const k in by) await pushTo(mid, k, by[k]);
+}
+export async function pushTo(mid: string, kind: string, lines: string[]) {
+  const { data: subs } = await sb.from('push_subs').select('endpoint,p256dh,auth,prefs').eq('manager_id', mid);
+  const want = ((subs || []) as any[]).filter((x) => x.prefs?.[kind] ?? PUSH_DEF[kind]);
+  if (!want.length) return;
+  if (!vapidKey) { const { data } = await sb.rpc('vapid_private'); if (!data) return; vapidKey = data; webpush.setVapidDetails(SITE, VAPID_PUBLIC, data); }
+  const [title, hash] = PUSH_TITLE[kind] || PUSH_TITLE.announce;
+  let body = lines.join('\n');
+  if (body.length > 300) body = body.slice(0, 297) + '\u2026';
+  const payload = JSON.stringify({ title: lines.length > 1 && kind !== 'announce' ? `${title} (${lines.length})` : title, body, url: hash, tag: kind });
+  await Promise.all(want.map(async (x) => {
+    try {
+      // the library only encrypts and signs; the request itself is a plain fetch
+      const d: any = webpush.generateRequestDetails({ endpoint: x.endpoint, keys: { p256dh: x.p256dh, auth: x.auth } }, payload, { TTL: 86400, urgency: kind === 'offers' ? 'high' : 'normal' });
+      const res = await fetch(d.endpoint, { method: d.method, headers: d.headers, body: d.body, signal: AbortSignal.timeout(6000) });
+      if (res.status === 404 || res.status === 410) await sb.from('push_subs').delete().eq('endpoint', x.endpoint); // the device turned alerts off
+    } catch (_) { /* one device failing shouldn't stop the rest */ }
+  }));
 }
 // gid/area (optional): which golfer the money was for and, for lessons and gear, which area (s, m, l, x)
 export async function cash(mid: string, amt: number, kind: string, note: string, allowNegative = true, gid: string | null = null, area: string | null = null) {

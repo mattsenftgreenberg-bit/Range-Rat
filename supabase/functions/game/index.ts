@@ -3,7 +3,7 @@
 import {
   sb, E, settings, json, CORS, cash, addNews, fmt$, valueOf, canSell, coachRatings, rawCo, fairPrice, fameOf,
   golferRow, insertGolfers, COLLEGE_TOUR, trainOnce, lesson, EQC, coOvr, DEFAULTS,
-  gradeOf, r500, aiAsk, aiWorth, RIVALS, etDate, rosterFull, rosterGroup, notifyWatchers,
+  gradeOf, r500, aiAsk, aiWorth, RIVALS, etDate, rosterFull, rosterGroup, notifyWatchers, pushTo,
 } from '../_shared/common.ts';
 
 class Oops extends Error {}
@@ -448,6 +448,20 @@ const A: Record<string, (c: any) => Promise<any>> = {
     await addNews(t.id, [`${me.name} sent you ${g.retired ? 'their coach ' : ''}${g.name}, free. He's on your roster now.`]);
     await addNews(uid, [`You sent ${g.name} to ${t.name}.`]);
     return { msg: `${g.name} now belongs to ${t.name}.` };
+  },
+  // the commissioner's announcement: a banner for everyone, a news item, and an alert where they asked for one
+  async adminAnnounce({ b }) {
+    const t = clean(b.text, 280);
+    const { data: w } = await sb.from('world').select('meta').single();
+    if (!t) { await sb.from('world').update({ meta: { ...(w?.meta || {}), announce: null } }).eq('id', 1); return { msg: 'Announcement cleared.' }; }
+    await sb.from('world').update({ meta: { ...(w?.meta || {}), announce: { id: crypto.randomUUID(), t, at: new Date().toISOString() } } }).eq('id', 1);
+    const { data: ms } = await sb.from('managers').select('id');
+    for (const m of (ms || []) as any[]) await addNews(m.id, [`Announcement: ${t}`], 'announce');
+    return { msg: `Announced to ${(ms || []).length} managers.` };
+  },
+  async pushTest({ uid }) {
+    await pushTo(uid, 'announce', ['Alerts are working. You\u2019ll hear about the things you picked.']);
+    return { msg: 'Test alert sent. It should arrive in a few seconds.' };
   },
   async managers({ uid }) {
     const { data } = await sb.from('managers').select('id,name').neq('id', uid).order('name');

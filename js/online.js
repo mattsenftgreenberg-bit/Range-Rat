@@ -184,7 +184,7 @@ stable(){
   <div class="rbars">${'smlx'.split('').map(u=>{const v=um(g.sk,u);return `<span class="rl">${UMB[u]}</span><span class="track"><i style="width:${clamp(v,0,100)}%;background:${barC(v)}"></i></span><b>${Math.round(v)}</b>`;}).join('')}</div>
   ${offIn().some(o=>o.golfer_id===g.id&&o.status==='open')?'<span class="tag hot">Offer waiting</span> ':''}${g.offers?'<span class="tag hot">College offers waiting</span>':g.sessions>0?`<span class="tag">${g.sessions} range session${g.sessions>1?'s':''} left today</span>`:''}</button>`;
   return `<section class="intro"><p class="eyebrow">Locker room</p><h1>${esc(D.me.name)}</h1><p class="lede">${grpN('jr')} of ${grpCap('jr')} junior places and ${grpN('col')} of ${grpCap('col')} college places used; pros and seniors are unlimited. Tap a golfer for his full page.</p><div class="row" style="justify-content:flex-start"><button class="btn primary sm" data-act="go" data-v="range">Range and lessons</button>${roomFor({tour:'jr',yr:1})?'<button class="btn sm" data-act="go" data-v="scout">+ Scout a junior</button>':''}</div></section>
-${offersBanner()}${ui.err||ui.msg?`<section class="sec">${flash()}${ui.msg?`<p class="hand">${esc(ui.msg)}</p>`:''}</section>`:''}${dealsHTML()}${recapDue()?recapHTML(true):''}<section class="roster">${act.map(card).join('')}</section>
+${alertsNudge()}${offersBanner()}${ui.err||ui.msg?`<section class="sec">${flash()}${ui.msg?`<p class="hand">${esc(ui.msg)}</p>`:''}</section>`:''}${dealsHTML()}${recapDue()?recapHTML(true):''}<section class="roster">${act.map(card).join('')}</section>
 ${raceHTML()}
 ${coaches.length?`<section class="sec"><h2>Your coaches</h2><div class="shop">${coaches.map(c=>`<div class="item"><b>${flagHTML(c.country)}${esc(c.name)}</b><span>${c.cr&&c.cr.o?`Short ${c.cr.o.s}, irons ${c.cr.o.m}, long ${c.cr.o.l}, head ${c.cr.o.x}.`:'Retired.'} ${c.cr?`${c.cr.left} lessons left today.`:''}</span><button class="btn sm" data-act="golfer" data-v="${c.id}">His page</button></div>`).join('')}</div></section>`:''}`;},
 golfer(){
@@ -291,6 +291,7 @@ news:()=>newsHTML(),
 admin(){const s=S();
   return `<section class="intro"><p class="eyebrow">Admin</p><h1>World settings</h1><p class="lede">Changes apply from the next clock tick. Money settings apply to events scheduled after the change. Every change is logged.</p></section>
 <section class="sec">${flash()}${ui.msg?`<p class="hand">${esc(ui.msg)}</p>`:''}<div class="shop">${Object.keys(DEFAULTS).map(k=>`<div class="item"><b>${SETN[k]}</b><span class="muted small">Default ${esc(JSON.stringify(DEFAULTS[k]))}</span><input type="text" id="set_${k}" value="${esc(Array.isArray(s[k])?s[k].join(', '):s[k])}"><button class="btn sm" data-act="aset" data-v="${k}">Save</button></div>`).join('')}</div></section>
+<section class="sec"><h2>Announcement</h2><p class="muted small">Shows as a banner at the top of everyone's game until they dismiss it, goes into everyone's News, and sends an alert to anyone who has announcement alerts on.${D.world&&D.world.meta&&D.world.meta.announce?` Current: “${esc(D.world.meta.announce.t)}”`:''}</p><textarea id="annText" rows="3" maxlength="280" class="anntext" placeholder="e.g. New this week: Double Up events. Good luck!"></textarea><div class="row deal-b"><button class="btn sm primary" data-act="annPost">Post announcement</button><button class="btn sm" data-act="annClear">Clear banner</button></div></section>
 <section class="sec"><h2>Test event</h2><p class="muted small">Pays no money and no points. All managers' golfers on that tour are entered.</p><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><select id="tTour">${TORDER_ON.map(t=>`<option value="${t}">${T(t).name}</option>`).join('')}</select><label class="field" for="tMin"><span>Starts in (minutes)</span><input id="tMin" type="number" min="6" value="7"></label><button class="btn sm" data-act="atest">Create</button></div></section>
 <section class="sec"><h2>Change log</h2><button class="btn sm" data-act="alog">Load</button>${ui.log?`<div class="scroll"><table class="tbl"><tbody>${ui.log.map(l=>`<tr><td class="small">${when(l.at)}</td><td>${SETN[l.key]||l.key}</td><td class="small">${esc(JSON.stringify(l.old))} → ${esc(JSON.stringify(l.new))}</td></tr>`).join('')}</tbody></table></div>`:''}</section>`;},
 };
@@ -1098,7 +1099,7 @@ function newsFeedHTML(){const A=D.me.news||[];if(!A.length)return '<p class="mut
   const groups=[];L.forEach(n=>{const d=day(n.at);let gp=groups.find(x=>x.d===d);if(!gp)groups.push(gp={d,items:[]});gp.items.push(n);});
   return chips+groups.map(gp=>`<div class="nday"><h3>${gp.d===today?'Today':gp.d===yday?'Yesterday':new Date(gp.d+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}</h3>${gp.items.map(n=>{const [k,c]=newsKind(n.t);return `<div class="nitem"><span class="tag ${c}">${k}</span><p>${esc(n.t)}</p><span class="muted small">${etFmt.format(new Date(n.at)).replace(/^.*?, /,'')}</span></div>`;}).join('')}</div>`).join('');}
 function newsHTML(){return `<section class="intro"><p class="eyebrow">Season ${D.world?D.world.season:1}</p><h1>News</h1><p class="lede">${esc(D.me.name)}: your money, your golfers' results and what's next.</p></section>
-${offersBanner()}${recapHTML(false)}${raceHTML()}<section class="sec"><h2>Latest</h2>${newsFeedHTML()}</section>
+${alertsHTML()}${offersBanner()}${recapHTML(false)}${raceHTML()}<section class="sec"><h2>Latest</h2>${newsFeedHTML()}</section>
 <section class="sec"><h2>Roster name</h2><div class="row" style="justify-content:flex-start"><input id="stName" type="text" maxlength="30" value="${esc(D.me.name)}"><button class="btn sm" data-act="rename">Rename</button></div>${flash()}</section>`;}
 function offersHTML(g){const L=g.offers&&g.offers.list;if(!L||!L.length)return '';const left=Math.max(0,Date.parse(g.offers.at)+2*864e5-Date.now());
   return `<section class="sec offers"><h2>College offers</h2><p>${esc(g.name)} turned 18 and the colleges want him. Each offer comes with an NIL payment to you. Pick one${left?` within ${until(new Date(Date.now()+left).toISOString())}`:''}, or he takes the best.</p><div class="shop">${L.map((o,i)=>`<div class="item"><b>${esc(o.college)}</b><span>NIL deal</span><span class="tag hot">${fmt$(o.nil)}</span><button class="btn sm${i===0?' primary':''}" data-act="commit" data-v="${i}" ${ui.busy?'disabled':''}>Commit to ${esc(o.college)}</button></div>`).join('')}</div>${flash()}</section>`;}
@@ -1474,6 +1475,56 @@ function resultsHTML(t){loadRes();const R=ui.res;if(!R)return '';if(R.err)return
     <div class="scroll"><table class="tbl rtbl"><thead><tr><th>Golfer</th><th class="num">Finish</th><th class="num">Score</th><th class="num">${/^d[abc]:/.test(ev.tour)?'Result':'Won'}</th></tr></thead><tbody>${ev.rows.map(resLine).join('')}</tbody></table></div>
     <button class="btn sm" data-act="board" data-v="${ev.id}">Full leaderboard</button></details>`).join('')}
   ${evs.length>lim?`<button class="btn sm" data-act="resMore">Show ${Math.min(10,evs.length-lim)} more</button>`:''}</section>`;}
+/* ---------- phone and desktop alerts (web push) ---------- */
+const VAPID_PUB='BGGLq5kN-J0Gpv8v_GJzKQs1I1lRBaMnZrGxs4UzCYhlthPXoWoIg-h16H610fGlPbHilqMLmmXRbTgjX9r-zZg'; // public by design
+const PUSHK=[['offers','Offers for your golfers and coaches, and sales'],['watch','A golfer on your watch list goes up for sale'],['results','Your golfers’ Quick-Fire and Double Up results'],['announce','Announcements from the commissioner']];
+const PUSHDEF={offers:true,watch:true,results:false,announce:true};
+const isIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const pushOK=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+function b64uToBytes(s){const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0));}
+let swReg=null;
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').then(r=>{swReg=r;}).catch(()=>{});
+  navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.go)location.href=e.data.go;});}
+// where this device stands: 'ios-install' (iPhone, not on the Home Screen yet), 'unsupported', 'denied', 'off' or 'on'
+async function loadPush(){if(!D.user)return;let st;
+  if(!pushOK())st=isIOS()&&!isStandalone()?'ios-install':'unsupported';
+  else if(Notification.permission==='denied')st='denied';
+  else{const reg=swReg||await navigator.serviceWorker.ready.catch(()=>null),sub=reg&&await reg.pushManager.getSubscription().catch(()=>null);
+    if(sub){const {data}=await SB.from('push_subs').select('prefs').eq('endpoint',sub.endpoint).maybeSingle();st=data?'on':'off';ui.pushPrefs=Object.assign({},PUSHDEF,data&&data.prefs||{});}else st='off';}
+  ui.push=st;if(ui.view==='news'||ui.view==='stable')keepScroll(render);}
+async function pushOn(){
+  // the permission prompt has to come straight from the tap
+  let perm;try{perm=await Notification.requestPermission();}catch(_){perm='default';}
+  if(perm!=='granted'){ui.push=perm==='denied'?'denied':'off';ui.err=perm==='denied'?'Alerts are blocked for this site. Allow them in your browser or phone settings, then try again.':'Alerts weren’t turned on.';return keepScroll(render);}
+  try{const reg=swReg||await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64uToBytes(VAPID_PUB)});
+    const j=sub.toJSON(),prefs=Object.assign({},PUSHDEF,ui.pushPrefs||{});
+    const {error}=await SB.from('push_subs').upsert({endpoint:j.endpoint,manager_id:D.user.id,p256dh:j.keys.p256dh,auth:j.keys.auth,prefs});
+    if(error)throw error;ui.push='on';ui.pushPrefs=prefs;ui.msg='Alerts are on for this device.';
+  }catch(e){ui.err='Couldn’t turn alerts on here: '+(e.message||e);}
+  keepScroll(render);}
+async function pushOff(){try{const reg=swReg||await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();
+    if(sub){await SB.from('push_subs').delete().eq('endpoint',sub.endpoint);await sub.unsubscribe();}ui.push='off';ui.msg='Alerts are off for this device.';}
+  catch(e){ui.err='Couldn’t turn alerts off: '+(e.message||e);}keepScroll(render);}
+async function pushPref(k,on){ui.pushPrefs=Object.assign({},PUSHDEF,ui.pushPrefs||{},{[k]:on});
+  // the same choices on every device you've turned alerts on for
+  const {error}=await SB.from('push_subs').update({prefs:ui.pushPrefs}).eq('manager_id',D.user.id);if(error)ui.err='Couldn’t save that. Try again.';keepScroll(render);}
+function alertsHTML(){const st=ui.push;if(st===undefined){loadPush();return '';}
+  const head='<h2>Phone and desktop alerts</h2>',P=Object.assign({},PUSHDEF,ui.pushPrefs||{});
+  let body;
+  if(st==='ios-install')body=`<p>On iPhone, alerts work once Range Rat is on your Home Screen:</p><ol class="small steps"><li>In Safari, tap the <b>Share</b> button (the square with an arrow).</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open Range Rat from the new icon, come back here and tap <b>Turn on alerts</b>.</li></ol><p class="muted small">Needs iOS 16.4 or newer.</p>`;
+  else if(st==='unsupported')body=`<p class="muted">This browser can’t show alerts. Chrome, Edge, Firefox and Safari (on iPhone, from the Home Screen) can.</p>`;
+  else if(st==='denied')body=`<p>Alerts are blocked for Range Rat in this browser. Allow notifications for this site in your browser or phone settings, then come back and tap <b>Turn on alerts</b>.</p><button class="btn sm" data-act="pushOn">Turn on alerts</button>`;
+  else if(st==='off')body=`<p>Get a notification on this phone or computer, even when the game is closed, when something happens that you care about.</p><button class="btn primary" data-act="pushOn">Turn on alerts</button>`;
+  else body=`<p class="small"><b class="pos">On for this device.</b> Choose what you hear about (these apply to all your devices):</p><div class="pprefs">${PUSHK.map(([k,l])=>`<label class="chk"><input type="checkbox" data-change="pushPref" data-v="${k}"${P[k]?' checked':''}> ${l}</label>`).join('')}</div><div class="row deal-b"><button class="btn sm" data-act="pushTest">Send me a test alert</button><button class="btn sm" data-act="pushOff">Turn off on this device</button></div>`;
+  return `<section class="sec alerts" id="alerts">${head}${body}${flash()}${ui.msg&&ui.view==='news'?`<p class="hand">${esc(ui.msg)}</p>`:''}</section>`;}
+// a one-time nudge on the Roster page, until alerts are on or it's dismissed
+function alertsNudge(){if(ui.push===undefined){loadPush();return '';}if(ui.push==='on'||ui.push==='unsupported')return '';let x=false;try{x=localStorage.getItem('rr-alerts-nudge')==='x';}catch(_){}if(x)return '';
+  return `<section class="sec nudge"><p><b>Get an alert on your phone</b> when someone bids on your golfer, even with the game closed.</p><div class="row deal-b"><button class="btn sm primary" data-act="go" data-v="news">Set up alerts</button><button class="btn sm" data-act="nudgeX">No thanks</button></div></section>`;}
+// the commissioner's announcement, at the top of every page until dismissed
+function annBanner(){const a=D.world&&D.world.meta&&D.world.meta.announce;if(!a||!a.t)return '';let x=false;try{x=localStorage.getItem('rr-ann')===a.id;}catch(_){}if(x)return '';
+  return `<div class="annb" role="status"><span><b>Announcement</b> ${esc(a.t)}</span><button class="btn xs" data-act="annX" data-v="${esc(a.id)}" aria-label="Dismiss announcement">✕</button></div>`;}
 /* ---------- watch list: golfers you've starred ---------- */
 async function loadStars(){const {data}=await SB.from('watch').select('golfer_id,created_at').eq('manager_id',D.user.id).order('created_at',{ascending:false});D.stars=new Set((data||[]).map(x=>x.golfer_id));D.starOrder=(data||[]).map(x=>x.golfer_id);}
 const starred=id=>!!(D.stars&&D.stars.has(id));
@@ -1568,7 +1619,7 @@ function applyRoute(){const h=decodeURIComponent(location.hash.slice(1));if(!h||
   return true;}
 function render(){nav();const v=document.getElementById('view');const f=V[ui.view]||V.loading;
   const r=route();if(r&&location.hash!==r)history.replaceState(null,'',r);
-  const a=document.activeElement,id=a&&a.id,val=a&&a.value;keepScroll(()=>{v.innerHTML=f();});
+  const a=document.activeElement,id=a&&a.id,val=a&&a.value;keepScroll(()=>{v.innerHTML=(D.user&&D.me?annBanner():'')+f();});
   if(id){const n=document.getElementById(id);if(n&&n!==a){n.focus();if(n.type==='text'&&val!==undefined)n.value=val;}}
   if(ui.view==='board'&&ui.watch&&document.getElementById('cv'))startLoop();
   if(ui.view==='board'&&ui.mpw&&document.getElementById('mcv')){mFit();if(ui.ma&&ui.ma.key===ui.mpw){mHUD();mSide();mPaintFeed();}mpSync();}
@@ -1593,6 +1644,13 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   if(a==='tour'){ui.tour=v;return render();}
   if(a==='stour'){ui.tour=v;ui.stand=null;return render();}
   if(a==='star'){toggleStar(v);return;}
+  if(a==='pushOn'){pushOn();return;}
+  if(a==='pushOff'){pushOff();return;}
+  if(a==='pushTest')return act('pushTest',{});
+  if(a==='nudgeX'){try{localStorage.setItem('rr-alerts-nudge','x');}catch(_){}return keepScroll(render);}
+  if(a==='annX'){try{localStorage.setItem('rr-ann',v);}catch(_){}return keepScroll(render);}
+  if(a==='annPost'){const n=document.getElementById('annText');return act('adminAnnounce',{text:n?n.value:''});}
+  if(a==='annClear')return act('adminAnnounce',{text:''});
   if(a==='resMore'){ui.resN=(ui.resN||8)+10;return keepScroll(render);}
   if(a==='nf'){ui.nf=v;return render();}
   if(a==='bkg'){ui.bkg=v||null;ui.bkk='all';ui.bklim=100;if(ui.view!=='books'){ui.view='books';loadBooks(true);}render();window.scrollTo(0,0);return;}
@@ -1653,6 +1711,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
 document.addEventListener('change',ev=>{const n=ev.target,c=n.dataset&&n.dataset.change;
   if(n.id==='gname'||n.id==='gcountry'||n.id==='gcollege')keepPros();
   if(!c)return;const g=G();
+  if(c==='pushPref'){pushPref(n.dataset.v,n.checked);return;}
   if(c==='giftTo'){ui.gift={id:n.dataset.v,to:n.value};return keepScroll(render);}
   if(c==='cps'){ui.cps=n.value;n.blur();const l=document.getElementById('cplist');render();const l2=document.getElementById('cplist');if(l2)l2.scrollTop=0;return;}
   if(c==='rule')act('rule',{id:g.id,rule:n.value});

@@ -557,3 +557,14 @@ small.age{display:inline-block;margin-left:6px;font-size:.72em;font-weight:500;o
 .qstrip .qg{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer;min-width:0}
 .qstrip .qg>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .qstrip .qg.out{opacity:.6}
+/* ---- online: alerts, announcement banner ---- */
+.alerts .steps{margin:6px 0 8px;padding-left:1.3em;display:grid;gap:4px}
+.alerts .pprefs{display:grid;gap:8px;margin:8px 0 10px}
+.alerts .chk{display:flex;gap:8px;align-items:flex-start;line-height:1.3}
+.alerts .chk input{margin-top:2px;width:18px;height:18px;flex:none}
+.nudge{border:1px solid var(--line);border-left:4px solid var(--fill);border-radius:8px;background:var(--surface);padding:10px 12px}
+.nudge p{margin:0 0 8px}
+.annb{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;background:var(--fill);color:#fff;border-radius:8px;padding:10px 12px;margin:10px 0}
+.annb span{min-width:0;overflow-wrap:anywhere}
+.annb .btn{flex:none;background:transparent;border-color:currentColor;color:inherit}
+.anntext{width:100%;box-sizing:border-box;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);margin:6px 0}
