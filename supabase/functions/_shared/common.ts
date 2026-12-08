@@ -105,7 +105,7 @@ async function pushNews(mid: string, lines: string[], kind?: string) {
   for (const k in by) await pushTo(mid, k, by[k]);
 }
 // o.tag keeps separate alerts from replacing each other; o.ttl drops an alert the phone couldn't get in time
-export async function pushTo(mid: string, kind: string, lines: string[], o: { tag?: string; ttl?: number } = {}) {
+export async function pushTo(mid: string, kind: string, lines: string[], o: { tag?: string; ttl?: number; url?: string } = {}) {
   const { data: subs } = await sb.from('push_subs').select('endpoint,p256dh,auth,prefs').eq('manager_id', mid);
   const want = ((subs || []) as any[]).filter((x) => x.prefs?.[kind] ?? PUSH_DEF[kind]);
   if (!want.length) return;
@@ -113,7 +113,7 @@ export async function pushTo(mid: string, kind: string, lines: string[], o: { ta
   const [title, hash] = PUSH_TITLE[kind] || PUSH_TITLE.announce;
   let body = lines.join('\n');
   if (body.length > 300) body = body.slice(0, 297) + '\u2026';
-  const payload = JSON.stringify({ title: lines.length > 1 && kind !== 'announce' ? `${title} (${lines.length})` : title, body, url: hash, tag: o.tag || kind });
+  const payload = JSON.stringify({ title: lines.length > 1 && kind !== 'announce' ? `${title} (${lines.length})` : title, body, url: o.url || hash, tag: o.tag || kind });
   await Promise.all(want.map(async (x) => {
     try {
       // the library only encrypts and signs; the request itself is a plain fetch

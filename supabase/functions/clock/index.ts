@@ -584,7 +584,7 @@ async function teeAlerts(ev: any, mine: any[], inField: Set<string>) {
   const tour = E.TOURS[ev.tour]?.name || 'Tour', when = `starting in ${mins} min${mins === 1 ? '' : 's'}`;
   const names = (a: string[]) => a.length === 1 ? a[0] : a.length === 2 ? `${a[0]} and ${a[1]}` : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`;
   await Promise.all(Object.entries(by).map(([mid, gs]) =>
-    pushTo(mid, 'start', [`${names(gs)} ${gs.length === 1 ? 'is' : 'are'} playing in the ${ev.name.includes(tour) ? ev.name : tour + ': ' + ev.name}, ${when}.`], { tag: 'start-' + ev.id, ttl: mins * 60 + 600 }).catch(() => {})));
+    pushTo(mid, 'start', [`${names(gs)} ${gs.length === 1 ? 'is' : 'are'} playing in the ${ev.name.includes(tour) ? ev.name : tour + ': ' + ev.name}, ${when}.`], { tag: 'start-' + ev.id, ttl: mins * 60 + 600, url: '#board/' + ev.id }).catch(() => {})));
 }
 async function loadField(ev: any) {
   const { data: eps } = await sb.from('event_players').select('*').eq('event_id', ev.id);

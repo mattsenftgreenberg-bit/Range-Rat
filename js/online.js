@@ -1541,8 +1541,12 @@ const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigat
 const pushOK=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
 function b64uToBytes(s){const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0));}
 let swReg=null;
-if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').then(r=>{swReg=r;}).catch(()=>{});
-  navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.go)location.href=e.data.go;});}
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{swReg=r;r.update().catch(()=>{});}).catch(()=>{});
+  // a tapped alert, with the game already open: go to the page it's about
+  navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.go)goRoute(e.data.go);});}
+function goRoute(url){let h='';try{h=new URL(url,location.href).hash;}catch(_){}if(!h)return;
+  if(location.hash!==h)history.replaceState(null,'',h);if(D.me&&applyRoute())render();}
+window.addEventListener('hashchange',()=>{if(D.me&&applyRoute())render();});
 // where this device stands: 'ios-install' (iPhone, not on the Home Screen yet), 'unsupported', 'denied', 'off' or 'on'
 async function loadPush(){if(!D.user)return;let st;
   if(!pushOK())st=isIOS()&&!isStandalone()?'ios-install':'unsupported';

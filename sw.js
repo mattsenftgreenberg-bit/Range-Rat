@@ -22,8 +22,13 @@ self.addEventListener('notificationclick', (e) => {
   const url = new URL(e.notification.data && e.notification.data.url || '#news', self.registration.scope).href;
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    // the game is already open (or asleep in the background): bring it forward and tell it which page to show
     for (const w of wins) {
-      if (w.url.startsWith(self.registration.scope)) { await w.focus(); try { await w.navigate(url); } catch (_) { w.postMessage({ go: url }); } return; }
+      if (w.url.startsWith(self.registration.scope)) {
+        try { await w.focus(); } catch (_) { /* some phones won't; the message still lands */ }
+        w.postMessage({ go: url });
+        return;
+      }
     }
     await self.clients.openWindow(url);
   })());
