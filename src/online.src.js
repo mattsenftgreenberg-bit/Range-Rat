@@ -165,8 +165,11 @@ ${coaches.length?`<section class="sec"><h2>Your coaches</h2><div class="shop">${
 golfer(){
   if(!D.golfers.length)return V.scout();
   const g=G();ui.sel=g.id;
-  const picker=`<div class="row" style="justify-content:flex-start;flex-wrap:wrap">${D.golfers.map(x=>`<button class="btn sm${x.id===g.id?' on':''}" data-act="sel" data-v="${x.id}">${esc(x.name)}${x.retired?' (coach)':''}</button>`).join('')}${roomFor({tour:'jr',yr:1})?'<button class="btn sm" data-act="go" data-v="scout">+ Scout a junior</button>':''}</div>`;
-  const head=`<section class="sec"><button class="btn sm" data-act="go" data-v="stable">\u2190 Roster</button><div class="who">${avatarO(g)}<div><h1>${flagHTML(g.country)} ${esc(g.name)}</h1><p class="muted">${g.arch?esc(g.arch)+'. ':''}Age ${ageOf(g.yr)}. ${tourOf(g)}. Overall ${Math.round(ovr(g.sk))}.</p>${g.retired?'':`<p>${qPill(g)}</p>`}<button class="btn sm" data-act="bkg" data-v="${g.id}">His books: spending and earnings</button></div></div>${picker}</section>`;
+  // one compact switcher (previous, a list split into golfers and coaches, next) instead of a button per golfer
+  const gl=D.golfers.filter(x=>!x.retired),cl=D.golfers.filter(x=>x.retired),ord=gl.concat(cl),gi=ord.findIndex(x=>x.id===g.id),prv=ord[(gi-1+ord.length)%ord.length],nxt=ord[(gi+1)%ord.length];
+  const opt=x=>`<option value="${x.id}"${x.id===g.id?' selected':''}>${esc(x.name)}${x.retired?'':` · ${esc(isCol(x.tour)?'College':T(x.tour).name)}`}</option>`;
+  const picker=ord.length>1?`<div class="gpick"><button class="btn sm" data-act="sel" data-v="${prv.id}" aria-label="Previous: ${esc(prv.name)}">‹</button><label class="field" for="gPick"><span class="sr">Switch to another golfer</span><select id="gPick" data-change="gpick">${gl.length?`<optgroup label="Golfers (${gl.length})">${gl.map(opt).join('')}</optgroup>`:''}${cl.length?`<optgroup label="Coaches (${cl.length})">${cl.map(opt).join('')}</optgroup>`:''}</select></label><button class="btn sm" data-act="sel" data-v="${nxt.id}" aria-label="Next: ${esc(nxt.name)}">›</button><span class="muted small">${gi+1} of ${ord.length}</span></div>`:'';
+  const head=`<section class="sec"><div class="gnav"><button class="btn sm" data-act="go" data-v="stable">\u2190 Roster</button>${picker}</div><div class="who">${avatarO(g)}<div><h1>${flagHTML(g.country)} ${esc(g.name)}</h1><p class="muted">${g.arch?esc(g.arch)+'. ':''}Age ${ageOf(g.yr)}. ${tourOf(g)}. Overall ${Math.round(ovr(g.sk))}.</p>${g.retired?'':`<p>${qPill(g)}</p>`}<button class="btn sm" data-act="bkg" data-v="${g.id}">His books: spending and earnings</button></div></div></section>`;
   const hisOff=offIn().filter(o=>o.golfer_id===g.id),offSec=hisOff.length?`<section class="sec deals"><h2>Offers for him</h2>${hisOff.map(dealRow).join('')}${flash()}${ui.msg?`<p class="hand">${esc(ui.msg)}</p>`:''}</section>`:'';
   if(g.retired)return head+offSec+coachMine(g)+renameHTML(g)+giftHTML(g);
   if(!ui.myRep||ui.myRep.id!==g.id)loadMyReport(g.id);
@@ -1755,6 +1758,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
 document.addEventListener('change',ev=>{const n=ev.target,c=n.dataset&&n.dataset.change;
   if(n.id==='gname'||n.id==='gcountry'||n.id==='gcollege')keepPros();
   if(!c)return;const g=G();
+  if(c==='gpick'){ui.sel=n.value;ui.msg='';ui.err='';ui.confirm=null;return render();}
   if(c==='pushPref'){pushPref(n.dataset.v,n.checked);return;}
   if(c==='giftTo'){ui.gift={id:n.dataset.v,to:n.value};return keepScroll(render);}
   if(c==='cps'){ui.cps=n.value;n.blur();const l=document.getElementById('cplist');render();const l2=document.getElementById('cplist');if(l2)l2.scrollTop=0;return;}

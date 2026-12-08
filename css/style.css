@@ -609,3 +609,11 @@ b.neg{color:var(--bad)}
 .res .resev.main{border:2px solid var(--mid);border-left-width:6px;background:color-mix(in srgb,var(--mid) 9%,var(--surface))}
 .res .resev.main .rname b{font-size:1.05em}
 .tag.mainev{background:var(--mid);border-color:var(--mid);color:#1d1a10;font-weight:700}
+/* ---- online: golfer page switcher ---- */
+.gnav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.gnav>.btn{flex:none;width:auto}
+.gpick{display:flex;gap:6px;align-items:center;flex:1 1 260px;min-width:0}
+.gpick .field{flex:1;min-width:0;margin:0}
+.gpick select{width:100%;min-width:0}
+.gpick .btn{flex:none;min-width:40px;font-size:1.1rem;line-height:1}
+.gpick .small{flex:none}
