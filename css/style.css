@@ -572,14 +572,14 @@ small.age{display:inline-block;margin-left:6px;font-size:.72em;font-weight:500;o
 .lstats.rc4{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:520px){.lstats.rc4{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:12px}}
 .money.neg{color:var(--bad)}
-.rsums{display:flex;flex-direction:column;gap:10px}
-.rsum{border:1px solid var(--line);border-radius:6px;padding:10px;background:var(--surface);display:flex;flex-direction:column;gap:6px;min-width:0}
-.rsum p{margin:0}
+.recap-gs{display:flex;flex-direction:column;gap:10px}
+.recap-g{border:1px solid var(--line);border-radius:6px;padding:10px;background:var(--surface);display:flex;flex-direction:column;gap:6px;min-width:0}
+.recap-g p{margin:0}
 .rc-top{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:10px;align-items:center}
 .rc-top .rc-pay{display:flex;flex-direction:column;align-items:flex-end;text-align:right;grid-column:auto;flex-wrap:nowrap;gap:0}
 .rc-top{grid-template-columns:52px minmax(0,1fr) auto}
 .rc-top .rc-who .linkbtn{align-self:flex-start;text-align:left}
-.mrow b.cost{font-variant-numeric:tabular-nums}
+.mcols .mrow b.cost{font-variant-numeric:tabular-nums}
 .rc-top .rc-pay span{font-size:.72rem;color:var(--muted)}
 .rc-who{display:flex;flex-direction:column;min-width:0}
 .rstats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;border-top:1px solid var(--line);padding-top:6px}
@@ -590,7 +590,7 @@ small.age{display:inline-block;margin-left:6px;font-size:.72em;font-weight:500;o
 .mcols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 @media (max-width:520px){.mcols{grid-template-columns:1fr}}
 .mcols h3{display:flex;justify-content:space-between;gap:8px;margin:0 0 6px}
-.mrow{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dotted var(--line)}
+.mcols .mrow{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dotted var(--line)}
 /* ---- online: range scouting line, training history ---- */
 .scoutl{display:flex;gap:6px;align-items:center;margin:2px 0 4px;font-size:.85rem}
 .scoutl .grade{font-size:1.15rem!important;min-width:1.6em;text-align:center}
@@ -605,3 +605,7 @@ small.age{display:inline-block;margin-left:6px;font-size:.72em;font-weight:500;o
 .tl{border-left:3px solid var(--line);padding:2px 0 2px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .tl-h{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 b.neg{color:var(--bad)}
+/* ---- online: main tour events stand out in Your results ---- */
+.res .resev.main{border:2px solid var(--mid);border-left-width:6px;background:color-mix(in srgb,var(--mid) 9%,var(--surface))}
+.res .resev.main .rname b{font-size:1.05em}
+.tag.mainev{background:var(--mid);border-color:var(--mid);color:#1d1a10;font-weight:700}

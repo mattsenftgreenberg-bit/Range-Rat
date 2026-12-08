@@ -248,9 +248,9 @@ events(){
 <section class="sec"><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="btn sm${t==='all'?' on':''}" data-act="tour" data-v="all">All tours</button>${tours.map(x=>`<button class="btn sm${t===x?' on':''}" data-act="tour" data-v="${x}">${T(x).name}</button>`).join('')}</div></section>
 ${quickBoard(t)}
 ${t==='all'||t===QF||t===DU||t===TM?staminaStrip():''}
-${resultsHTML(t)}
 ${live.length?`<section class="sec"><h2>On the course now</h2><div class="shop">${live.map(row).join('')}</div></section>`:''}
 <section class="sec"><h2>Coming up</h2>${next.length?`<div class="shop">${next.map(row).join('')}</div>`:'<p class="muted">Nothing scheduled.</p>'}</section>
+${resultsHTML(t)}
 ${done.length?`<section class="sec"><h2>Finished</h2><div class="shop">${done.map(row).join('')}</div></section>`:''}`;},
 board(){const b=ui.board,e=evNow();
   if(!e)return '<section class="sec"><p class="muted">Loading the board…</p></section>';
@@ -1451,7 +1451,7 @@ function recapPage(){const R=ui.rc||{};if(!ui.rcList||(ui.rs&&R[ui.rs]===undefin
   const K=Object.entries(x.kinds||{}),inc=K.filter(([,v])=>v.inn).sort((a,b)=>b[1].inn-a[1].inn),cost=K.filter(([,v])=>v.out).sort((a,b)=>b[1].out-a[1].out);
   const mline=(k,v,c)=>`<div class="mrow"><span>${esc(RKL[k]||k)}</span><b class="${c?'cost':'money'}">${fmt$(v)}</b></div>`;
   const gcard=g=>{const m=g.main,q=g.quick;
-    return `<div class="rsum"><div class="rc-top"><div class="rc-place"><b>${g.rank&&g.pts>0?ordS(g.rank):'–'}</b><span>${esc(isCol(g.tour)?'College':T(g.tour).name)}</span></div>
+    return `<div class="recap-g"><div class="rc-top"><div class="rc-place"><b>${g.rank&&g.pts>0?ordS(g.rank):'–'}</b><span>${esc(isCol(g.tour)?'College':T(g.tour).name)}</span></div>
     <div class="rc-who"><button class="linkbtn" data-act="golfer" data-v="${g.id}">${flagHTML(g.country)}${esc(g.name)}</button><span class="small muted">${fmtPts(g.pts||0)} pts${g.title?' · <b class="pos">Season champion</b>':''}</span><span class="small">${esc(g.next||'')}</span></div>
     <div class="rc-pay"><b class="money ${g.inn-g.out<0?'neg':''}">${pm$(g.inn-g.out)}</b><span>for the season</span></div></div>
     ${m?`<div class="rstats"><div><b>${m.n}</b><span>Events</span></div><div><b>${m.made}</b><span>Cuts made</span></div><div><b>${m.wins}</b><span>Wins</span></div><div><b>${m.top10}</b><span>Top 10s</span></div><div><b>${m.best?ordS(m.best):'–'}</b><span>Best</span></div><div><b class="money">${fmt$(m.pay)}</b><span>Prize money</span></div></div>
@@ -1460,7 +1460,7 @@ function recapPage(){const R=ui.rc||{};if(!ui.rcList||(ui.rs&&R[ui.rs]===undefin
     <p class="small muted">Money in ${fmt$(g.inn)} · out ${fmt$(g.out)}</p></div>`;};
   return `<section class="intro"><p class="eyebrow">${esc(D.me.name)}</p><h1>Season ${x.season} recap</h1><p class="lede">How your golfers did, and where your money came from and went.</p>${chips}</section>
 <section class="sec"><div class="lstats rc4"><div><b class="money ${x.net<0?'neg':''}">${pm$(x.net)}</b><span>Net for the season</span></div><div><b>${x.wins}</b><span>Main tour wins</span></div><div><b>${x.top10}</b><span>Top 10s</span></div><div><b>${x.titles}</b><span>Season titles</span></div></div></section>
-<section class="sec"><h2>Golfer by golfer</h2><div class="rsums">${x.golfers.map(gcard).join('')||'<p class="muted">No golfers played this season.</p>'}</div></section>
+<section class="sec"><h2>Golfer by golfer</h2><div class="recap-gs">${x.golfers.map(gcard).join('')||'<p class="muted">No golfers played this season.</p>'}</div></section>
 <section class="sec"><h2>The money</h2><div class="mcols"><div><h3>Came in <span class="money">${fmt$(x.inn)}</span></h3>${inc.map(([k,v])=>mline(k,v.inn)).join('')||'<p class="muted small">Nothing.</p>'}</div><div><h3>Went out <span>${fmt$(x.out)}</span></h3>${cost.map(([k,v])=>mline(k,v.out,1)).join('')||'<p class="muted small">Nothing.</p>'}</div></div><p class="small muted">Every line is in your Books.</p></section>`;}
 // a link to the latest recap, for the News page
 function recapLink(){if(!ui.rcList){loadRecaps();return '';}if(!ui.rcList.length)return '';const s=ui.rcList[0],ss=D.world&&D.world.season_start,fresh=s===(D.world?D.world.season:1)-1&&ss&&Date.now()-Date.parse(ss+'T05:00:00Z')<3*864e5;
@@ -1528,9 +1528,9 @@ function resultsHTML(t){loadRes();const R=ui.res;if(!R)return '';if(R.err)return
   if(!evs.length)return '';const lim=ui.resN||8,open=ui.resOpen||{};
   const tot=evs.reduce((a,ev)=>a+ev.rows.reduce((b,r)=>b+resWon(r)-(Number(r.fee)||0),0),0);
   return `<section class="sec res"><h2>Your results</h2><p class="muted small">Your golfers in events that finished in the last day and a half. Net after entry fees: <b class="${tot>=0?'pos':'neg'}">${tot>=0?'+':'−'}${fmt$(Math.abs(tot))}</b>.</p>
-  ${evs.slice(0,lim).map(ev=>`<details class="resev"${open[ev.id]?' open':''} data-rid="${ev.id}"><summary><span class="rwhen">${etFmt.format(new Date(ev.at)).replace(/^.*?, /,'')}</span><span class="rname"><b>${esc(ev.name)}</b> <span class="muted small">${esc(T(ev.tour).name.replace(/^Double Up \S+ · /,''))}</span></span><span class="rsum small">${resSummary(ev)}</span></summary>
+  ${evs.slice(0,lim).map(ev=>{const mn=!ev.tour.includes(':');return `<details class="resev${mn?' main':''}"${open[ev.id]?' open':''} data-rid="${ev.id}"><summary><span class="rwhen">${etFmt.format(new Date(ev.at)).replace(/^.*?, /,'')}</span><span class="rname">${mn?'<span class="tag mainev">Main event</span> ':''}<b>${esc(ev.name)}</b> <span class="muted small">${esc(T(ev.tour).name.replace(/^Double Up \S+ · /,''))}</span></span><span class="rsum small">${resSummary(ev)}</span></summary>
     <div class="scroll"><table class="tbl rtbl"><thead><tr><th>Golfer</th><th class="num">Finish</th><th class="num">Score</th><th class="num">${/^d[abc]:/.test(ev.tour)?'Result':'Won'}</th></tr></thead><tbody>${ev.rows.map(resLine).join('')}</tbody></table></div>
-    <button class="btn sm" data-act="board" data-v="${ev.id}">Full leaderboard</button></details>`).join('')}
+    <button class="btn sm" data-act="board" data-v="${ev.id}">Full leaderboard</button></details>`;}).join('')}
   ${evs.length>lim?`<button class="btn sm" data-act="resMore">Show ${Math.min(10,evs.length-lim)} more</button>`:''}</section>`;}
 /* ---------- phone and desktop alerts (web push) ---------- */
 const VAPID_PUB='BGGLq5kN-J0Gpv8v_GJzKQs1I1lRBaMnZrGxs4UzCYhlthPXoWoIg-h16H610fGlPbHilqMLmmXRbTgjX9r-zZg'; // public by design
