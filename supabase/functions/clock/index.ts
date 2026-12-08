@@ -1389,7 +1389,7 @@ async function rollover(w: any, s: any, done: string[]) {
       if (retire) {
         const { data: sec } = await sb.from('golfer_secrets').select('co').eq('golfer_id', g.id).single();
         const o = coachRatings(g, sec?.co || rawCo(g.id));
-        Object.assign(upd, { retired: true, ret_age: ageOf(y), ask: null, coach_id: null, cr: { price: fairPrice(o, fameOf({ ...g, trophies, seasons })), left: s.lessons_per_day, earn: 0, given: 0, own: 0, last: null, o } });
+        Object.assign(upd, { retired: true, ret_age: ageOf(y), ask: null, coach_id: null, cr: { v: 2, price: fairPrice(o, fameOf({ ...g, trophies, seasons })), left: s.lessons_per_day, earn: 0, given: 0, own: 0, last: null, o } });
       }
       moves.push({ id: g.id, upd, from: tour });
       if (g.manager_id) {

@@ -96,7 +96,7 @@ async function retireToCoach(g: any, s: any) {
   const { data: sec } = await sb.from('golfer_secrets').select('co').eq('golfer_id', g.id).single();
   const o = coachRatings(g, sec?.co || rawCo(g.id));
   await sb.from('golfers').update({ retired: true, ret_age: 0, ask: null, listed_at: null, coach_id: null, orders: null,
-    cr: { price: fairPrice(o, fameOf(g)), left: s.lessons_per_day, earn: 0, given: 0, own: 0, last: null, o } }).eq('id', g.id);
+    cr: { v: 2, price: fairPrice(o, fameOf(g)), left: s.lessons_per_day, earn: 0, given: 0, own: 0, last: null, o } }).eq('id', g.id);
   return { ovr: Math.round(coOvr(o)) };
 }
 const A: Record<string, (c: any) => Promise<any>> = {

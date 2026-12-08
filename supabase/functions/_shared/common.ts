@@ -213,7 +213,16 @@ export function rawCo(seed: string) {
 }
 const coFloor = (best: number) => E.clamp((best - 62) * 2.3, 0, 72);
 export const coLift = (raw: any, best: number) => { const f = coFloor(best), o: any = {}; for (const u of 'smlx') o[u] = Math.round(E.clamp(Math.max(raw[u], f - 3 + (raw[u] % 7)), 12, 97)); return o; };
-export const coachRatings = (g: any, co: any) => coLift(co, Math.max(g.best || 0, E.ovr(g.sk)));
+// Version 2 (golfers who retire from Dec 8, 2026 on): each area's coaching leans on how well he played that
+// area (70% his playing level there, 30% coaching luck), so a great mental player makes a good mental coach.
+// Coaches who retired before keep their version 1 ratings (luck plus a floor from his overall level).
+export const coachRatings = (g: any, co: any, v: number = g.cr?.v ?? (g.retired ? 1 : 2)) => {
+  const best = Math.max(g.best || 0, E.ovr(g.sk));
+  if (v < 2) return coLift(co, best);
+  const raw: any = {};
+  for (const u of 'smlx') { const ks = E.SUB[u], play = ks.reduce((a: number, k: string) => a + (g.sk?.[k] || 0), 0) / ks.length; raw[u] = Math.round(E.clamp(play * 0.7 + co[u] * 0.3, 12, 97)); }
+  return coLift(raw, best);
+};
 export const coOvr = (o: any) => (o.s + o.m + o.l + o.x) / 4;
 export const coMult = (v: number, max = 1.5) => 1 + (max - 1) * Math.pow(E.clamp((v - 35) / 60, 0, 1), 1.2);
 export const pBook = (ratio: number) => E.clamp(1.25 - 0.6 * ratio, 0, 0.95);
