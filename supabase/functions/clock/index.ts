@@ -45,6 +45,7 @@ Deno.serve(async (req) => {
     await dailyIfDue(s, done);
     await recapsDue(done);
     await dedupeNames(done);
+    await restoreCoachesV1(done);
     await fillCoachRatings(done);
   } catch (e) {
     console.error(e);
@@ -930,6 +931,32 @@ async function hourly(s: any, done: string[]) {
   await aiBuys(s, done);
   await aiOffers(s, done);
   await aiLessons(s, done);
+}
+
+// ---------- one-off (Dec 9, 2026): put back coaches' ratings ----------
+// The Dec 8 midnight refresh re-rated every existing coach with the new (v2) rule by mistake. Coaches who
+// retired before then get their old ratings back. Runs once, claimed through world.meta.
+let coachFixDone = false;
+async function restoreCoachesV1(done: string[]) {
+  if (coachFixDone) return;
+  const { data: w } = await sb.from('world').select('meta').single();
+  if (w?.meta?.coach_fix1) { coachFixDone = true; return; }
+  const { data: cl } = await sb.from('world').update({ meta: { ...(w?.meta || {}), coach_fix1: true } }).eq('id', 1).is('meta->coach_fix1', null).select('id');
+  if (!cl?.length) { coachFixDone = true; return; }
+  const { data: cs } = await sb.from('golfers').select('id,sk,best,cr').eq('retired', true).not('cr', 'is', null).is('cr->v', null);
+  const ids = (cs || []).map((c: any) => c.id), m = new Map<string, any>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await sb.from('golfer_secrets').select('golfer_id,co').in('golfer_id', ids.slice(i, i + 200));
+    for (const x of data || []) m.set(x.golfer_id, x.co);
+  }
+  let n = 0;
+  for (const c of cs || []) {
+    const o = coachRatings(c, m.get(c.id) || rawCo(c.id), 1);
+    if (JSON.stringify(o) === JSON.stringify(c.cr.o)) continue;
+    await sb.from('golfers').update({ cr: { ...c.cr, o } }).eq('id', c.id); n++;
+  }
+  coachFixDone = true;
+  done.push(`coaches: ${n} ratings put back`);
 }
 
 // ---------- one-off: give every computer golfer and coach a name of his own ----------

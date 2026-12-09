@@ -216,7 +216,8 @@ export const coLift = (raw: any, best: number) => { const f = coFloor(best), o: 
 // Version 2 (golfers who retire from Dec 8, 2026 on): each area's coaching leans on how well he played that
 // area (70% his playing level there, 30% coaching luck), so a great mental player makes a good mental coach.
 // Coaches who retired before keep their version 1 ratings (luck plus a floor from his overall level).
-export const coachRatings = (g: any, co: any, v: number = g.cr?.v ?? (g.retired ? 1 : 2)) => {
+// A coach already coaching (he has a coaching record) without the v2 mark keeps version 1; only a golfer retiring now gets v2.
+export const coachRatings = (g: any, co: any, v: number = g.cr?.v ?? (g.cr ? 1 : 2)) => {
   const best = Math.max(g.best || 0, E.ovr(g.sk));
   if (v < 2) return coLift(co, best);
   const raw: any = {};
