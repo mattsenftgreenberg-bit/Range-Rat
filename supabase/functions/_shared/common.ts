@@ -46,6 +46,87 @@ export const TORDER = ['jr', 'col0', 'p3', 'p2', 'p1', 'c2', 'c1'];
 // The computer's rosters. Every golfer no manager owns belongs to one of them.
 export const RIVALS = ['Halcyon Sports', 'Old Orchard Golf', 'Bayshore Stable', 'Ironwood Academy', 'Tenth Tee Management', 'Dunmore Golf Group', 'Pinecrest Athletes', 'Fairway Partners',
   'Copperleaf Golf', 'Redtail Management', 'Harborview Athletes', 'Stonebridge Golf Group', 'Bluewater Sports', 'Meadowlark Stable', 'Summit Line Golf', 'Westwind Partners'];
+// ---- rival rosters as managers: a style each, needs of their own, and a memory of every manager ----
+export type RStyle = { k: string; label: string; blurb: string; pay: number; sell: number; open: [number, number]; patience: number; concede: number; walk: number; rush: number };
+export const STYLES: Record<string, RStyle> = {
+  bargain: { k: 'bargain', label: 'Bargain hunter', blurb: 'Lowballs, haggles hard and walks away from a bad price.', pay: 0.88, sell: 1.0, open: [0.7, 0.85], patience: 3, concede: 0.25, walk: 0.3, rush: 0.05 },
+  spender: { k: 'spender', label: 'Big spender', blurb: "Pays up for stars and doesn't haggle much.", pay: 1.12, sell: 1.15, open: [0.95, 1.08], patience: 1, concede: 0.6, walk: 0.1, rush: 0.15 },
+  youth: { k: 'youth', label: 'Youth developer', blurb: 'Chases college players and young pros; sells veterans.', pay: 1.0, sell: 1.0, open: [0.85, 1.0], patience: 2, concede: 0.4, walk: 0.15, rush: 0.1 },
+  winnow: { k: 'winnow', label: 'Win-now', blurb: 'Wants proven pros on the top tours; little time for prospects.', pay: 1.05, sell: 0.95, open: [0.9, 1.02], patience: 2, concede: 0.45, walk: 0.2, rush: 0.3 },
+  shrewd: { k: 'shrewd', label: 'Shrewd negotiator', blurb: 'Fair opening offers, but makes you work for every dollar.', pay: 0.97, sell: 1.05, open: [0.82, 0.95], patience: 3, concede: 0.3, walk: 0.12, rush: 0.05 },
+  steady: { k: 'steady', label: 'Steady hand', blurb: 'Fair prices, quick answers, no games.', pay: 1.0, sell: 1.0, open: [0.9, 1.0], patience: 2, concede: 0.5, walk: 0.05, rush: 0 },
+  impulsive: { k: 'impulsive', label: 'Impulsive', blurb: 'Moves fast: big offers with short deadlines, and loses interest quickly.', pay: 1.05, sell: 1.0, open: [0.92, 1.1], patience: 1, concede: 0.5, walk: 0.3, rush: 0.6 },
+};
+export const RIVAL_STYLE: Record<string, string> = {
+  'Halcyon Sports': 'spender', 'Old Orchard Golf': 'steady', 'Bayshore Stable': 'bargain', 'Ironwood Academy': 'youth', 'Tenth Tee Management': 'shrewd',
+  'Dunmore Golf Group': 'winnow', 'Pinecrest Athletes': 'youth', 'Fairway Partners': 'steady', 'Copperleaf Golf': 'bargain', 'Redtail Management': 'impulsive',
+  'Harborview Athletes': 'spender', 'Stonebridge Golf Group': 'winnow', 'Bluewater Sports': 'shrewd', 'Meadowlark Stable': 'youth', 'Summit Line Golf': 'winnow',
+  'Westwind Partners': 'impulsive',
+};
+export const styleOf = (name: string | null | undefined) => STYLES[RIVAL_STYLE[String(name)] || 'steady'];
+// how much a style likes a golfer, about -1..1.5: young golfers for youth developers, top-tour pros for win-now and big spenders
+export function styleLikes(st: RStyle, g: any) {
+  const top = ['p1', 'c1'].includes(g.tour) ? 1 : ['p2', 'c2'].includes(g.tour) ? 0.5 : 0, col = E.isCol(g.tour) || g.tour === 'jr', ovr = g.sk ? E.ovr(g.sk) : 60;
+  const young = g.yr <= 9 ? 1 : g.yr <= 13 ? 0.5 : 0, vet = g.yr >= 17 ? 1 : 0;
+  if (st.k === 'youth') return young * 1.2 - vet * 0.8;
+  if (st.k === 'winnow') return top * 1.2 - (col ? 1 : 0) - (young && !top ? 0.3 : 0);
+  if (st.k === 'spender') return top + (ovr >= 75 ? 0.5 : 0) - 0.3;
+  return 0;
+}
+// what each rival roster has: golfers per tour group and its weakest area, so it shops for what it lacks
+const TGROUP = (t: string) => (t === 'jr' ? 'jr' : E.isCol(t) ? 'col' : ['p1', 'c1'].includes(t) ? 'top' : 'pro');
+let needsCache: { at: number; m: Map<string, { n: Record<string, number>; weak: string }> } | null = null;
+export async function rivalNeeds() {
+  if (needsCache && Date.now() - needsCache.at < 30 * 60e3) return needsCache.m;
+  const acc = new Map<string, { n: Record<string, number>; a: Record<string, number>; c: number }>();
+  for (let from = 0; ; from += 1000) {
+    const { data } = await sb.from('golfers').select('stable,tour,sk').is('manager_id', null).eq('retired', false).in('stable', RIVALS).range(from, from + 999);
+    for (const g of (data || []) as any[]) {
+      const x = acc.get(g.stable) || { n: {}, a: { s: 0, m: 0, l: 0, x: 0 }, c: 0 };
+      x.n[TGROUP(g.tour)] = (x.n[TGROUP(g.tour)] || 0) + 1;
+      for (const u of 'smlx') x.a[u] += E.um(g.sk, u);
+      x.c++; acc.set(g.stable, x);
+    }
+    if (!data || data.length < 1000) break;
+  }
+  const m = new Map<string, { n: Record<string, number>; weak: string }>();
+  for (const [k, x] of acc) m.set(k, { n: x.n, weak: 'smlx'.split('').sort((a, b) => x.a[a] - x.a[b])[0] });
+  needsCache = { at: Date.now(), m };
+  return m;
+}
+// how well a golfer fits a rival right now: its style, plus whether he fills a gap on its roster (about -1..2)
+export function rivalFit(rival: string, g: any, needs: Map<string, { n: Record<string, number>; weak: string }>) {
+  const st = styleOf(rival), nd = needs.get(rival);
+  let f = styleLikes(st, g);
+  if (nd) {
+    const vals = Object.values(nd.n), avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+    if ((nd.n[TGROUP(g.tour)] || 0) < avg * 0.75) f += 0.5;
+    if (g.sk) { const best = 'smlx'.split('').sort((a, b) => E.um(g.sk, b) - E.um(g.sk, a))[0]; if (best === nd.weak) f += 0.3; }
+  }
+  return E.clamp(f, -1, 2);
+}
+// a rival roster's memory of one manager
+export async function relOf(mid: string, rival: string) {
+  const { data } = await sb.from('rival_rel').select('*').eq('manager_id', mid).eq('rival', rival).maybeSingle();
+  return (data || { manager_id: mid, rival, mood: 0, deals: 0, declined: 0, lowballs: 0, cooldown_until: null }) as any;
+}
+export async function relBump(mid: string | null, rival: string | null, ev: 'deal' | 'declined' | 'lowball' | 'walked') {
+  if (!mid || !rival || !RIVAL_STYLE[rival]) return;
+  try {
+    const r = await relOf(mid, rival);
+    if (ev === 'deal') { r.deals++; r.mood += 1; r.declined = 0; }
+    if (ev === 'lowball') { r.lowballs++; r.mood -= 0.5; }
+    if (ev === 'walked') r.mood -= 0.25;
+    if (ev === 'declined') {
+      r.declined++; r.mood -= 0.6;
+      // turned down three times running: they stop bidding on this manager's golfers for a few days
+      if (r.declined >= 3) { r.cooldown_until = new Date(Date.now() + 3 * 864e5).toISOString(); r.declined = 0; }
+    }
+    r.mood = E.clamp(r.mood, -3, 3);
+    await sb.from('rival_rel').upsert({ manager_id: mid, rival, mood: r.mood, deals: r.deals, declined: r.declined, lowballs: r.lowballs, cooldown_until: r.cooldown_until, updated_at: new Date().toISOString() });
+  } catch (_) { /* memory is a nicety */ }
+}
+
 export const SESSIONS_NAME: Record<string, string> = { s: 'Short game', m: 'Irons', l: 'Long game', x: 'Miscellaneous' };
 export const EQC = [8000, 40000, 200000];
 export const MAXG = 8;

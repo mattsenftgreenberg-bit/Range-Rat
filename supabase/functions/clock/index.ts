@@ -6,6 +6,7 @@ import {
   sb, E, settings, clockSecretOk, json, CORS, etParts, etDate, etInstant, uniqueName, TORDER, RIVALS, rawCo, coLift, coachRatings,
   fairPrice, coachValue, fameOf, pBook, golferRow, insertGolfers, marketProspect, valueOf, canSell, saleChanceDay, cash, addNews, pushTo,
   addSkill, trainOnce, fmt$, lesson, logTrain, ageOf, classOf, seasonal, collegeOffers, Y, aiWorth, aiAsk, r500, dayMood, worthOf, botCeiling, coMult, rosterFull, notifyWatchers,
+  styleOf, styleLikes, rivalNeeds, rivalFit, relOf, relBump,
 } from '../_shared/common.ts';
 
 const ZONE = Math.round(E.FIELD * 0.2);
@@ -837,10 +838,25 @@ const MARKET_KINDS: [string, number, number][] = [['col0', 4, 56], ['col0', 5, 5
 const MARKET_TOURS = ['col0', 'col0', 'col0', 'col0', 'p3', 'p3', 'p2', 'p2', 'p1', 'p1', 'c2', 'c1'];
 // golfers playing on a tour now, with points in this season's or last season's standings: the pool regulars and the rival coaches' golfers
 async function regularsOn(tour: string, season: number) {
-  const { data: st } = await sb.from('standings').select('golfer_id').eq('tour', tour).in('season', [season, season - 1]).gt('pts', 0);
-  const inSt = new Set((st || []).map((x: any) => x.golfer_id));
-  const { data } = await sb.from('golfers').select('id,name,sk,yr,career,pool_season').eq('tour', tour).eq('retired', false).is('manager_id', null).is('ask', null);
-  return shuffle(((data || []) as any[]).filter((g) => inSt.has(g.id) && g.yr >= 4 && (g.career || (E.isCol(tour) ? g.pool_season === season : g.pool_season === null))));
+  // in the standings on this tour (this season or last), or on the tour above last season (relegated)
+  const tours = [tour, ...(E.UP[tour] ? [E.UP[tour]] : [])];
+  const { data: st } = await sb.from('standings').select('golfer_id,tour,season').in('tour', tours).in('season', [season, season - 1]).gt('pts', 0);
+  const inSt = new Set<string>(), down = new Set<string>();
+  for (const x of (st || []) as any[]) { if (x.tour === tour) inSt.add(x.golfer_id); else if (x.season === season - 1) { inSt.add(x.golfer_id); down.add(x.golfer_id); } }
+  const { data } = await sb.from('golfers').select('id,name,sk,yr,eq,tour,stable,s_pts,career,pool_season').eq('tour', tour).eq('retired', false).is('manager_id', null).is('ask', null);
+  const list = ((data || []) as any[]).filter((g) => inSt.has(g.id) && g.yr >= 4 && (g.career || (E.isCol(tour) ? g.pool_season === season : g.pool_season === null)));
+  for (const g of list) g._down = down.has(g.id);
+  return list;
+}
+// Which golfers a rival roster puts up for sale: ones that don't suit its style, veterans, golfers having a poor
+// season, and (in the first days of a season) golfers just relegated. Best candidates last, so pop() takes them.
+function sellOrder(list: any[], freshSeason: boolean) {
+  const pts = list.map((g) => g.s_pts || 0).sort((a, b) => a - b), med = pts[Math.floor(pts.length / 2)] || 0;
+  for (const g of list) {
+    g._poor = med > 0 && (g.s_pts || 0) < med * 0.5;
+    g._score = -styleLikes(styleOf(g.stable), g) + (g.yr >= 22 ? 1 : g.yr >= 18 ? 0.5 : 0) + (g._poor ? 0.7 : 0) + (g._down && freshSeason ? 1.5 : 0) + Math.random() * 1.2;
+  }
+  return list.sort((a, b) => a._score - b._score);
 }
 // a regular's record, worked out from the events he has played, so his player file shows it like anyone else's
 async function recordFor(g: any, season: number) {
@@ -890,9 +906,10 @@ async function hourly(s: any, done: string[]) {
     const byTour = new Map<string, any[]>();
     for (let i = 0; i < want * 3 && added < want; i++) {
       const tour = E.pick(MARKET_TOURS);
-      if (!byTour.has(tour)) byTour.set(tour, await regularsOn(tour, w.season));
+      if (!byTour.has(tour)) byTour.set(tour, sellOrder(await regularsOn(tour, w.season), Date.now() - Date.parse(w.season_start + 'T05:00:00Z') < 3 * 864e5));
       const g = byTour.get(tour)!.pop(); if (!g) continue;
-      const rec = await recordFor(g, w.season), ask = Math.round((await aiWorth(g)) * (0.85 + Math.random() * 0.45) / 500) * 500;
+      // priced by the seller's style; keener to move a golfer who's struggling or just went down a tour
+      const rec = await recordFor(g, w.season), ask = r500((await aiWorth(g)) * styleOf(g.stable).sell * (0.88 + Math.random() * 0.37) * (g._poor || g._down ? 0.9 : 1));
       await sb.from('golfers').update({ ask, listed_at: new Date(Date.now() + added).toISOString(), ...rec }).eq('id', g.id);
       await notifyWatchers(g.id, `${g.name}, on your watch list, is for sale: ${fmt$(ask)}. He's on the Market now.`);
       const { data: sec } = await sb.from('golfer_secrets').select('ce').eq('golfer_id', g.id).maybeSingle();
@@ -911,6 +928,19 @@ async function hourly(s: any, done: string[]) {
     }
     await insertGolfers(rows, sx); added = want;
   }
+  // rival rosters drop the price on golfers that haven't sold (about every eight hours, 5% at a time, down to 70% of his worth)
+  let drops = 0;
+  {
+    const { data: ls } = await sb.from('golfers').select('id,name,ask,listed_at,sk,yr,eq,tour').is('manager_id', null).eq('retired', false).not('ask', 'is', null).lt('listed_at', new Date(Date.now() - 6 * 3600e3).toISOString());
+    for (const g of (ls || []) as any[]) {
+      if (Math.random() >= 0.12) continue;
+      const nw = Math.max(r500((await aiWorth(g)) * 0.7), r500(g.ask * 0.95));
+      if (nw >= g.ask) continue;
+      await sb.from('golfers').update({ ask: nw }).eq('id', g.id).eq('ask', g.ask);
+      await notifyWatchers(g.id, `Price drop: ${g.name} is now ${fmt$(nw)} on the Market (was ${fmt$(g.ask)}).`);
+      drops++;
+    }
+  }
   // a few computer coaches on the transfer market too: one rotates out each hour, priced from what he's worth
   {
     const { data: cl } = await sb.from('golfers').select('id,listed_at').eq('retired', true).not('cr', 'is', null).is('manager_id', null).not('ask', 'is', null).order('listed_at');
@@ -926,7 +956,7 @@ async function hourly(s: any, done: string[]) {
   const { count: nc } = await sb.from('golfers').select('id', { count: 'exact', head: true }).eq('retired', true).not('cr', 'is', null).is('manager_id', null);
   const add = Math.max(0, s.ai_coaches - (nc || 0));
   if (add) { const cs = Array.from({ length: add }, () => aiCoachRow(Math.floor(Math.random() * 1e9), s.lessons_per_day)); await insertGolfers(cs.map((c) => c.row), cs.map((c) => c.sec)); }
-  done.push(`market: ${drop.length} out, ${added} in${regs ? ' (tour regulars)' : ''}${add ? `; ${add} new coaches` : ''}`);
+  done.push(`market: ${drop.length} out, ${added} in${regs ? ' (tour regulars)' : ''}${drops ? `, ${drops} price drops` : ''}${add ? `; ${add} new coaches` : ''}`);
   await refreshValues(done);
   await aiBuys(s, done);
   await aiOffers(s, done);
@@ -1168,37 +1198,66 @@ async function offersTick(s: any, done: string[]) {
         const days = g.listed_at ? (Date.now() - Date.parse(g.listed_at)) / 864e5 : 0;
         want = Math.min(want, ask * (0.93 - Math.min(0.08, days * 0.02)));
       }
-      const counterTo = (amt: number) => { let c = ask ? Math.min(ask, Math.max(want, (amt + ask) / 2)) : Math.max(want * 1.04, (amt + want * 1.1) / 2); c = r500(c); return c > amt ? c : 0; };
+      // their style (what they ask for golfers they like keeping) and how they feel about this manager
+      const st = styleOf(o.to_name), rel = await relOf(o.from_mid, o.to_name), rounds = o.rounds || 0, prev = o.counter || 0;
+      want = r500(want * st.sell * (1 + 0.06 * styleLikes(st, g)) * (1 - 0.02 * rel.mood));
+      if (ask) want = Math.min(want, ask);
+      // first counter lands between the offer and the price; later ones come down part of the way, by style
+      const counterTo = (amt: number) => {
+        let c = rounds && prev ? Math.min(prev, Math.max(want, prev - (prev - amt) * st.concede))
+          : ask ? Math.min(ask, Math.max(want, (amt + ask) / 2)) : Math.max(want * 1.04, (amt + want * 1.1) / 2);
+        c = r500(c); return c > amt ? c : 0;
+      };
       if (o.amount >= want) {
+        await relBump(o.from_mid, o.to_name, 'deal');
         if (await rosterFull(o.from_mid, g, s)) { await closeO(o, 'void', { note: 'roster full' }); say(o.from_mid, `${who} said yes to ${fmt$(o.amount)} for ${g.name}, but your roster is full, so the deal is off.`); continue; }
         const { data: ok, error } = await sb.rpc('offer_transfer', { gid: g.id, seller: null, seller_stable: g.stable ?? null, buyer: o.from_mid, buyer_stable: null, price: o.amount });
         if (error || !ok) { await closeO(o, 'void', { note: error ? 'no money' : null }); say(o.from_mid, error?.message.includes('insufficient_funds') ? `${who} said yes to ${fmt$(o.amount)} for ${g.name}, but you couldn't cover it, so the deal is off.` : `Your offer for ${g.name} fell through.`); continue; }
         await closeO(o, 'accepted');
         await sb.from('golfers').update({ sessions: s.sessions_per_day, trained: {} }).eq('id', g.id);
         say(o.from_mid, `${who} accepted your ${fmt$(o.amount)} offer: ${g.name} is yours.`);
-      } else if (o.amount >= want * 0.7 && counterTo(o.amount)) {
-        const c = counterTo(o.amount);
+      } else if (!rounds && o.amount < want * 0.7) {
+        await closeO(o, 'declined');
+        await relBump(o.from_mid, o.to_name, 'lowball');
+        say(o.from_mid, `${who} turned down ${fmt$(o.amount)} for ${g.name}. Not close.`);
+      } else if (rounds && (rounds >= st.patience || Math.random() < st.walk)) {
+        await closeO(o, 'declined', { note: 'walked' });
+        await relBump(o.from_mid, o.to_name, 'walked');
+        say(o.from_mid, `${who} ${rounds >= st.patience ? 'made their final offer and' : 'lost patience and'} walked away from talks over ${g.name}.`);
+      } else if (counterTo(o.amount)) {
+        const c = counterTo(o.amount), last = rounds + 1 >= st.patience;
         await sb.from('offers').update({ status: 'countered', counter: c, respond_at: null, expires_at: new Date(Date.now() + 24 * 3600e3).toISOString() }).eq('id', o.id);
-        say(o.from_mid, `${who} won't take ${fmt$(o.amount)} for ${g.name}, but would do ${fmt$(c)}. Take it or walk away on your Roster page (24 hours).`);
+        say(o.from_mid, rounds ? `${who} came down to ${fmt$(c)} for ${g.name} (you offered ${fmt$(o.amount)}).${last ? " They say that's their last word." : ''} Answer on your Roster page.`
+          : `${who} won't take ${fmt$(o.amount)} for ${g.name}, but would do ${fmt$(c)}. Sign him, make another offer or walk away on your Roster page.`);
       } else {
         await closeO(o, 'declined');
-        say(o.from_mid, `${who} turned down ${fmt$(o.amount)} for ${g.name}. Not close.`);
+        say(o.from_mid, `${who} turned down ${fmt$(o.amount)} for ${g.name}.`);
       }
     } else if (!o.from_mid && o.to_mid && o.status === 'countered') {
       // a person asked a rival roster for more
       if (g.manager_id !== o.to_mid) { await closeO(o, 'void'); continue; }
       // they'll stretch a little past their offer, but never past his listed price (they'd just buy him) or well past what he's worth to them
-      let max = r500(o.amount * (1.06 + dayMood(o.id, 'max') * 0.2));
+      const st = styleOf(o.from_name), rel = await relOf(o.to_mid, o.from_name), rounds = o.rounds || 0;
+      let max = r500(o.amount * (1.04 + dayMood(o.id, 'max') * 0.12 + (st.pay - 1) * 0.5 + rel.mood * 0.02));
       if (g.ask > 0) max = Math.min(max, g.ask);
-      max = Math.min(max, Math.max(o.amount, r500((await aiWorth(g)) * 1.25)));
+      max = Math.min(max, Math.max(o.amount, r500((await aiWorth(g)) * 1.25 * st.pay)));
       if (o.counter <= max) {
+        await relBump(o.to_mid, o.from_name, 'deal');
         const { data: ok } = await sb.rpc('offer_transfer', { gid: g.id, seller: o.to_mid, seller_stable: null, buyer: null, buyer_stable: o.from_name, price: o.counter });
         if (!ok) { await closeO(o, 'void'); continue; }
         await closeO(o, 'accepted', { note: 'counter' });
         say(o.to_mid, `${o.from_name} agreed to ${fmt$(o.counter)}: ${g.name} is sold. He stays on the ${E.TOURS[g.tour]?.name || 'tour'}.`);
+      } else if (rounds < st.patience - 1 && Math.random() >= st.walk && r500(Math.min(max, o.amount + (o.counter - o.amount) * st.concede)) > o.amount) {
+        // they come up part of the way
+        const nw = r500(Math.min(max, o.amount + (o.counter - o.amount) * st.concede));
+        await sb.from('offers').update({ status: 'open', amount: nw, respond_at: null, rounds: rounds + 1, expires_at: new Date(Date.now() + 24 * 3600e3).toISOString() }).eq('id', o.id);
+        say(o.to_mid, `${o.from_name} came up to ${fmt$(nw)} for ${g.name} (you asked ${fmt$(o.counter)}). Accept, decline or ask again on your Roster page.`);
+      } else if (rounds && Math.random() < st.walk) {
+        await closeO(o, 'void', { note: 'walked' });
+        say(o.to_mid, `${o.from_name} wouldn't go to ${fmt$(o.counter)} for ${g.name} and walked away.`);
       } else {
-        await sb.from('offers').update({ status: 'open', respond_at: null }).eq('id', o.id);
-        say(o.to_mid, `${o.from_name} won't go to ${fmt$(o.counter)} for ${g.name}. Their ${fmt$(o.amount)} offer stands until it lapses.`);
+        await sb.from('offers').update({ status: 'open', respond_at: null, rounds: Math.max(rounds + 1, st.patience) }).eq('id', o.id);
+        say(o.to_mid, `${o.from_name} won't go to ${fmt$(o.counter)} for ${g.name}. Their ${fmt$(o.amount)} offer is final and stands until it lapses.`);
       }
     } else await sb.from('offers').update({ respond_at: null }).eq('id', o.id);
   }
@@ -1212,15 +1271,34 @@ async function aiOffers(s: any, done: string[]) {
   const { data: gs } = await sb.from('golfers').select('id,name,manager_id,stable,sk,yr,ask,tour').not('manager_id', 'is', null).eq('retired', false).gte('yr', 4);
   const { data: act } = await sb.from('offers').select('golfer_id').in('status', ['open', 'countered']);
   const busy = new Set((act || []).map((x: any) => x.golfer_id));
+  const needs = await rivalNeeds();
+  // who's hot: managers' golfers who won or finished top 3 in a tour event in the last day and a half
+  const hot = new Set<string>();
+  {
+    const { data: evs } = await sb.from('events').select('id,tour').eq('status', 'final').eq('test', false).gte('starts_at', new Date(Date.now() - 36 * 3600e3).toISOString());
+    const ids = ((evs || []) as any[]).filter((e) => !String(e.tour).includes(':')).map((e) => e.id);
+    if (ids.length) { const { data: tp } = await sb.from('event_players').select('golfer_id').in('event_id', ids).eq('managed', true).lte('pos_n', 3); for (const x of tp || []) hot.add(x.golfer_id); }
+  }
+  // the first two days of a season are busy: rosters reshuffle
+  const { data: w } = await sb.from('world').select('season_start').single();
+  const fresh = !!w?.season_start && Date.now() - Date.parse(w.season_start + 'T05:00:00Z') < 2 * 864e5;
+  // rivals a manager has turned down three times running leave that manager alone for a few days
+  const { data: cools } = await sb.from('rival_rel').select('manager_id,rival').gt('cooldown_until', new Date().toISOString());
+  const cool = new Set(((cools || []) as any[]).map((x) => x.manager_id + '|' + x.rival));
   let n = 0;
   for (const g of gs || []) {
-    if (busy.has(g.id) || Math.random() >= p) continue;
-    const W = await aiWorth(g); let amt = r500(W * (0.85 + Math.random() * 0.3));
+    if (busy.has(g.id) || Math.random() >= p * (hot.has(g.id) ? 5 : 1) * (fresh ? 2 : 1)) continue;
+    // the rival who wants him most, with a little luck, that hasn't given up on this manager
+    const cands = RIVALS.filter((r) => !cool.has(g.manager_id + '|' + r)).map((r) => ({ r, f: rivalFit(r, g, needs), k: Math.random() * 0.8 })).sort((a, b) => b.f + b.k - a.f - a.k);
+    if (!cands.length || cands[0].f + cands[0].k < 0) continue;
+    const rival = cands[0].r, st = styleOf(rival), rel = await relOf(g.manager_id, rival), fit = cands[0].f;
+    const W = await aiWorth(g);
+    let amt = r500(W * (st.open[0] + Math.random() * (st.open[1] - st.open[0])) * st.pay * (1 + 0.08 * fit) * (1 + 0.03 * rel.mood) * (hot.has(g.id) ? 1.05 : 1));
     if (g.ask) amt = Math.min(amt, r500(g.ask * 0.97));
-    const rival = E.pick(RIVALS);
+    const rush = Math.random() < st.rush, hrs = rush ? 2 : (s.offer_hours || 48);
     await sb.from('offers').insert({ golfer_id: g.id, from_mid: null, from_name: rival, to_mid: g.manager_id, to_name: g.stable || 'you', amount: amt, status: 'open',
-      expires_at: new Date(Date.now() + (s.offer_hours || 48) * 3600e3).toISOString() });
-    await addNews(g.manager_id, [`${rival} offered ${fmt$(amt)} for ${g.name}. Accept, decline or ask for more on your Roster page.`]);
+      note: rush ? 'deadline' : null, expires_at: new Date(Date.now() + hrs * 3600e3).toISOString() });
+    await addNews(g.manager_id, [`${rival} offered ${fmt$(amt)} for ${g.name}${hot.has(g.id) ? ' after his strong finish' : ''}.${rush ? ' They need an answer within 2 hours.' : ''} Accept, decline or ask for more on your Roster page.`]);
     n++;
   }
   // and for managers' coaches
@@ -1229,9 +1307,10 @@ async function aiOffers(s: any, done: string[]) {
     const { data: cs } = await sb.from('golfers').select('id,name,manager_id,stable,cr,ask').not('manager_id', 'is', null).eq('retired', true).not('cr', 'is', null);
     for (const c of cs || []) {
       if (busy.has(c.id) || !c.cr?.o || Math.random() >= pc) continue;
-      let amt = r500(coachValue(c.cr.o) * (0.85 + Math.random() * 0.35));
+      const rs = RIVALS.filter((r) => !cool.has(c.manager_id + '|' + r)); if (!rs.length) continue;
+      const rival = E.pick(rs), st = styleOf(rival);
+      let amt = r500(coachValue(c.cr.o) * (st.open[0] + Math.random() * (st.open[1] - st.open[0] + 0.1)) * st.pay);
       if (c.ask) amt = Math.min(amt, r500(c.ask * 0.97));
-      const rival = E.pick(RIVALS);
       await sb.from('offers').insert({ golfer_id: c.id, from_mid: null, from_name: rival, to_mid: c.manager_id, to_name: c.stable || 'you', amount: amt, status: 'open',
         expires_at: new Date(Date.now() + (s.offer_hours || 48) * 3600e3).toISOString() });
       await addNews(c.manager_id, [`${rival} offered ${fmt$(amt)} for your coach ${c.name}. Accept, decline or ask for more on your Roster page.`]);

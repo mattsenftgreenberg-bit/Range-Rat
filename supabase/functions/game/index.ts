@@ -3,7 +3,7 @@
 import {
   sb, E, settings, json, CORS, cash, addNews, fmt$, valueOf, canSell, coachRatings, rawCo, fairPrice, fameOf,
   golferRow, insertGolfers, COLLEGE_TOUR, trainOnce, lesson, logTrain, EQC, coOvr, DEFAULTS,
-  gradeOf, r500, aiAsk, aiWorth, RIVALS, etDate, rosterFull, rosterGroup, notifyWatchers, pushTo, takenNames, uniqueName,
+  gradeOf, r500, aiAsk, aiWorth, RIVALS, etDate, rosterFull, rosterGroup, notifyWatchers, pushTo, takenNames, uniqueName, styleOf, relBump,
 } from '../_shared/common.ts';
 
 class Oops extends Error {}
@@ -417,6 +417,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
       if (error) { await closeOffer(o, 'void', "They couldn't pay."); no(error.message.includes('insufficient_funds') ? `${o.from_name} can't cover it any more, so the deal is off.` : 'That deal fell through.'); }
       if (!ok) { await closeOffer(o, 'void'); no("He isn't yours to sell any more."); }
       await closeOffer(o, 'accepted');
+      if (!o.from_mid) await relBump(uid, o.from_name, 'deal');
       const gn = await gName(o.golfer_id);
       if (o.from_mid) await addNews(o.from_mid, [`${me.name} accepted your ${fmt$(price)} offer: ${gn} is yours.`]);
       await addNews(uid, [`You sold ${gn} to ${o.from_name} for ${fmt$(price)}.`]);
@@ -430,6 +431,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
       if (error) no(error.message.includes('insufficient_funds') ? 'Not enough money in the bank for that.' : 'That deal fell through.');
       if (!ok) { await closeOffer(o, 'void'); no('He has moved on to another roster, so the counter-offer is off.'); }
       await closeOffer(o, 'accepted', 'counter');
+      await relBump(uid, o.to_name, 'deal');
       await sb.from('golfers').update({ sessions: s.sessions_per_day, trained: {} }).eq('id', o.golfer_id);
       const gn = await gName(o.golfer_id);
       await addNews(uid, [`${gn} signs for ${fmt$(o.counter)} after ${o.to_name === 'the tour' ? 'some back and forth' : `haggling with ${o.to_name}`}.`]);
@@ -442,9 +444,10 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (o.to_mid === uid && o.status === 'open') {
       await closeOffer(o, 'declined');
       if (o.from_mid) await addNews(o.from_mid, [`${me.name} turned down your ${fmt$(o.amount)} offer for ${await gName(o.golfer_id)}.`]);
+      else await relBump(uid, o.from_name, 'declined');
       return { msg: 'Offer declined.' };
     }
-    if (o.from_mid === uid && o.status === 'countered' && !o.to_mid) { await closeOffer(o, 'declined'); return { msg: 'You walked away.' }; }
+    if (o.from_mid === uid && o.status === 'countered' && !o.to_mid) { await closeOffer(o, 'declined'); await relBump(uid, o.to_name, 'walked'); return { msg: 'You walked away.' }; }
     no('That offer is no longer open.');
   },
   async offerWithdraw({ uid, b }) {
@@ -454,14 +457,26 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (o.to_mid) await addNews(o.to_mid, [`${o.from_name} withdrew their offer for ${await gName(o.golfer_id)}.`]);
     return { msg: 'Offer withdrawn.' };
   },
-  // a rival roster's offer for your golfer: ask for more, once
+  // a rival roster's offer for your golfer: ask for more (how many rounds they'll put up with depends on their style)
   async offerCounter({ uid, b }) {
     const o = await offerRow(b.oid), amt = Math.round(+b.amount / 100) * 100;
     if (o.to_mid !== uid || o.from_mid || o.status !== 'open') no('You can only counter an open offer from a rival roster.');
-    if (o.counter) no('You already countered once. Take it or leave it.');
+    if ((o.rounds || 0) >= styleOf(o.from_name).patience) no(`${o.from_name} has made their final offer. Take it or leave it.`);
     if (!(amt > o.amount)) no(`Ask for more than their ${fmt$(o.amount)}.`);
     await sb.from('offers').update({ status: 'countered', counter: amt, respond_at: new Date(Date.now() + (5 + Math.random() * 20) * 60e3).toISOString() }).eq('id', o.id);
     return { msg: `You asked ${o.from_name} for ${fmt$(amt)}. They'll answer within half an hour.` };
+  },
+  // a rival roster countered your offer: offer again, somewhere between your last offer and their number
+  async offerRaise({ uid, me, b }) {
+    const o = await offerRow(b.oid), amt = Math.round(+b.amount / 100) * 100;
+    if (o.from_mid !== uid || o.to_mid || o.status !== 'countered' || !o.counter) no('That offer is no longer open.');
+    if (!(amt > o.amount)) no(`Offer more than your last ${fmt$(o.amount)}.`);
+    if (amt >= o.counter) no(`They'd already take ${fmt$(o.counter)}: sign him at that price instead.`);
+    if (amt > me.cash) no(`You only have ${fmt$(me.cash)} in the bank.`);
+    const { data: ok } = await sb.from('offers').update({ status: 'open', amount: amt, rounds: (o.rounds || 0) + 1, respond_at: new Date(Date.now() + (5 + Math.random() * 20) * 60e3).toISOString() })
+      .eq('id', o.id).eq('status', 'countered').select('id');
+    if (!ok?.length) no('That offer is no longer open.');
+    return { msg: `You offered ${fmt$(amt)}. Expect an answer within half an hour.` };
   },
   // give a golfer (or a coach) to another manager
   async gift({ uid, me, b, s }) {
