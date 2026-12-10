@@ -9,8 +9,10 @@ export const E: any = E0;
 E.TOURS.jr = { name: 'Junior Tour', mu: 50, purse: 15000, fee: 0 };
 E.TOURS.col0.name = 'Collegiate Tour';
 // Career years: 1-3 junior (15-17), 4-7 college (18-21), 8-23 pro (22-49), 24-33 senior (50-59), then retirement.
-export const Y = { col: 4, pro: 8, sen: 24, last: 33 };
-export const ageOf = (y: number) => (y <= 7 ? 14 + y : y <= 23 ? Math.round(22 + (y - 8) * 1.8) : 26 + y);
+// Career years: one season is one year of his life at every stage, so career year = age - 14.
+// Juniors 15-17 (1-3), college 18-21 (4-7), pros 22-49 (8-35), seniors 50-59 (36-45), and he retires at 60.
+export const Y = { col: 4, pro: 8, sen: 36, last: 45 };
+export const ageOf = (y: number) => 14 + y;
 export const classOf = (y: number) => E.CLASS[y - Y.col] || '';
 // tours whose regulars are a fresh crop each season
 export const seasonal = (tour: string) => tour === 'jr' || E.isCol(tour);
@@ -24,7 +26,7 @@ export const DEFAULTS: Record<string, any> = {
   start_cash: 75000, max_golfers: 8, max_jr: 5, max_col: 5, sessions_per_day: 1, lessons_per_day: 5, coach_max: 1.5,
   deadline_min: 5, round_min: 7.5, events_per_season: 8, hours: [18, 19, 20, 21],
   gain_mult: 1, rust_per_day: 0.025, recovery_per_day: 15, event_fatigue: 0, train_fatigue: 0, daily_events: 5,
-  purse_mult: 1, fee_mult: 1, sale_chance_mult: 1, coach_age_yr: 18, recruit_cost: 5000, rename_cost: 8000,
+  purse_mult: 1, fee_mult: 1, sale_chance_mult: 1, coach_age_yr: 26, recruit_cost: 5000, rename_cost: 8000,
   weekends: true,
   market_size: 14, market_new: 4, ai_coaches: 30, market_prodigy_pct: 1,
   ace_bonus: 100000, market_coaches: 3,
@@ -227,29 +229,31 @@ export async function cash(mid: string, amt: number, kind: string, note: string,
 
 // ---- market value ----
 export function valueOf(sk: any, yr: number) {
-  const o = E.ovr(sk), a = yr <= 3 ? [0.1, 0.14, 0.18][yr - 1] : yr <= 7 ? [0.2, 0.3, 0.45, 0.7][yr - 4] : yr <= 15 ? 1.15 - (yr - 8) * 0.02 : yr <= 23 ? 1 - (yr - 15) * 0.07 : Math.max(0.04, 0.3 - (yr - 24) * 0.03);
+  const age = ageOf(yr), o = E.ovr(sk), a = yr <= 3 ? [0.1, 0.14, 0.18][yr - 1] : yr <= 7 ? [0.2, 0.3, 0.45, 0.7][yr - 4] : age <= 35 ? 1.15 - (age - 22) / 1.8 * 0.02 : age <= 49 ? 1 - (age - 35) / 1.8 * 0.07 : Math.max(0.04, 0.3 - (age - 50) * 0.03);
   return Math.max(1000, Math.round(50000 * Math.pow(5, (o - 64) / 6) * a / 500) * 500);
 }
 // ---- a computer golfer's ceiling: where his natural path takes him (juniors +2.5 a season, +5 into college,
 // +3.5 a college season, a little more early in his pro years), with golfer-to-golfer variation, plus some room for training ----
-const BOT_REM = [0, 29.5, 27, 24.5, 19.5, 16, 12.5, 9, 9, 7.5, 6, 4.5, 3, 2.25, 1.5, 0.75];
+const BOT_REM = [0, 29.5, 27, 24.5, 19.5, 16, 12.5, 9];
+// growth still to come for a pro, by age (22: 9 points, easing to nothing by 36)
+const proRem = (age: number) => { const P: [number, number][] = [[22, 9], [24, 7.5], [26, 6], [27, 4.5], [29, 3], [31, 2.25], [33, 1.5], [35, 0.75], [36, 0]]; if (age >= 36) return 0; for (let i = 1; i < P.length; i++) if (age <= P[i][0]) { const [a0, r0] = P[i - 1], [a1, r1] = P[i]; return r0 + (r1 - r0) * (age - a0) / (a1 - a0); } return 0; };
 export function botCeiling(sk: any, yr: number, old?: any) {
-  const rem = BOT_REM[yr] ?? 0, extra = yr <= 7 ? 10 : yr <= 12 ? 6 : yr <= 18 ? 3 : 1;
+  const age = ageOf(yr), rem = yr <= 7 ? BOT_REM[yr] ?? 0 : proRem(age), extra = yr <= 7 ? 10 : age <= 29 ? 6 : age <= 40 ? 3 : 1;
   const t = 0.75 + Math.random() * 0.4, x = 0.2 + Math.random() * 0.6, ce: any = {};
   for (const k in sk) ce[k] = Math.min(99, Math.round(Math.max(old?.[k] ?? 0, sk[k] + rem * t + extra * x + (Math.random() - 0.5) * 2) * 10) / 10);
   return ce;
 }
 // ---- what a golfer is worth: the earnings he can expect over the rest of his career ----
-// His rating is projected toward his ceiling until his peak (career year 13, age 27), then eases down after year 18.
-// Each year's earning power grows fast with rating; college and senior years earn less; nearer years count more.
-const PEAK_YR = 13, DISC = 0.87;
-const stageEarn = (y: number) => (y <= 3 ? 0.05 : y <= 7 ? 0.25 : y <= 23 ? 1 : 0.45);
+// His rating is projected toward his ceiling until his peak (age 28), then eases down from 40.
+// Each season's earning power grows fast with rating; college and senior seasons earn less; nearer seasons count more.
+const PEAK_YR = 14, DISC = 0.87;
+const stageEarn = (y: number) => (y <= 3 ? 0.05 : y <= 7 ? 0.25 : y < Y.sen ? 1 : 0.45);
 function careerPV(o0: number, oc: number, yr: number) {
   let pv = 0, d = 1;
-  for (let y = Math.max(1, yr); y <= 33 && y < yr + 12; y++) {
+  for (let y = Math.max(1, yr); y <= Y.last && y < yr + 14; y++) {
     const grow = y <= PEAK_YR ? Math.min(1, (y - yr + 1) / Math.max(1, PEAK_YR - yr + 1)) : 1;
     let o = o0 + Math.max(0, oc - o0) * grow * 0.85; // buyers don't bank on all of it
-    if (y > 18) o -= (y - 18) * 0.6;
+    if (ageOf(y) > 40) o -= (ageOf(y) - 40) * 0.33;
     pv += stageEarn(y) * Math.pow(5, (o - 64) / 6) * d; d *= DISC;
   }
   return pv;
@@ -479,7 +483,7 @@ const GRADE_CEIL: Record<string, number> = { A: 88, B: 82, C: 75, D: 68, F: 62 }
 export function publicWorth(g: any, grades: any) {
   const ce: any = { ...g.sk };
   for (const u of 'smlx') {
-    const cur = E.um(g.sk, u), est = Math.max(cur + (g.yr <= 12 ? 1 : 0), GRADE_CEIL[grades?.[u]] ?? cur);
+    const cur = E.um(g.sk, u), est = Math.max(cur + (ageOf(g.yr) <= 29 ? 1 : 0), GRADE_CEIL[grades?.[u]] ?? cur);
     for (const k of E.SUB[u]) if (k in ce) ce[k] = g.sk[k] + (est - cur);
   }
   return worthOf(g, ce);

@@ -98,7 +98,7 @@ async function newScout(uid: string, rerolls: number) {
 }
 
 // online career year to age (the same rule the pages use)
-const ageOfYr = (y: number) => (y <= 7 ? 14 + y : y <= 23 ? Math.round(22 + (y - 8) * 1.8) : 26 + y);
+const ageOfYr = (y: number) => 14 + y; // one season is one year at every stage
 // a golfer of yours hangs up his spikes and becomes one of your coaches
 async function retireToCoach(g: any, s: any) {
   const { data: sec } = await sb.from('golfer_secrets').select('co').eq('golfer_id', g.id).single();

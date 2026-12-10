@@ -90,7 +90,7 @@ async function fixedPools(season: number, tours: string[]) {
     }
     const col = E.isCol(tour);
     for (const a of E.pool(tour, season)) {
-      rows.push(golferRow({ ...a, tour, yr: col ? a.yr + 3 : tour === 'c1' || tour === 'c2' ? Y.sen + Math.floor(Math.random() * 10) : Y.pro + Math.floor(Math.random() * 16) }, { stable: E.pick(RIVALS), career: false, pool_season: col ? season : null, fatigue: 0, sessions: 0 }));
+      rows.push(golferRow({ ...a, tour, yr: col ? a.yr + 3 : tour === 'c1' || tour === 'c2' ? Y.sen + Math.floor(Math.random() * (Y.last - Y.sen + 1)) : Y.pro + Math.floor(Math.random() * (Y.sen - Y.pro)) }, { stable: E.pick(RIVALS), career: false, pool_season: col ? season : null, fatigue: 0, sessions: 0 }));
       secs.push({ ce: botCeiling(a.sk, rows[rows.length - 1].yr), peak: a.peak, agg: a.agg });
     }
   }
@@ -882,7 +882,7 @@ async function recordFor(g: any, season: number) {
 }
 // room to grow: a scout's ceiling for a regular, wider for younger golfers
 function regularCeiling(sk: any, yr: number) {
-  const room = yr <= 7 ? 10 : yr <= 12 ? 6 : yr <= 18 ? 3 : 1, base = room * (0.6 + Math.random() * 0.8), ce: any = {};
+  const age = ageOf(yr), room = yr <= 7 ? 10 : age <= 29 ? 6 : age <= 40 ? 3 : 1, base = room * (0.6 + Math.random() * 0.8), ce: any = {};
   for (const k in sk) ce[k] = Math.min(99, Math.round((sk[k] + Math.max(0.5, base + E.gauss() * room * 0.3)) * 10) / 10);
   return ce;
 }
@@ -1476,8 +1476,8 @@ async function rivalPupils(k: number) {
 // How much a rival golfer may gain from lessons in a season (overall rating points): what a manager's golfer
 // trained every day with a good coach gains at his age, times `ai_lesson_share` (0.75), less the growth the rival
 // already gets on his own that season. College rivals already grow nearly that fast, so they get almost nothing extra.
-const DAILY = (yr: number) => (yr <= 3 ? 6.5 : yr <= 7 ? 4.6 : yr <= 11 ? 2.9 : yr <= 15 ? 2 : 1);
-const OWN = (yr: number) => (yr <= 2 ? 2.5 : yr === 3 ? 5 : yr <= 6 ? 3.5 : yr <= 11 ? 1.5 : yr <= 15 ? 0.75 : 0);
+const DAILY = (yr: number) => (yr <= 3 ? 6.5 : yr <= 7 ? 4.6 : ageOf(yr) <= 27 ? 2.9 : ageOf(yr) <= 35 ? 2 : 1);
+const OWN = (yr: number) => (yr <= 2 ? 2.5 : yr === 3 ? 5 : yr <= 6 ? 3.5 : ageOf(yr) <= 27 ? 0.8 : ageOf(yr) <= 35 ? 0.4 : 0);
 const lessonBudget = (yr: number, s: any) => Math.max(0.3, DAILY(yr) * (s.ai_lesson_share ?? 0.75) - OWN(yr));
 async function rivalLesson(g: any, o: any, season: number, s: any) {
   const st = { ...(g.stats || {}) }, cur = st.ail?.s === season ? st.ail : { s: season, n: 0, g: 0 };
@@ -1528,16 +1528,18 @@ async function aiLessons(s: any, done: string[]) {
 }
 
 // ---------- the end of a season ----------
-// Getting older: from 40 a golfer loses a little distance and accuracy off the tee each season, and from 50 a bit of everything else too.
+// Getting older (one season is one year): from 40 a golfer loses a little distance and accuracy off the tee each
+// season, and from 49 a bit of everything else too.
 function ageDecline(sk: any, y: number) {
-  if (y < 18) return;
-  const k = y >= 23 ? 1 : 0.5;
+  const age = ageOf(y);
+  if (age < 40) return;
+  const k = age >= 49 ? 1 : 0.28;
   sk.pow = Math.max(20, sk.pow - 0.8 * k); sk.lacc = Math.max(20, sk.lacc - 0.3 * k);
-  if (y >= 23) for (const q of ['wedge', 'pitch', 'chip', 'bunker', 'sputt', 'lputt', 'iacc', 'idist']) sk[q] = Math.max(20, sk[q] - 0.3);
+  if (age >= 49) for (const q of ['wedge', 'pitch', 'chip', 'bunker', 'sputt', 'lputt', 'iacc', 'idist']) sk[q] = Math.max(20, sk[q] - 0.3);
 }
-// Computer pros don't train, so they improve a little on their own in their early pro years (22 to 29), then hold steady.
+// Computer pros don't train, so they improve a little on their own in their early pro years (22 to 35), then hold steady.
 function naturalGrowth(sk: any, y: number) {
-  const up = y >= Y.pro && y <= Y.pro + 3 ? 1.5 : y >= Y.pro + 4 && y <= Y.pro + 7 ? 0.75 : 0;
+  const age = ageOf(y), up = y < Y.pro ? 0 : age <= 27 ? 1.1 : age <= 35 ? 0.4 : 0;
   if (up) for (const k in sk) sk[k] = Math.min(99, Math.round((sk[k] + up) * 10) / 10);
 }
 // Where a tour regular (a pro, senior or graduating college computer golfer) goes at the end of the season.
@@ -1585,7 +1587,7 @@ async function rollover(w: any, s: any, done: string[]) {
       }
       else if (y === Y.pro - 1) { next = top ? 'p2' : 'p3'; note = `He turns professional on the ${E.TOURS[next].name}.`; }
       else if (y === Y.sen - 1) { next = tour === 'p1' || (tour === 'p2' && top) ? 'c1' : 'c2'; note = `He moves to the senior game on the ${E.TOURS[next].name}.`; }
-      else if (y >= Y.last) { retire = true; note = `That was his ${Y.last}rd and final season. He retires and opens a coaching practice.`; }
+      else if (y >= Y.last) { retire = true; note = `He turns 60 and retires, and opens a coaching practice.`; }
       else if (tour === 'jr') note = `He's back on the Junior Tour at ${ageOf(y + 1)}.`;
       else if (col) note = `He comes back for his ${classOf(y + 1).toLowerCase()} year.`;
       else if (top && E.UP[tour]) { next = E.UP[tour]; note = `Promoted to the ${E.TOURS[next].name}.`; }
@@ -1601,7 +1603,7 @@ async function rollover(w: any, s: any, done: string[]) {
       if (retire) {
         const { data: sec } = await sb.from('golfer_secrets').select('co').eq('golfer_id', g.id).single();
         const o = coachRatings(g, sec?.co || rawCo(g.id));
-        Object.assign(upd, { retired: true, ret_age: ageOf(y), ask: null, coach_id: null, cr: { v: 2, price: fairPrice(o, fameOf({ ...g, trophies, seasons })), left: s.lessons_per_day, earn: 0, given: 0, own: 0, last: null, o } });
+        Object.assign(upd, { retired: true, ret_age: ageOf(y + 1), ask: null, coach_id: null, cr: { v: 2, price: fairPrice(o, fameOf({ ...g, trophies, seasons })), left: s.lessons_per_day, earn: 0, given: 0, own: 0, last: null, o } });
       }
       moves.push({ id: g.id, upd, from: tour });
       if (g.manager_id) {
@@ -1617,7 +1619,7 @@ async function rollover(w: any, s: any, done: string[]) {
   const TARGET = E.FIELD, sum = (ts: string[]) => ts.reduce((a, t) => a + (cnt[t] || 0), 0);
   // only as many graduating college regulars turn pro as the pro tours have room for; the rest give up the game
   // (the pro tours carry a few extra, so enough reach 50 each season to keep the senior tours full)
-  let over = sum(['p1', 'p2', 'p3']) - Math.round(2 * TARGET / 10 * 16);
+  let over = sum(['p1', 'p2', 'p3']) - Math.round(2 * TARGET / 10 * 16); // the pro tours' size stays as it was
   for (const b of botMoves.filter((b) => E.isCol(b.from) && !b.retire).sort((a, b) => b.rank - a.rank)) { if (over <= 0) break; cnt[b.next]--; b.retire = true; b.quit = true; over--; }
   for (const [hi, lo] of [['p1', 'p2'], ['p2', 'p3'], ['c1', 'c2']]) {
     const c = botMoves.filter((b) => b.from === lo && b.next === lo && !b.retire).sort((a, b) => a.rank - b.rank);
@@ -1627,11 +1629,24 @@ async function rollover(w: any, s: any, done: string[]) {
   for (const b of botMoves.filter((b) => b.from === 'c1' && b.next === 'c1' && !b.retire).sort((a, b) => b.rank - a.rank)) { if ((cnt.c1 || 0) <= TARGET || (cnt.c2 || 0) >= TARGET) break; b.next = 'c2'; cnt.c1--; cnt.c2 = (cnt.c2 || 0) + 1; }
   for (const b of botMoves) {
     const g = b.g, y = g.yr, upd: any = { s_pts: 0 };
-    if (b.retire) Object.assign(upd, { retired: true, ret_age: ageOf(y), ask: null, listed_at: null });
+    if (b.retire) Object.assign(upd, { retired: true, ret_age: ageOf(y + 1), ask: null, listed_at: null });
     else { ageDecline(g.sk, y); naturalGrowth(g.sk, y); Object.assign(upd, { yr: y + 1, tour: b.next, sk: g.sk, pool_season: null }); }
     moves.push({ id: g.id, upd });
   }
   for (let i = 0; i < moves.length; i += 25) await Promise.all(moves.slice(i, i + 25).map((m) => sb.from('golfers').update(m.upd).eq('id', m.id)));
+  // pros now spend 28 seasons on tour, so fewer reach 50 each year: new computer veterans keep the senior tours full
+  for (const t of ['c1', 'c2']) {
+    const need = Math.max(0, TARGET - (cnt[t] || 0));
+    if (!need) continue;
+    const rows: any[] = [], secs: any[] = [];
+    for (const a of E.pool(t, 'V' + season + t).slice(0, need)) {
+      const yr = Y.sen + Math.floor(Math.random() * 3);
+      rows.push(golferRow({ ...a, tour: t, yr }, { stable: E.pick(RIVALS), career: false, pool_season: null, fatigue: 0, sessions: 0 }));
+      secs.push({ ce: botCeiling(a.sk, yr), peak: a.peak, agg: a.agg });
+    }
+    await insertGolfers(rows, secs);
+    done.push(`senior tours: ${rows.length} new veterans on ${t}`);
+  }
   const next = season + 1, d0 = new Date(Date.parse(w.season_end + 'T12:00:00Z') + 864e5);
   const start = d0.toISOString().slice(0, 10), end = weekEnd(start);
   await advanceBots(season, next);
