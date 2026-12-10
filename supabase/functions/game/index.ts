@@ -432,7 +432,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
       if (!ok) { await closeOffer(o, 'void'); no('He has moved on to another roster, so the counter-offer is off.'); }
       await closeOffer(o, 'accepted', 'counter');
       await relBump(uid, o.to_name, 'deal');
-      await sb.from('golfers').update({ sessions: s.sessions_per_day, trained: {} }).eq('id', o.golfer_id);
+      await sb.from('golfers').update({ sessions: s.sessions_per_day, trained: {}, franchise: false }).eq('id', o.golfer_id);
       const gn = await gName(o.golfer_id);
       await addNews(uid, [`${gn} signs for ${fmt$(o.counter)} after ${o.to_name === 'the tour' ? 'some back and forth' : `haggling with ${o.to_name}`}.`]);
       return { msg: `${gn} is yours for ${fmt$(o.counter)}.` };

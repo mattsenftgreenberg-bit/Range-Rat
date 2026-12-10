@@ -628,3 +628,4 @@ b.neg{color:var(--bad)}
 .gearl.has{color:var(--good);font-weight:600}
 .gearg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .gearg>div{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.tag.franchise{background:var(--mid);border-color:var(--mid);color:#1d1a10;font-weight:700}
