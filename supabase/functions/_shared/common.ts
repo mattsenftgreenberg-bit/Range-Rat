@@ -266,11 +266,13 @@ export async function notifyWatchers(gid: string, text: string, except?: string 
   for (const w of (data || []) as any[]) if (w.manager_id !== except) await addNews(w.manager_id, [text]);
 }
 export const r500 = (n: number) => Math.max(500, Math.round(n / 500) * 500);
-// What a rival roster thinks a golfer is worth: today's value, pulled halfway toward what he could become.
+// What a rival roster thinks a golfer is worth. Like a person, it only knows what the scouts say (the grades),
+// not his true ceiling, so it can misjudge a hidden gem or a dud the same way managers can.
 export async function aiWorth(g: any) {
-  const { data: sec } = await sb.from('golfer_secrets').select('ce').eq('golfer_id', g.id).maybeSingle();
-  if (!g.eq) { const { data: x } = await sb.from('golfers').select('eq').eq('id', g.id).maybeSingle(); g = { ...g, eq: x?.eq }; }
-  return worthOf(g, sec?.ce);
+  const { data: sec } = await sb.from('golfer_secrets').select('ce,grade').eq('golfer_id', g.id).maybeSingle();
+  if (!g.eq || !g.sk || g.yr == null) { const { data: x } = await sb.from('golfers').select('eq,sk,yr').eq('id', g.id).maybeSingle(); g = { ...g, eq: g.eq ?? x?.eq, sk: g.sk ?? x?.sk, yr: g.yr ?? x?.yr }; }
+  if (!sec?.ce) return worthOf(g);
+  return publicWorth(g, scoutReport(g.id, sec.ce, g.sk, sec.grade).gr);
 }
 // a steady per-golfer, per-day mood (0..1), so asking twice the same day gets the same answer
 export const dayMood = (id: string, salt = '') => E.mulberry32(E.hash(id + etDate() + salt))();
