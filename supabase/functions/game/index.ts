@@ -17,7 +17,7 @@ Deno.serve(async (req) => {
     const { data: u } = await sb.auth.getUser(tok);
     if (!u?.user) return json({ error: 'Please sign in again.' }, 401);
     const uid = u.user.id, body = await req.json().catch(() => ({})), s = await settings();
-    const fn = (A as any)[body.action];
+    const fn = Object.prototype.hasOwnProperty.call(A, String(body.action)) ? (A as any)[body.action] : null;
     if (!fn) no('Unknown action.');
     let me: any = null;
     if (body.action !== 'join') {
@@ -35,6 +35,14 @@ Deno.serve(async (req) => {
   }
 });
 
+// Take a golfer out of an event and refund what's owed, in one locked step in the database (two taps at once
+// can't refund twice). Team Match Play re-pairs the rest and refunds only a team fee no longer needed.
+async function undoEntry(ev: any, gid: string, uid: string, s: any, gname = '') {
+  const team = String(ev.tour).startsWith('tm:');
+  const { error } = await sb.rpc('withdraw_entry', { eid: ev.id, gid, mid: uid, unit: ev.test ? 0 : ev.fee, ts: tmSize(s), team,
+    note: team ? `Withdrew a team from ${ev.name}` : `Withdrew ${gname || 'a golfer'} from ${ev.name}` });
+  if (error) no('That didn\'t go through. Try again.');
+}
 // Team Match Play: golfers per team, and putting each team's fee on its first golfer (entry order) so the books stay straight
 const tmSize = (s: any) => Math.max(1, Number(s.tm_size) || 2);
 async function tmRefee(ev: any, uid: string, s: any) {
@@ -129,8 +137,11 @@ const A: Record<string, (c: any) => Promise<any>> = {
     return { name };
   },
   async scout({ uid, me, b }) {
-    if (b.fresh) return { prospect: await newScout(uid, 3) };
+    // a fresh prospect only when there's none on the table (otherwise it's a scouting trip, and those are limited)
+    if (b.fresh && !me.prospect) return { prospect: await newScout(uid, 3) };
     if (me.rerolls <= 0) no('No scouting trips left for this prospect.');
+    const { data: took } = await sb.from('managers').update({ rerolls: me.rerolls - 1 }).eq('id', uid).eq('rerolls', me.rerolls).select('id');
+    if (!took?.length) no('Try that again.');
     return { prospect: await newScout(uid, me.rerolls - 1) };
   },
   async sign({ uid, me, b, s }) {
@@ -144,7 +155,11 @@ const A: Record<string, (c: any) => Promise<any>> = {
     let name = clean(b.name);
     if (name && taken.has(name.toLowerCase())) no(`There's already a golfer called ${name}. Pick another name.`);
     if (!name) name = uniqueName(country, taken);
-    if (cost) await cash(uid, -cost, 'recruit', `Signing fee: ${name}`, false);
+    if (cost && me.cash < cost) no(`Signing costs ${fmt$(cost)}. Not enough money in the bank.`);
+    const { data: took } = await sb.from('managers').update({ prospect: null }).eq('id', uid).not('prospect', 'is', null).select('id');
+    if (!took?.length) no('He has already signed.');
+    try { if (cost) await cash(uid, -cost, 'recruit', `Signing fee: ${name}`, false); }
+    catch (e) { await sb.from('managers').update({ prospect: scoutView(p) }).eq('id', uid); throw e; }
     const [id] = await insertGolfers([golferRow({ name, country, college: null, arch: p.arch, sk: p.sk, tour: 'jr', yr: 1 },
       { manager_id: uid, stable: me.name, career: true, color: E.clamp(+b.color || 0, 0, 5), sessions: s.sessions_per_day })], [{ ce: p.ce, peak: p.peak, agg: p.agg, grade: p.grade }]);
     if (cost) await sb.from('ledger').update({ golfer_id: id }).eq('manager_id', uid).eq('kind', 'recruit').eq('note', `Signing fee: ${name}`).gte('at', new Date(Date.now() - 120e3).toISOString());
@@ -234,6 +249,10 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (fee) await cash(uid, -fee, 'entry', `Entry: ${ev.name} (${tm ? 'new team' : g.name})`, false, tm ? null : g.id);
     await sb.from('entries').upsert({ event_id: ev.id, golfer_id: g.id, manager_id: uid, status: 'in', fee, created_at: new Date().toISOString() });
     if (tm) await tmRefee(ev, uid, s);
+    if (q && ((await quickCounts([g.id], ev.starts_at)).get(g.id) || 0) > (s.daily_events ?? 5)) {
+      await undoEntry(ev, g.id, uid, s);
+      no(`${g.name} has already played ${s.daily_events ?? 5} quick events that day.`);
+    }
   },
   // Enter every golfer who can play this event and isn't in yet. Stops if the money runs out.
   async enterAll({ uid, b, s }) {
@@ -257,6 +276,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
       await sb.from('entries').upsert({ event_id: ev.id, golfer_id: g.id, manager_id: uid, status: 'in', fee: f, created_at: new Date(Date.now() + n).toISOString() }); n++;
     }
     if (team) await tmRefee(ev, uid, s);
+    if (q && n) { const cnt = await quickCounts(todo.map((g: any) => g.id), ev.starts_at), cap = s.daily_events ?? 5; for (const g of todo) if ((cnt.get(g.id) || 0) > cap) { await undoEntry(ev, g.id, uid, s); n--; capped++; } }
     if (team && short && !n) no(`Not enough money for the ${fmt$(fee)} team fee.`);
     return { msg: `${n} golfer${n === 1 ? '' : 's'} entered${paid ? ` for ${fmt$(paid)}` : ''}.${short && !team ? ` ${short} left out: not enough money.` : ''}${capped ? ` ${capped} left out: already played ${s.daily_events ?? 5} quick events that day.` : ''}` };
   },
@@ -297,20 +317,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     const g = await myGolfer(uid, b.id);
     const { data: ev } = await sb.from('events').select('*').eq('id', b.event).maybeSingle();
     if (!ev || ev.status !== 'open' || Date.parse(ev.starts_at) - s.deadline_min * 60e3 <= Date.now()) no('Too late to withdraw.');
-    const { data: ex } = await sb.from('entries').select('*').eq('event_id', ev.id).eq('golfer_id', g.id).maybeSingle();
-    if (String(ev.tour).startsWith('tm:')) {
-      // Team Match Play: refund a team fee only if taking him out leaves one team fewer; the rest re-pair in entry order
-      if (ex?.status !== 'in') return {};
-      const { data: mine } = await sb.from('entries').select('golfer_id,fee').eq('event_id', ev.id).eq('manager_id', uid).eq('status', 'in');
-      const n = (mine || []).length, paidAll = (mine || []).reduce((a: number, x: any) => a + (x.fee || 0), 0), unit = ev.test ? 0 : ev.fee;
-      const back = paidAll - Math.ceil((n - 1) / tmSize(s)) * unit;
-      await sb.from('entries').upsert({ event_id: ev.id, golfer_id: g.id, manager_id: uid, status: 'out', fee: 0 });
-      if (back > 0) await cash(uid, back, 'refund', `Withdrew a team from ${ev.name}`);
-      await tmRefee(ev, uid, s);
-      return {};
-    }
-    if (ex?.status === 'in' && ex.fee) await cash(uid, ex.fee, 'refund', `Withdrew ${g.name} from ${ev.name}`, true, g.id);
-    await sb.from('entries').upsert({ event_id: ev.id, golfer_id: g.id, manager_id: uid, status: 'out', fee: 0 });
+    await undoEntry(ev, g.id, uid, s, g.name);
   },
   async rule({ uid, b }) {
     const g = await myGolfer(uid, b.id);

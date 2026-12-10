@@ -105,9 +105,11 @@ async function pushNews(mid: string, lines: string[], kind?: string) {
   for (const k in by) await pushTo(mid, k, by[k]);
 }
 // o.tag keeps separate alerts from replacing each other; o.ttl drops an alert the phone couldn't get in time
+const PUSH_HOST = /^https:\/\/([a-z0-9-]+\.)*(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)\//i;
 export async function pushTo(mid: string, kind: string, lines: string[], o: { tag?: string; ttl?: number; url?: string } = {}) {
   const { data: subs } = await sb.from('push_subs').select('endpoint,p256dh,auth,prefs').eq('manager_id', mid);
-  const want = ((subs || []) as any[]).filter((x) => x.prefs?.[kind] ?? PUSH_DEF[kind]);
+  // only the real push services (the database enforces this too)
+  const want = ((subs || []) as any[]).filter((x) => PUSH_HOST.test(String(x.endpoint)) && (x.prefs?.[kind] ?? PUSH_DEF[kind]));
   if (!want.length) return;
   if (!vapidKey) { const { data } = await sb.rpc('vapid_private'); if (!data) return; vapidKey = data; webpush.setVapidDetails(SITE, VAPID_PUBLIC, data); }
   const [title, hash] = PUSH_TITLE[kind] || PUSH_TITLE.announce;
@@ -341,12 +343,11 @@ export const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-
 let secretCache: { v: string; at: number } | null = null;
 export async function clockSecretOk(req: Request) {
   const h = req.headers.get('x-clock-secret'); if (!h) return false;
-  if (!secretCache || Date.now() - secretCache.at > 600e3 || h !== secretCache.v) {
-    const { data } = await sb.rpc('clock_secret');
-    if (data) secretCache = { v: data, at: Date.now() };
-    return !!data && h === data;
-  }
-  return true;
+  // a wrong key is turned away without touching the database while the remembered one is fresh
+  if (secretCache && Date.now() - secretCache.at <= 600e3) return h === secretCache.v;
+  const { data } = await sb.rpc('clock_secret');
+  if (data) secretCache = { v: data, at: Date.now() };
+  return !!data && h === data;
 }
 
 // ---- college recruiting ----
