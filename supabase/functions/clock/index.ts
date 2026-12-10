@@ -854,7 +854,8 @@ function sellOrder(list: any[], freshSeason: boolean) {
   const pts = list.map((g) => g.s_pts || 0).sort((a, b) => a - b), med = pts[Math.floor(pts.length / 2)] || 0;
   for (const g of list) {
     g._poor = med > 0 && (g.s_pts || 0) < med * 0.5;
-    g._score = -styleLikes(styleOf(g.stable), g) + (g.yr >= 22 ? 1 : g.yr >= 18 ? 0.5 : 0) + (g._poor ? 0.7 : 0) + (g._down && freshSeason ? 1.5 : 0) + Math.random() * 1.2;
+    const age = ageOf(g.yr);
+    g._score = -styleLikes(styleOf(g.stable), g) + (age >= 38 ? 1 : age >= 33 ? 0.5 : 0) + (g._poor ? 0.7 : 0) + (g._down && freshSeason ? 1.5 : 0) + Math.random() * 1.2;
   }
   return list.sort((a, b) => a._score - b._score);
 }
@@ -1107,7 +1108,7 @@ async function rivalFranchise(done: string[]) {
     // its own call: how many to tag this week; ageing golfers slip down its list, and it sticks with the ones it
     // already tagged unless someone has clearly passed them
     const st = styleOf(rival), will = rivalWill(rival);
-    all.filter((g) => g.stable === rival).map((g) => ({ id: g.id, p: E.ovr(g.sk) + tourW(g.tour) + styleLikes(st, g) * 5 - (g.yr >= 18 ? (g.yr - 17) * 1.5 : 0) + (g.franchise ? 3 : 0) + Math.random() }))
+    all.filter((g) => g.stable === rival).map((g) => ({ id: g.id, p: E.ovr(g.sk) + tourW(g.tour) + styleLikes(st, g) * 5 - Math.max(0, ageOf(g.yr) - 31) * 0.8 + (g.franchise ? 3 : 0) + Math.random() }))
       .sort((a, b) => b.p - a.p).slice(0, will.n).forEach((x) => want.add(x.id));
   }
   const onG = all.filter((g) => want.has(g.id) && !g.franchise), offG = all.filter((g) => !want.has(g.id) && g.franchise);

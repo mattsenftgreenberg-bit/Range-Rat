@@ -79,7 +79,7 @@ export function rivalWill(rival: string) {
 // how much a style likes a golfer, about -1..1.5: young golfers for youth developers, top-tour pros for win-now and big spenders
 export function styleLikes(st: RStyle, g: any) {
   const top = ['p1', 'c1'].includes(g.tour) ? 1 : ['p2', 'c2'].includes(g.tour) ? 0.5 : 0, col = E.isCol(g.tour) || g.tour === 'jr', ovr = g.sk ? E.ovr(g.sk) : 60;
-  const young = g.yr <= 9 ? 1 : g.yr <= 13 ? 0.5 : 0, vet = g.yr >= 17 ? 1 : 0;
+  const age = ageOf(g.yr), young = age <= 24 ? 1 : age <= 27 ? 0.5 : 0, vet = age >= 34 ? 1 : 0;
   if (st.k === 'youth') return young * 1.2 - vet * 0.8;
   if (st.k === 'winnow') return top * 1.2 - (col ? 1 : 0) - (young && !top ? 0.3 : 0);
   if (st.k === 'spender') return top + (ovr >= 75 ? 0.5 : 0) - 0.3;
