@@ -6,7 +6,7 @@ import {
   sb, E, settings, clockSecretOk, json, CORS, etParts, etDate, etInstant, uniqueName, TORDER, RIVALS, rawCo, coLift, coachRatings,
   fairPrice, coachValue, fameOf, pBook, golferRow, insertGolfers, marketProspect, valueOf, canSell, saleChanceDay, cash, addNews, pushTo,
   addSkill, trainOnce, fmt$, lesson, logTrain, ageOf, classOf, seasonal, collegeOffers, Y, aiWorth, aiAsk, r500, dayMood, worthOf, botCeiling, coMult, rosterFull, notifyWatchers,
-  styleOf, styleLikes, rivalNeeds, rivalFit, relOf, relBump,
+  styleOf, styleLikes, rivalNeeds, rivalFit, relOf, relBump, scoutReport, publicWorth,
 } from '../_shared/common.ts';
 
 const ZONE = Math.round(E.FIELD * 0.2);
@@ -843,7 +843,7 @@ async function regularsOn(tour: string, season: number) {
   const { data: st } = await sb.from('standings').select('golfer_id,tour,season').in('tour', tours).in('season', [season, season - 1]).gt('pts', 0);
   const inSt = new Set<string>(), down = new Set<string>();
   for (const x of (st || []) as any[]) { if (x.tour === tour) inSt.add(x.golfer_id); else if (x.season === season - 1) { inSt.add(x.golfer_id); down.add(x.golfer_id); } }
-  const { data } = await sb.from('golfers').select('id,name,sk,yr,eq,tour,stable,s_pts,career,pool_season').eq('tour', tour).eq('retired', false).is('manager_id', null).is('ask', null);
+  const { data } = await sb.from('golfers').select('id,name,sk,yr,eq,tour,stable,s_pts,val,career,pool_season').eq('tour', tour).eq('retired', false).is('manager_id', null).is('ask', null);
   const list = ((data || []) as any[]).filter((g) => inSt.has(g.id) && g.yr >= 4 && (g.career || (E.isCol(tour) ? g.pool_season === season : g.pool_season === null)));
   for (const g of list) g._down = down.has(g.id);
   return list;
@@ -909,7 +909,7 @@ async function hourly(s: any, done: string[]) {
       if (!byTour.has(tour)) byTour.set(tour, sellOrder(await regularsOn(tour, w.season), Date.now() - Date.parse(w.season_start + 'T05:00:00Z') < 3 * 864e5));
       const g = byTour.get(tour)!.pop(); if (!g) continue;
       // priced by the seller's style; keener to move a golfer who's struggling or just went down a tour
-      const rec = await recordFor(g, w.season), ask = r500((await aiWorth(g)) * styleOf(g.stable).sell * (0.88 + Math.random() * 0.37) * (g._poor || g._down ? 0.9 : 1));
+      const rec = await recordFor(g, w.season), ask = r500((g.val || (await aiWorth(g))) * styleOf(g.stable).sell * (0.88 + Math.random() * 0.37) * (g._poor || g._down ? 0.9 : 1));
       await sb.from('golfers').update({ ask, listed_at: new Date(Date.now() + added).toISOString(), ...rec }).eq('id', g.id);
       await notifyWatchers(g.id, `${g.name}, on your watch list, is for sale: ${fmt$(ask)}. He's on the Market now.`);
       const { data: sec } = await sb.from('golfer_secrets').select('ce').eq('golfer_id', g.id).maybeSingle();
@@ -931,10 +931,10 @@ async function hourly(s: any, done: string[]) {
   // rival rosters drop the price on golfers that haven't sold (about every eight hours, 5% at a time, down to 70% of his worth)
   let drops = 0;
   {
-    const { data: ls } = await sb.from('golfers').select('id,name,ask,listed_at,sk,yr,eq,tour').is('manager_id', null).eq('retired', false).not('ask', 'is', null).lt('listed_at', new Date(Date.now() - 6 * 3600e3).toISOString());
+    const { data: ls } = await sb.from('golfers').select('id,name,ask,listed_at,sk,yr,eq,tour,val').is('manager_id', null).eq('retired', false).not('ask', 'is', null).lt('listed_at', new Date(Date.now() - 6 * 3600e3).toISOString());
     for (const g of (ls || []) as any[]) {
       if (Math.random() >= 0.12) continue;
-      const nw = Math.max(r500((await aiWorth(g)) * 0.7), r500(g.ask * 0.95));
+      const nw = Math.max(r500((g.val || (await aiWorth(g))) * 0.7), r500(g.ask * 0.95));
       if (nw >= g.ask) continue;
       await sb.from('golfers').update({ ask: nw }).eq('id', g.id).eq('ask', g.ask);
       await notifyWatchers(g.id, `Price drop: ${g.name} is now ${fmt$(nw)} on the Market (was ${fmt$(g.ask)}).`);
@@ -1319,20 +1319,29 @@ async function aiOffers(s: any, done: string[]) {
   }
   if (n) done.push(`rival offers: ${n}`);
 }
-// Once an hour: every active golfer's market value, from his level, room to grow, age and gear.
+// Once an hour: every active golfer's market value, from his level, the room his scouting grades point to, age
+// and gear. Not his true ceiling, so the value shown doesn't give away who the hidden gems are.
 async function refreshValues(done: string[]) {
-  const ce = new Map<string, any>();
+  const sec = new Map<string, any>();
   for (let from = 0; ; from += 1000) {
-    const { data } = await sb.from('golfer_secrets').select('golfer_id,ce').range(from, from + 999);
-    for (const r of data || []) ce.set(r.golfer_id, r.ce);
+    const { data } = await sb.from('golfer_secrets').select('golfer_id,ce,grade').range(from, from + 999);
+    for (const r of data || []) sec.set(r.golfer_id, r);
     if (!data || data.length < 1000) break;
   }
-  const rows: any[] = [];
+  const rows: any[] = [], newGrades: any[] = [];
   for (let from = 0; ; from += 1000) {
     const { data } = await sb.from('golfers').select('id,sk,yr,eq').eq('retired', false).range(from, from + 999);
-    for (const g of data || []) rows.push({ id: g.id, val: worthOf(g, ce.get(g.id)) });
+    for (const g of data || []) {
+      const x = sec.get(g.id);
+      if (!x?.ce) { rows.push({ id: g.id, val: worthOf(g) }); continue; }
+      const rep = scoutReport(g.id, x.ce, g.sk, x.grade);
+      if (rep.fresh) newGrades.push({ id: g.id, grade: rep.gr });
+      rows.push({ id: g.id, val: publicWorth(g, rep.gr) });
+    }
     if (!data || data.length < 1000) break;
   }
+  // grades nobody had asked for yet are decided now (a few hundred an hour), the same ones the report will show
+  for (const x of newGrades.slice(0, 300)) await sb.from('golfer_secrets').update({ grade: x.grade }).eq('golfer_id', x.id);
   let n = 0;
   for (let i = 0; i < rows.length; i += 500) { const { data } = await sb.rpc('set_vals', { rows: rows.slice(i, i + 500) }); n += data || 0; }
   done.push(`values: ${rows.length} golfers, ${n} changed`);

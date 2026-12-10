@@ -444,6 +444,32 @@ export function collegeOffers(g: any, rank: number, n: number) {
 
 // The scouts' ceiling grade for one area, A to F: A 86+, B 79-85, C 72-78, D 65-71, F below 65.
 // A quarter of the time they misread it by one letter.
+// The scouts' report on a golfer: a letter for each area and a note on room left. The letters are decided once
+// (saved in golfer_secrets.grade) so a report never changes its mind. Returns the report, the grades, and whether
+// any grade was new (and so needs saving).
+export function scoutReport(id: string, ce: any, sk: any, saved?: any) {
+  const r = E.mulberry32(E.hash('report-' + id)), out: any = {}, gr: any = { ...(saved || {}) };
+  let fresh = false;
+  for (const u of 'smlx') {
+    const cv = E.um(ce, u), room = cv - E.um(sk, u);
+    const g0 = gradeOf(cv, r), grade = gr[u] || g0;
+    if (!gr[u]) { gr[u] = grade; fresh = true; }
+    let ri = room > 8 ? 0 : room > 3 ? 1 : 2; if (r() < 0.2) ri = E.clamp(ri + (r() < 0.5 ? -1 : 1), 0, 2);
+    out[u] = { grade, room: ['Plenty of room to grow', 'Some room left', 'Close to his ceiling'][ri] };
+  }
+  return { out, gr, fresh };
+}
+// Market value as everyone sees it: today's level plus the room the scouts' grades point to, not his true
+// ceiling (that stays hidden; rival rosters' own scouts still price deals on it).
+const GRADE_CEIL: Record<string, number> = { A: 88, B: 82, C: 75, D: 68, F: 62 };
+export function publicWorth(g: any, grades: any) {
+  const ce: any = { ...g.sk };
+  for (const u of 'smlx') {
+    const cur = E.um(g.sk, u), est = Math.max(cur + (g.yr <= 12 ? 1 : 0), GRADE_CEIL[grades?.[u]] ?? cur);
+    for (const k of E.SUB[u]) if (k in ce) ce[k] = g.sk[k] + (est - cur);
+  }
+  return worthOf(g, ce);
+}
 export function gradeOf(cv: number, r: () => number) {
   let gi = cv >= 86 ? 0 : cv >= 79 ? 1 : cv >= 72 ? 2 : cv >= 65 ? 3 : 4;
   if (r() < 0.25) gi = Math.min(4, Math.max(0, gi + (r() < 0.5 ? -1 : 1)));

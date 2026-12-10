@@ -3,7 +3,7 @@
 import {
   sb, E, settings, json, CORS, cash, addNews, fmt$, valueOf, canSell, coachRatings, rawCo, fairPrice, fameOf,
   golferRow, insertGolfers, COLLEGE_TOUR, trainOnce, lesson, logTrain, EQC, coOvr, DEFAULTS,
-  gradeOf, r500, aiAsk, aiWorth, RIVALS, etDate, rosterFull, rosterGroup, notifyWatchers, pushTo, takenNames, uniqueName, styleOf, relBump,
+  gradeOf, scoutReport, r500, aiAsk, aiWorth, RIVALS, etDate, rosterFull, rosterGroup, notifyWatchers, pushTo, takenNames, uniqueName, styleOf, relBump,
 } from '../_shared/common.ts';
 
 class Oops extends Error {}
@@ -338,7 +338,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
   async quicksell({ uid, b }) {
     const g = await myGolfer(uid, b.id);
     if (!canSell(g)) no('Junior Tour golfers can’t be sold until they reach college.');
-    const price = Math.round((await aiWorth(g)) * 0.6 / 100) * 100, rival = E.pick(RIVALS);
+    const price = Math.round((g.val || (await aiWorth(g))) * 0.6 / 100) * 100, rival = E.pick(RIVALS);
     const { data: claimed } = await sb.from('golfers').update({ manager_id: null, stable: rival, ask: null, listed_at: null, coach_id: null, orders: null }).eq('id', g.id).eq('manager_id', uid).select('id');
     if (!claimed?.length) no('Try that again.');
     await cash(uid, price, 'transfer', `Quick sale: ${g.name} to ${rival}`);
@@ -518,15 +518,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (!g || g.retired) no('No report on him.');
     const { data: sec } = await sb.from('golfer_secrets').select('ce,grade').eq('golfer_id', g.id).single();
     // the grades are decided once and kept, so a golfer's report never changes its mind
-    const ce = sec!.ce, r = E.mulberry32(E.hash('report-' + g.id)), out: any = {}, gr: any = sec!.grade || {};
-    let fresh = false;
-    for (const u of 'smlx') {
-      const cv = E.um(ce, u), room = cv - E.um(g.sk, u);
-      const g0 = gradeOf(cv, r), grade = gr[u] || g0;
-      if (!gr[u]) { gr[u] = grade; fresh = true; }
-      let ri = room > 8 ? 0 : room > 3 ? 1 : 2; if (r() < 0.2) ri = E.clamp(ri + (r() < 0.5 ? -1 : 1), 0, 2);
-      out[u] = { grade, room: ['Plenty of room to grow', 'Some room left', 'Close to his ceiling'][ri] };
-    }
+    const { out, gr, fresh } = scoutReport(g.id, sec!.ce, g.sk, sec!.grade);
     if (fresh) await sb.from('golfer_secrets').update({ grade: gr }).eq('golfer_id', g.id);
     return { report: out };
   },
