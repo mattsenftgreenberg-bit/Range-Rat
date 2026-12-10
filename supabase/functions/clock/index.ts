@@ -896,10 +896,11 @@ async function hourly(s: any, done: string[]) {
   if (drop.length && !regs) await sb.from('golfers').update({ ask: null, listed_at: null, retired: true }).in('id', drop.map((g: any) => g.id));
   else if (drop.length) {
     // regulars go back to just playing; made-up faces that never played an event leave the game as before
-    const ids = drop.map((g: any) => g.id), { data: played } = await sb.from('event_players').select('golfer_id').in('golfer_id', ids);
-    const p = new Set((played || []).map((x: any) => x.golfer_id)), gone = ids.filter((id: string) => !p.has(id)), back = ids.filter((id: string) => p.has(id));
-    if (gone.length) await sb.from('golfers').update({ ask: null, listed_at: null, retired: true }).in('id', gone);
-    if (back.length) await sb.from('golfers').update({ ask: null, listed_at: null }).in('id', back);
+    // everyone listed now is a real tour regular (picked from the standings), so an unsold one just goes back to
+    // playing. (This used to retire golfers it thought had never played, and a 1,000-row limit on that check
+    // wrongly retired some busy regulars.)
+    const ids = drop.map((g: any) => g.id);
+    await sb.from('golfers').update({ ask: null, listed_at: null }).in('id', ids);
   }
   const want = Math.max(0, s.market_size - (have.length - drop.length));
   let added = 0;
