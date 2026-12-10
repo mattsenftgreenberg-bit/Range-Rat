@@ -70,6 +70,12 @@ export const FRANCHISE: Record<string, { n: number; mult: number; refuse: number
   spender: { n: 2, mult: 3.0, refuse: 0.6 }, winnow: { n: 2, mult: 3.0, refuse: 0.5 }, youth: { n: 1, mult: 2.6, refuse: 0.35 }, shrewd: { n: 1, mult: 2.6, refuse: 0.3 },
   steady: { n: 1, mult: 2.5, refuse: 0.25 }, impulsive: { n: 1, mult: 2.3, refuse: 0.2 }, bargain: { n: 1, mult: 2.0, refuse: 0.1 },
 };
+// Each rival's own mind about its franchise, which shifts week to week: how many golfers it tags (none to three)
+// and whether, this week, it won't sell a tagged golfer at any price.
+export function rivalWill(rival: string) {
+  const f = FRANCHISE[styleOf(rival).k] || FRANCHISE.steady, r = E.mulberry32(E.hash('will-' + rival + Math.floor(Date.now() / (7 * 864e5))));
+  return { n: E.clamp(f.n + Math.floor(r() * 3) - 1, 0, 3), never: r() < 0.2, mult: f.mult, refuse: f.refuse };
+}
 // how much a style likes a golfer, about -1..1.5: young golfers for youth developers, top-tour pros for win-now and big spenders
 export function styleLikes(st: RStyle, g: any) {
   const top = ['p1', 'c1'].includes(g.tour) ? 1 : ['p2', 'c2'].includes(g.tour) ? 0.5 : 0, col = E.isCol(g.tour) || g.tour === 'jr', ovr = g.sk ? E.ovr(g.sk) : 60;

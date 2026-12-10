@@ -6,7 +6,7 @@ import {
   sb, E, settings, clockSecretOk, json, CORS, etParts, etDate, etInstant, uniqueName, TORDER, RIVALS, rawCo, coLift, coachRatings,
   fairPrice, coachValue, fameOf, pBook, golferRow, insertGolfers, marketProspect, valueOf, canSell, saleChanceDay, cash, addNews, pushTo,
   addSkill, trainOnce, fmt$, lesson, logTrain, ageOf, classOf, seasonal, collegeOffers, Y, aiWorth, aiAsk, r500, dayMood, worthOf, botCeiling, coMult, rosterFull, notifyWatchers,
-  styleOf, styleLikes, rivalNeeds, rivalFit, relOf, relBump, scoutReport, publicWorth, FRANCHISE,
+  styleOf, styleLikes, rivalNeeds, rivalFit, relOf, relBump, scoutReport, publicWorth, FRANCHISE, rivalWill,
 } from '../_shared/common.ts';
 
 const ZONE = Math.round(E.FIELD * 0.2);
@@ -1098,16 +1098,22 @@ async function rivalFranchise(done: string[]) {
   await sb.from('world').update({ meta: { ...(w?.meta || {}), franchise_at: new Date().toISOString() } }).eq('id', 1);
   const all: any[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data } = await sb.from('golfers').select('id,stable,tour,yr,sk,franchise').is('manager_id', null).eq('retired', false).in('stable', RIVALS).gte('yr', 4).range(from, from + 999);
+    const { data } = await sb.from('golfers').select('id,name,stable,tour,yr,sk,franchise').is('manager_id', null).eq('retired', false).in('stable', RIVALS).gte('yr', 4).range(from, from + 999);
     all.push(...(data || [])); if (!data || data.length < 1000) break;
   }
   const tourW = (t: string) => (['p1', 'c1'].includes(t) ? 6 : ['p2', 'c2'].includes(t) ? 3 : t === 'p3' ? 1 : 0);
   const want = new Set<string>();
   for (const rival of RIVALS) {
-    const st = styleOf(rival), f = FRANCHISE[st.k] || FRANCHISE.steady;
-    all.filter((g) => g.stable === rival).map((g) => ({ id: g.id, p: E.ovr(g.sk) + tourW(g.tour) + styleLikes(st, g) * 5 })).sort((a, b) => b.p - a.p).slice(0, f.n).forEach((x) => want.add(x.id));
+    // its own call: how many to tag this week; ageing golfers slip down its list, and it sticks with the ones it
+    // already tagged unless someone has clearly passed them
+    const st = styleOf(rival), will = rivalWill(rival);
+    all.filter((g) => g.stable === rival).map((g) => ({ id: g.id, p: E.ovr(g.sk) + tourW(g.tour) + styleLikes(st, g) * 5 - (g.yr >= 18 ? (g.yr - 17) * 1.5 : 0) + (g.franchise ? 3 : 0) + Math.random() }))
+      .sort((a, b) => b.p - a.p).slice(0, will.n).forEach((x) => want.add(x.id));
   }
-  const on = all.filter((g) => want.has(g.id) && !g.franchise).map((g) => g.id), off = all.filter((g) => !want.has(g.id) && g.franchise).map((g) => g.id);
+  const onG = all.filter((g) => want.has(g.id) && !g.franchise), offG = all.filter((g) => !want.has(g.id) && g.franchise);
+  const on = onG.map((g) => g.id), off = offG.map((g) => g.id);
+  for (const g of offG) await notifyWatchers(g.id, `${g.stable} has taken the franchise tag off ${g.name}. He could be had for a fair price now.`);
+  for (const g of onG) await notifyWatchers(g.id, `${g.stable} has named ${g.name} a franchise player. He's off the table unless you make a huge offer.`);
   if (on.length) await sb.from('golfers').update({ franchise: true, ask: null, listed_at: null }).in('id', on);
   if (off.length) await sb.from('golfers').update({ franchise: false }).in('id', off);
   await sb.from('golfers').update({ franchise: false }).eq('franchise', true).not('manager_id', 'is', null); // sold to a manager: just a golfer now
@@ -1262,21 +1268,21 @@ async function offersTick(s: any, done: string[]) {
       if (ask) want = Math.min(want, ask);
       // a franchise player: only a huge offer gets a hearing, and they may say no even then
       if (g.franchise) {
-        const f = FRANCHISE[st.k] || FRANCHISE.steady, target = r500(want * f.mult);
+        const f = rivalWill(o.to_name), target = r500(want * f.mult);
         if (o.amount < target) {
-          const near = o.amount >= target * 0.85 && !rounds;
+          const near = o.amount >= target * 0.85 && !rounds && !f.never;
           if (near) {
             await sb.from('offers').update({ status: 'countered', counter: target, respond_at: null, rounds: Math.max(rounds, st.patience - 1), expires_at: new Date(Date.now() + 24 * 3600e3).toISOString() }).eq('id', o.id);
             say(o.from_mid, `${g.name} is ${who}'s franchise player. They'd only think about letting him go for ${fmt$(target)}.`);
           } else {
             await closeO(o, 'declined', { note: 'franchise' });
-            say(o.from_mid, `${who} turned down ${fmt$(o.amount)} for ${g.name}: he's their franchise player and he's not for sale.`);
+            say(o.from_mid, f.never ? `${who} won't sell ${g.name} at any price right now. He's their franchise player.` : `${who} turned down ${fmt$(o.amount)} for ${g.name}: he's their franchise player and he's not for sale.`);
           }
           continue;
         }
-        if (dayMood(o.id, 'franchise') < f.refuse) {
+        if (f.never || dayMood(o.id, 'franchise') < f.refuse) {
           await closeO(o, 'declined', { note: 'franchise' });
-          say(o.from_mid, `${who} thought hard about ${fmt$(o.amount)} for ${g.name}, but he's their franchise player. They said no.`);
+          say(o.from_mid, f.never ? `${who} won't sell ${g.name} at any price right now. He's their franchise player.` : `${who} thought hard about ${fmt$(o.amount)} for ${g.name}, but he's their franchise player. They said no.`);
           continue;
         }
         want = Math.min(want, o.amount);
