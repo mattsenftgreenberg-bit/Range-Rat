@@ -1108,7 +1108,7 @@ async function rivalFranchise(done: string[]) {
     // its own call: how many to tag this week; ageing golfers slip down its list, and it sticks with the ones it
     // already tagged unless someone has clearly passed them
     const st = styleOf(rival), will = rivalWill(rival);
-    all.filter((g) => g.stable === rival).map((g) => ({ id: g.id, p: E.ovr(g.sk) + tourW(g.tour) + styleLikes(st, g) * 5 - Math.max(0, ageOf(g.yr) - 31) * 0.8 + (g.franchise ? 3 : 0) + Math.random() }))
+    all.filter((g) => g.stable === rival).map((g) => ({ id: g.id, p: E.ovr(g.sk) + tourW(g.tour) + styleLikes(st, g) * 5 - Math.max(0, ageOf(g.yr) - 31) * 1.3 + (g.franchise && ageOf(g.yr) < 34 ? 3 : 0) + Math.random() }))
       .sort((a, b) => b.p - a.p).slice(0, will.n).forEach((x) => want.add(x.id));
   }
   const onG = all.filter((g) => want.has(g.id) && !g.franchise), offG = all.filter((g) => !want.has(g.id) && g.franchise);
