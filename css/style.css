@@ -623,3 +623,8 @@ b.neg{color:var(--bad)}
 .deal .due{color:var(--bad);font-weight:600;font-size:.85rem}
 .rstyles{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:8px}
 .rstyles>div{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-width:0}
+/* ---- online: clubs on market cards and player files ---- */
+.gearl{color:var(--muted)}
+.gearl.has{color:var(--good);font-weight:600}
+.gearg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.gearg>div{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:6px;padding:8px 10px}

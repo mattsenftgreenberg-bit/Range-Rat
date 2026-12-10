@@ -1089,6 +1089,38 @@ async function buildRecap(mid: string, P: number, t0: string, t1: string) {
     bonus: sum((g) => g.bonus || 0), aces: sum((g) => (g.main?.aces || 0) + (g.quick?.aces || 0)) };
 }
 
+// ---------- rival rosters buy clubs ----------
+// Once a day each rival roster upgrades a few of its golfers' clubs, by style: big spenders and win-now rosters
+// kit out their top-tour pros (and are the ones who go to prototypes), youth developers their young golfers,
+// bargain hunters hardly at all. Clubs stay with a golfer when he's sold, whoever buys him.
+const GEAR_BUDGET: Record<string, number> = { spender: 4, winnow: 3, youth: 2, steady: 2, shrewd: 2, impulsive: 2, bargain: 1 };
+async function rivalGear(done: string[]) {
+  const all: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data } = await sb.from('golfers').select('id,stable,tour,yr,sk,eq').is('manager_id', null).eq('retired', false).in('stable', RIVALS).gte('yr', 4).range(from, from + 999);
+    all.push(...(data || [])); if (!data || data.length < 1000) break;
+  }
+  const tourW = (t: string) => (['p1', 'c1'].includes(t) ? 2 : ['p2', 'c2'].includes(t) ? 1 : t === 'p3' ? 0.5 : 0.3);
+  let n = 0;
+  for (const rival of RIVALS) {
+    const st = styleOf(rival), mine = all.filter((g) => g.stable === rival);
+    const pick = mine.map((g) => ({ g, p: styleLikes(st, g) + tourW(g.tour) + E.ovr(g.sk) / 100 + Math.random() * 0.6 })).sort((a, b) => b.p - a.p);
+    let left = GEAR_BUDGET[st.k] ?? 2;
+    for (const { g } of pick) {
+      if (left <= 0) break;
+      const eq = { ...(g.eq || {}) }, u = 'sml'.split('').sort((a, b) => (eq[a] || 0) - (eq[b] || 0))[0], lvl = eq[u] || 0;
+      if (lvl >= 3) continue;
+      // the dearer the upgrade, the choosier they are; prototypes only from rosters that spend
+      const go = lvl === 0 ? 0.9 : lvl === 1 ? 0.45 : ['spender', 'winnow'].includes(st.k) && tourW(g.tour) >= 1 ? 0.25 : 0;
+      if (Math.random() >= go) continue;
+      eq[u] = lvl + 1;
+      await sb.from('golfers').update({ eq }).eq('id', g.id);
+      n++; left--;
+    }
+  }
+  if (n) done.push(`rival clubs: ${n} upgrades`);
+}
+
 // ---------- the daily refresh ----------
 async function dailyIfDue(s: any, done: string[]) {
   const { data: w } = await sb.from('world').select('*').single();
@@ -1099,6 +1131,7 @@ async function dailyIfDue(s: any, done: string[]) {
   if (!cl?.length) return;
   if (today > w.season_end) await rollover(w, s, done);
   await dailyRefresh(s, done);
+  await rivalGear(done);
 }
 function weakest(g: any) { return 'smlx'.split('').sort((a, b) => E.um(g.sk, a) - E.um(g.sk, b))[0]; }
 async function dailyRefresh(s: any, done: string[]) {
