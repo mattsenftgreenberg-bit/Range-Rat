@@ -634,3 +634,9 @@ b.neg{color:var(--bad)}
 .sitem{display:flex;flex-direction:column;gap:6px;align-items:flex-start;border:1px solid var(--line);border-radius:6px;padding:10px;min-width:0}
 .sitem.wide{grid-column:1/-1}
 .sitem .offrow{flex-wrap:wrap;gap:8px}
+/* ---- online: terms of use ---- */
+.terms h3{margin:14px 0 4px;font-size:1rem}
+.terms p{margin:0 0 6px;line-height:1.5;max-width:68ch}
+.tacc{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.tacc .chk,.store .chk{display:flex;gap:8px;align-items:flex-start;line-height:1.35}
+.tacc .chk input,.store .chk input{margin-top:3px;width:18px;height:18px;flex:none}

@@ -3,7 +3,7 @@
 import {
   sb, E, settings, json, CORS, cash, addNews, fmt$, valueOf, canSell, coachRatings, rawCo, fairPrice, fameOf,
   golferRow, insertGolfers, COLLEGE_TOUR, trainOnce, lesson, logTrain, EQC, coOvr, DEFAULTS,
-  gradeOf, scoutReport, r500, aiAsk, aiWorth, RIVALS, etDate, rosterFull, rosterGroup, notifyWatchers, pushTo, takenNames, uniqueName, styleOf, relBump, SITE,
+  gradeOf, scoutReport, r500, aiAsk, aiWorth, RIVALS, etDate, rosterFull, rosterGroup, notifyWatchers, pushTo, takenNames, uniqueName, styleOf, relBump, SITE, TERMS_V,
 } from '../_shared/common.ts';
 
 class Oops extends Error {}
@@ -211,9 +211,11 @@ const A: Record<string, (c: any) => Promise<any>> = {
   },
   // the store: start a Stripe Checkout for a cash pack or a club pack. Prices and contents come from the
   // settings here on the server, never from the page; the purchase is granted by the stripe function once paid.
-  async checkout({ uid, b, s }) {
+  async checkout({ uid, me, b, s }) {
     const key = Deno.env.get('STRIPE_SECRET_KEY');
     if (!s.store_on || !key) no('The store is closed right now.');
+    if (me.terms_v !== TERMS_V) no('Please read and accept the Terms of Use first.');
+    if (b.ok18 !== true) no('Please confirm you are 18 or older, or have a parent or guardian\'s permission.');
     const P: Record<string, { usd: number; amt: number; name: string }> = {
       cash_s: { usd: s.store_cash_s_usd, amt: s.store_cash_s_amt, name: `${fmt$(s.store_cash_s_amt)} in game cash` },
       cash_m: { usd: s.store_cash_m_usd, amt: s.store_cash_m_amt, name: `${fmt$(s.store_cash_m_amt)} in game cash` },
@@ -241,6 +243,11 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (!r.ok || !j.id || !j.url) { console.error('stripe checkout', r.status, j?.error?.message); no('The store couldn\'t open a checkout. Try again in a minute.'); }
     await sb.from('purchases').insert({ id: j.id, manager_id: uid, product: pid, golfer_id: gid, area: u, cents, amt: pr.amt || 0 });
     return { url: j.url };
+  },
+  // accept the current Terms of Use
+  async acceptTerms({ uid, b }) {
+    if (b.v !== TERMS_V || b.agree !== true || b.age13 !== true) no('Tick both boxes to continue.');
+    await sb.from('managers').update({ terms_v: TERMS_V, terms_at: new Date().toISOString() }).eq('id', uid);
   },
   async shirt({ uid, b }) { const g = await myGolfer(uid, b.id); await sb.from('golfers').update({ color: E.clamp(+b.color || 0, 0, 5) }).eq('id', g.id); },
   // pick one of his college offers and bank the NIL money
