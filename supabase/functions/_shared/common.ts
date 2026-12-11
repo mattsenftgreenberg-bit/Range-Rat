@@ -23,6 +23,9 @@ export const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPA
 
 // Every number the admin page can change. Values in the settings table override these.
 export const DEFAULTS: Record<string, any> = {
+  // the store (real money, through Stripe): off until switched on in Admin, and only works once Stripe is connected
+  store_on: false, store_cash_s_usd: 4.99, store_cash_s_amt: 5000000, store_cash_m_usd: 19.99, store_cash_m_amt: 25000000,
+  store_cash_l_usd: 49.99, store_cash_l_amt: 75000000, store_clubs_usd: 1.99,
   start_cash: 75000, max_golfers: 8, max_jr: 5, max_col: 5, sessions_per_day: 1, lessons_per_day: 5, coach_max: 1.5,
   deadline_min: 5, round_min: 7.5, events_per_season: 8, hours: [18, 19, 20, 21],
   gain_mult: 1, rust_per_day: 0.025, recovery_per_day: 15, event_fatigue: 0, train_fatigue: 0, daily_events: 5,
@@ -174,7 +177,7 @@ export async function addNews(mid: string, lines: string[], kind?: string) {
 // ---- phone and desktop alerts (web push) ----
 // The public half of the signing key is public by design (browsers need it); the private half is in Vault.
 export const VAPID_PUBLIC = 'BGGLq5kN-J0Gpv8v_GJzKQs1I1lRBaMnZrGxs4UzCYhlthPXoWoIg-h16H610fGlPbHilqMLmmXRbTgjX9r-zZg';
-const SITE = 'https://mattsenftgreenberg-bit.github.io/Range-Rat/';
+export const SITE = 'https://mattsenftgreenberg-bit.github.io/Range-Rat/';
 const PUSH_DEF: Record<string, boolean> = { offers: true, watch: true, results: false, start: true, recap: true, announce: true };
 const PUSH_TITLE: Record<string, [string, string]> = {
   offers: ['Range Rat: offers', '#stable'], watch: ['Range Rat: watch list', '#market'],

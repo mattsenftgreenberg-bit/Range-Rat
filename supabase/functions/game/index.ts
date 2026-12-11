@@ -3,7 +3,7 @@
 import {
   sb, E, settings, json, CORS, cash, addNews, fmt$, valueOf, canSell, coachRatings, rawCo, fairPrice, fameOf,
   golferRow, insertGolfers, COLLEGE_TOUR, trainOnce, lesson, logTrain, EQC, coOvr, DEFAULTS,
-  gradeOf, scoutReport, r500, aiAsk, aiWorth, RIVALS, etDate, rosterFull, rosterGroup, notifyWatchers, pushTo, takenNames, uniqueName, styleOf, relBump,
+  gradeOf, scoutReport, r500, aiAsk, aiWorth, RIVALS, etDate, rosterFull, rosterGroup, notifyWatchers, pushTo, takenNames, uniqueName, styleOf, relBump, SITE,
 } from '../_shared/common.ts';
 
 class Oops extends Error {}
@@ -208,6 +208,39 @@ const A: Record<string, (c: any) => Promise<any>> = {
     const lvl = (g.eq || {})[u] || 0, c = EQC[lvl]; if (c === undefined) no('Already the best available.');
     await cash(uid, -c, 'gear', `${g.name}: ${u === 'x' ? 'a new caddy' : 'new clubs'}`, false, g.id, u);
     await sb.from('golfers').update({ eq: { ...g.eq, [u]: lvl + 1 } }).eq('id', g.id);
+  },
+  // the store: start a Stripe Checkout for a cash pack or a club pack. Prices and contents come from the
+  // settings here on the server, never from the page; the purchase is granted by the stripe function once paid.
+  async checkout({ uid, b, s }) {
+    const key = Deno.env.get('STRIPE_SECRET_KEY');
+    if (!s.store_on || !key) no('The store is closed right now.');
+    const P: Record<string, { usd: number; amt: number; name: string }> = {
+      cash_s: { usd: s.store_cash_s_usd, amt: s.store_cash_s_amt, name: `${fmt$(s.store_cash_s_amt)} in game cash` },
+      cash_m: { usd: s.store_cash_m_usd, amt: s.store_cash_m_amt, name: `${fmt$(s.store_cash_m_amt)} in game cash` },
+      cash_l: { usd: s.store_cash_l_usd, amt: s.store_cash_l_amt, name: `${fmt$(s.store_cash_l_amt)} in game cash` },
+      clubs: { usd: s.store_clubs_usd, amt: 0, name: 'Club pack' },
+    };
+    const pid = String(b.p), pr = P[pid];
+    if (!pr || !(pr.usd >= 0.5) || (pid !== 'clubs' && !(pr.amt > 0))) no('That item isn\'t for sale.');
+    let gid: string | null = null, u: string | null = null, name = pr.name;
+    if (pid === 'clubs') {
+      const g = await myGolfer(uid, b.id); u = String(b.u);
+      if (!['s', 'm', 'l'].includes(u)) no('Pick a set of clubs.');
+      if ((g.eq?.[u] || 0) !== 0) no('A club pack is for a set that\'s still stock.');
+      gid = g.id; name = `Club pack: ${g.name}'s ${({ s: 'wedges and putter', m: 'irons', l: 'driver and woods' } as any)[u]}, stock to Tour issue`;
+    }
+    const cents = Math.round(pr.usd * 100);
+    const form = new URLSearchParams({
+      mode: 'payment', 'line_items[0][quantity]': '1', 'line_items[0][price_data][currency]': 'usd',
+      'line_items[0][price_data][unit_amount]': String(cents), 'line_items[0][price_data][product_data][name]': name,
+      'line_items[0][price_data][product_data][description]': 'Range Rat in-game item. It stays in the game and can never be exchanged for real money.',
+      success_url: `${SITE}?store=ok#books`, cancel_url: `${SITE}?store=cancel#books`, client_reference_id: uid, 'metadata[p]': pid,
+    });
+    const r = await fetch('https://api.stripe.com/v1/checkout/sessions', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: form });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.id || !j.url) { console.error('stripe checkout', r.status, j?.error?.message); no('The store couldn\'t open a checkout. Try again in a minute.'); }
+    await sb.from('purchases').insert({ id: j.id, manager_id: uid, product: pid, golfer_id: gid, area: u, cents, amt: pr.amt || 0 });
+    return { url: j.url };
   },
   async shirt({ uid, b }) { const g = await myGolfer(uid, b.id); await sb.from('golfers').update({ color: E.clamp(+b.color || 0, 0, 5) }).eq('id', g.id); },
   // pick one of his college offers and bank the NIL money
