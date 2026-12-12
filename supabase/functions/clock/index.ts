@@ -1553,16 +1553,24 @@ async function aiLessons(s: any, done: string[]) {
     const k = Math.floor(perHour) + (Math.random() < perHour % 1 ? 1 : 0);
     if (!k) continue;
     const area = 'smlx'.split('').sort((a, b) => cr.o[b] - cr.o[a])[0];
+    let given = 0;
     for (let i = 0; i < k; i++) {
       const pu = pupils.length ? pupils.splice(Math.floor(Math.random() * pupils.length), 1)[0] : null;
       if (!pu) break;
-      await cash(c.manager_id, cr.price, 'coaching', `${c.name}: lesson for ${pu.name} (${pu.stable})`, true, c.id, area);
-      if (await rivalLesson(pu, cr.o, season, s)) trained++;
+      // the roster's call how many of his sessions today go to this coach: some book him for all of them
+      const st = styleOf(pu.stable).k, want = st === 'spender' || st === 'winnow' ? 3 : st === 'bargain' || st === 'impulsive' ? 1 : 1 + Math.floor(Math.random() * 3);
+      for (let j = 0; j < want; j++) {
+        if (!(await rivalLesson(pu, cr.o, season, s))) break;
+        await cash(c.manager_id, cr.price, 'coaching', `${c.name}: lesson for ${pu.name} (${pu.stable})`, true, c.id, area);
+        given++;
+      }
+      if (given) trained++;
     }
+    if (!given) continue;
     const fresh = (await sb.from('golfers').select('cr').eq('id', c.id).single()).data?.cr || cr;
-    fresh.given = (fresh.given || 0) + k; fresh.earn = (fresh.earn || 0) + cr.price * k; fresh.ai = (fresh.ai || 0) + k; fresh.aiEarn = (fresh.aiEarn || 0) + cr.price * k;
+    fresh.given = (fresh.given || 0) + given; fresh.earn = (fresh.earn || 0) + cr.price * given; fresh.ai = (fresh.ai || 0) + given; fresh.aiEarn = (fresh.aiEarn || 0) + cr.price * given;
     await sb.from('golfers').update({ cr: fresh }).eq('id', c.id);
-    n += k;
+    n += given;
   }
   // and the computer's own market coaches take some rival pupils (no money changes hands with managers)
   const { data: mc } = await sb.from('golfers').select('id,cr').eq('retired', true).not('cr', 'is', null).is('manager_id', null);
