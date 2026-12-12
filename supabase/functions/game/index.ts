@@ -276,6 +276,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (Date.parse(ev.starts_at) - s.deadline_min * 60e3 <= Date.now()) no('Entries are closed for that event.');
     const q = /^(qf|mp|tm|da|db|dc):/.test(String(ev.tour)), level = E.isCol(g.tour) ? 'col' : g.tour;
     if (q ? ev.tour.slice(3) !== level : ev.tour !== g.tour) no(`${g.name} doesn't play at that level.`);
+    if (/^d[bc]:/.test(ev.tour) && (level === 'jr' || (level === 'col' && ev.tour.startsWith('dc:')))) no(level === 'jr' ? 'Juniors can only play the smallest Double Up buy-in.' : 'College players can play the two smaller Double Up buy-ins.');
     const { data: ex } = await sb.from('entries').select('*').eq('event_id', ev.id).eq('golfer_id', g.id).maybeSingle();
     if (ex?.status === 'in') return {};
     if (q && ((await quickCounts([g.id], ev.starts_at)).get(g.id) || 0) >= (s.daily_events ?? 5)) no(`${g.name} has already played ${s.daily_events ?? 5} quick events that day. Tour events don't count, and the count starts again at midnight.`);

@@ -105,10 +105,11 @@ async function advanceBots(season: number, next: number) {
   const jr = await get('jr'), col = await get('col0');
   const grow = (sk: any, d: number) => { const o: any = {}; for (const k in sk) o[k] = Math.round(E.clamp(sk[k] + d, 5, 99)); return o; };
   const ups: { id: string; upd: any }[] = [];
-  for (const yr of [4, 5, 6]) for (const g of shuffle(col.filter((g) => g.yr === yr)).slice(0, BOT_CLASS)) ups.push({ id: g.id, upd: { yr: yr + 1, sk: grow(g.sk, 3.5), pool_season: next } });
-  for (const yr of [1, 2]) for (const g of jr.filter((g) => g.yr === yr)) ups.push({ id: g.id, upd: { yr: yr + 1, sk: grow(g.sk, 2.5), pool_season: next } });
+  // (no growth here any more: rival juniors and college players train every day, like managers' golfers)
+  for (const yr of [4, 5, 6]) for (const g of shuffle(col.filter((g) => g.yr === yr)).slice(0, BOT_CLASS)) ups.push({ id: g.id, upd: { yr: yr + 1, sk: grow(g.sk, 0), pool_season: next } });
+  for (const yr of [1, 2]) for (const g of jr.filter((g) => g.yr === yr)) ups.push({ id: g.id, upd: { yr: yr + 1, sk: grow(g.sk, 0), pool_season: next } });
   const seniors = jr.filter((g) => g.yr === 3).sort((a, b) => E.ovr(b.sk) - E.ovr(a.sk)).slice(0, BOT_CLASS);
-  for (const g of seniors) ups.push({ id: g.id, upd: { tour: 'col0', yr: 4, sk: grow(g.sk, 5), pool_season: next, college: E.COLLEGES[Math.floor(Math.random() * E.COLLEGES.length)] } });
+  for (const g of seniors) ups.push({ id: g.id, upd: { tour: 'col0', yr: 4, sk: grow(g.sk, 0), pool_season: next, college: E.COLLEGES[Math.floor(Math.random() * E.COLLEGES.length)] } });
   for (let i = 0; i < ups.length; i += 25) await Promise.all(ups.slice(i, i + 25).map((u) => sb.from('golfers').update(u.upd).eq('id', u.id)));
   // the new freshman class on the Junior Tour
   const rows: any[] = [], secs: any[] = [];
@@ -183,6 +184,8 @@ const qfBase = (s: any, lv: string) => Math.round(s.qf_base * E.TOURS[lv === 'co
 // finish in the top `du_places` (ties included) and the entry fee comes back doubled.
 const DU = ['da', 'db', 'dc'] as const;
 const isD = (tour: string) => /^d[abc]:/.test(String(tour));
+// juniors play only the smallest buy-in, college players the two smaller ones, pros all three
+export const duOk = (lv: string, k: string) => (lv === 'jr' ? k === 'da' : lv === 'col' ? k !== 'dc' : true);
 const duFee = (s: any, k: string) => Number(s['du_fee_' + k.slice(1)] ?? { a: 5000, b: 25000, c: 150000 }[k.slice(1)]);
 const duName = (fee: number) => `Double Up ${fee >= 1000 ? fmt$(fee).replace(/,000$/, 'K') : fmt$(fee)}`;
 const isQ = (tour: string) => String(tour).startsWith('qf') || isD(tour);
@@ -208,7 +211,7 @@ async function scheduleDouble(s: any, done: string[]) {
   const { data: have } = await sb.from('events').select('tour,starts_at').or('tour.like.da:*,tour.like.db:*,tour.like.dc:*').gte('starts_at', want[0]);
   const got = new Set((have || []).map((e: any) => e.tour + '|' + new Date(e.starts_at).toISOString()));
   const { data: w } = await sb.from('world').select('season').maybeSingle();
-  const rows = want.flatMap((at) => QT.flatMap((lv) => DU.map((k) => ({ lv, at, k })))).filter(({ lv, at, k }) => !got.has(k + ':' + lv + '|' + at)).map(({ lv, at, k }) => ({
+  const rows = want.flatMap((at) => QT.flatMap((lv) => DU.map((k) => ({ lv, at, k })))).filter(({ lv, at, k }) => duOk(lv, k) && !got.has(k + ':' + lv + '|' + at)).map(({ lv, at, k }) => ({
     tour: k + ':' + lv, season: w?.season || 1, week: 0, name: duName(duFee(s, k)), ci: Math.floor(Math.random() * E.COURSES.length), type: 'Double Up',
     purse: 0, fee: duFee(s, k), pm: 0, starts_at: at, round_min: s.round_min, rounds: 2,
   }));
@@ -1122,6 +1125,54 @@ async function rivalFranchise(done: string[]) {
   done.push(`franchise players: ${want.size} (${on.length} new)`);
 }
 
+// ---------- rival rosters train ----------
+// Every night each rival golfer gets the same sessions a manager's golfer gets (sessions_per_day), less any lessons
+// he had with managers' coaches that day. He works his weakest area, with the roster's coach for the day: a coach
+// from the computer's market, the better ones going to the rosters that spend. Same gains, same multipliers as a
+// manager's golfer, so a manager only pulls ahead by training every day with better coaches.
+async function rivalTraining(s: any, done: string[]) {
+  const all: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data } = await sb.from('golfers').select('id,stable,yr,sk,best,stats,fatigue,trained').is('manager_id', null).eq('retired', false).range(from, from + 999);
+    all.push(...(data || [])); if (!data || data.length < 1000) break;
+  }
+  const ce = new Map<string, any>();
+  for (let i = 0; i < all.length; i += 300) {
+    const { data } = await sb.from('golfer_secrets').select('golfer_id,ce').in('golfer_id', all.slice(i, i + 300).map((g) => g.id));
+    for (const x of data || []) ce.set(x.golfer_id, x.ce);
+  }
+  const { data: mc } = await sb.from('golfers').select('cr').eq('retired', true).not('cr', 'is', null).is('manager_id', null);
+  const coaches = ((mc || []) as any[]).map((c) => c.cr?.o).filter(Boolean);
+  const avgO = (o: any) => (o.s + o.m + o.l + o.x) / 4;
+  // each roster's coach for the night: big spenders and win-now rosters pick the best of three, bargain hunters the cheaper of two
+  const coachOf = new Map<string, any>();
+  for (const r of RIVALS) {
+    if (!coaches.length) break;
+    const k = styleOf(r).k, n = k === 'spender' || k === 'winnow' ? 3 : k === 'bargain' ? 2 : 1;
+    const picks = Array.from({ length: n }, () => E.pick(coaches)).sort((a, b) => avgO(b) - avgO(a));
+    coachOf.set(r, k === 'bargain' ? picks[picks.length - 1] : picks[0]);
+  }
+  const yday = etDate(new Date(Date.now() - 12 * 3600e3)), per = s.sessions_per_day || 3, rows: any[] = [];
+  let sessions = 0;
+  for (const g of all) {
+    const c = ce.get(g.id); if (!c) continue;
+    const used = g.stats?.ail?.d === yday ? g.stats.ail.n || 0 : 0, left = Math.max(0, per - used);
+    if (!left) continue;
+    g.fatigue = 0;
+    const o = coachOf.get(g.stable);
+    for (let i = 0; i < left; i++) {
+      // his weakest area that still has room, with a little variety
+      const u = 'smlx'.split('').map((a) => ({ a, v: E.um(g.sk, a) - E.um(c, a) + Math.random() * 3 })).sort((x, y) => x.v - y.v)[0].a;
+      trainOnce(g, c, u, o ? coMult(o[u] || 40, s.coach_max || 1.5) : 1, s);
+      sessions++;
+    }
+    rows.push({ id: g.id, sk: g.sk, best: Math.max(g.best || 0, E.ovr(g.sk)) });
+  }
+  let n = 0;
+  for (let i = 0; i < rows.length; i += 400) { const { data } = await sb.rpc('set_sk', { rows: rows.slice(i, i + 400) }); n += data || 0; }
+  done.push(`rival training: ${sessions} sessions for ${n} golfers`);
+}
+
 // ---------- rival rosters buy clubs ----------
 // Once a day each rival roster upgrades a few of its golfers' clubs, by style: big spenders and win-now rosters
 // kit out their top-tour pros (and are the ones who go to prototypes), youth developers their young golfers,
@@ -1165,6 +1216,7 @@ async function dailyIfDue(s: any, done: string[]) {
   if (today > w.season_end) await rollover(w, s, done);
   await dailyRefresh(s, done);
   await rivalGear(done);
+  await rivalTraining(s, done);
 }
 function weakest(g: any) { return 'smlx'.split('').sort((a, b) => E.um(g.sk, a) - E.um(g.sk, b))[0]; }
 async function dailyRefresh(s: any, done: string[]) {
@@ -1460,11 +1512,10 @@ async function aiBuys(s: any, done: string[]) {
 }
 // Once an hour: rival rosters book lessons with managers' coaches, if the price is fair.
 // These are extra: they never use up the coach's five lessons a day for real managers.
-// Rival golfers train too, but less than a manager's golfer can: each lesson works the coach's best area at
-// half the strength a manager's golfer gets, and a rival golfer gets at most `ai_lesson_cap` lessons a season
-// (a manager's golfer can train three times a day, every day, with a coach).
+// Rival golfers train exactly as a manager's golfer does: a lesson works the coach's best area at the same
+// strength a manager's golfer would get from that coach, and it uses one of the pupil's sessions for the day.
 async function rivalPupils(k: number) {
-  const { data: ids } = await sb.from('golfers').select('id').is('manager_id', null).not('stable', 'is', null).eq('retired', false).lte('yr', 18);
+  const { data: ids } = await sb.from('golfers').select('id').is('manager_id', null).not('stable', 'is', null).eq('retired', false).lt('yr', Y.sen);
   const pick = shuffle(((ids || []) as any[]).map((x) => x.id)).slice(0, k);
   if (!pick.length) return [];
   const [{ data: gs }, { data: secs }] = await Promise.all([
@@ -1474,18 +1525,14 @@ async function rivalPupils(k: number) {
   const ce = new Map(((secs || []) as any[]).map((x) => [x.golfer_id, x.ce]));
   return ((gs || []) as any[]).filter((g) => ce.get(g.id)).map((g) => ({ ...g, ce: ce.get(g.id) }));
 }
-// How much a rival golfer may gain from lessons in a season (overall rating points): what a manager's golfer
-// trained every day with a good coach gains at his age, times `ai_lesson_share` (0.75), less the growth the rival
-// already gets on his own that season. College rivals already grow nearly that fast, so they get almost nothing extra.
 const DAILY = (yr: number) => (yr <= 3 ? 6.5 : yr <= 7 ? 4.6 : ageOf(yr) <= 27 ? 2.9 : ageOf(yr) <= 35 ? 2 : 1);
 const OWN = (yr: number) => (yr <= 2 ? 2.5 : yr === 3 ? 5 : yr <= 6 ? 3.5 : ageOf(yr) <= 27 ? 0.8 : ageOf(yr) <= 35 ? 0.4 : 0);
-const lessonBudget = (yr: number, s: any) => Math.max(0.3, DAILY(yr) * (s.ai_lesson_share ?? 0.75) - OWN(yr));
 async function rivalLesson(g: any, o: any, season: number, s: any) {
-  const st = { ...(g.stats || {}) }, cur = st.ail?.s === season ? st.ail : { s: season, n: 0, g: 0 };
-  if (cur.n >= (s.ai_lesson_cap ?? 6) || (cur.g || 0) >= lessonBudget(g.yr, s)) return false;
-  const u = 'smlx'.split('').sort((a, b) => (o[b] || 0) - (o[a] || 0))[0], f0 = g.fatigue || 0, o0 = E.ovr(g.sk);
-  trainOnce(g, g.ce, u, coMult(o[u] || 40, s.coach_max || 1.5) * (s.ai_lesson_power ?? 0.5), s);
-  st.ail = { s: season, n: cur.n + 1, g: Math.round(((cur.g || 0) + E.ovr(g.sk) - o0) * 100) / 100 };
+  const st = { ...(g.stats || {}) }, day = etDate(), cur = st.ail?.d === day ? st.ail : { d: day, n: 0 };
+  if (cur.n >= (s.sessions_per_day || 3)) return false;
+  const u = 'smlx'.split('').sort((a, b) => (o[b] || 0) - (o[a] || 0))[0], f0 = g.fatigue || 0;
+  trainOnce(g, g.ce, u, coMult(o[u] || 40, s.coach_max || 1.5), s);
+  st.ail = { d: day, n: cur.n + 1 };
   g.stats = st;
   await sb.from('golfers').update({ sk: g.sk, stats: st, fatigue: f0, best: Math.max(g.best || 0, E.ovr(g.sk)) }).eq('id', g.id);
   return true;
@@ -1598,7 +1645,7 @@ async function rollover(w: any, s: any, done: string[]) {
       const trophies = g.trophies || [];
       if (rank === 1 && x.pts > 0) trophies.push({ s: season, n: T.name + ' season title', t: tour, title: true });
       const seasons = (g.seasons || []).concat([{ s: y, gs: season, tour, rank, pts: x.pts, wins: x.wins, earn: x.earn + bonus, bonus }]);
-      if (!retire) { ageDecline(g.sk, y); if (!g.manager_id) naturalGrowth(g.sk, y); }
+      if (!retire) ageDecline(g.sk, y); // rival golfers grow by training every day now, like managers' golfers
       const upd: any = { yr: y + 1, tour: next, seasons, trophies, sk: g.sk, s_pts: 0, conf: 0 };
       if (offers) { if (g.manager_id) Object.assign(upd, { college: null, offers: { list: offers, at: new Date().toISOString() } }); else upd.college = offers[0].college; }
       if (retire) {
@@ -1631,7 +1678,7 @@ async function rollover(w: any, s: any, done: string[]) {
   for (const b of botMoves) {
     const g = b.g, y = g.yr, upd: any = { s_pts: 0 };
     if (b.retire) Object.assign(upd, { retired: true, ret_age: ageOf(y + 1), ask: null, listed_at: null });
-    else { ageDecline(g.sk, y); naturalGrowth(g.sk, y); Object.assign(upd, { yr: y + 1, tour: b.next, sk: g.sk, pool_season: null }); }
+    else { ageDecline(g.sk, y); Object.assign(upd, { yr: y + 1, tour: b.next, sk: g.sk, pool_season: null }); }
     moves.push({ id: g.id, upd });
   }
   for (let i = 0; i < moves.length; i += 25) await Promise.all(moves.slice(i, i + 25).map((m) => sb.from('golfers').update(m.upd).eq('id', m.id)));
