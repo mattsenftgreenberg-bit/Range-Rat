@@ -656,3 +656,5 @@ b.neg{color:var(--bad)}
 .srovr{grid-area:ovr;font-size:1.4rem;font-weight:700;display:flex;flex-direction:column;align-items:center;line-height:1}.srovr small{font-size:.6rem;color:var(--muted);font-weight:600}
 .srsk{grid-area:sk;display:flex;gap:14px;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
 .srsale{color:var(--good);font-weight:600}
+/* overall on event entry list */
+.item .evovr{text-transform:none;letter-spacing:0;font-size:inherit;font-weight:700}
