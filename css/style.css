@@ -658,3 +658,16 @@ b.neg{color:var(--bad)}
 .srsale{color:var(--good);font-weight:600}
 /* overall on event entry list */
 .item .evovr{text-transform:none;letter-spacing:0;font-size:inherit;font-weight:700}
+/* store: club pack picker */
+.sth{margin:14px 0 6px;font-size:.85rem}
+.stgs,.stus{display:flex;flex-direction:column;gap:8px;width:100%}
+.stg,.stu{display:grid;gap:4px 10px;align-items:center;text-align:left;width:100%;background:transparent;border:1.5px solid var(--line);border-radius:8px;padding:10px;font:inherit;color:inherit;cursor:pointer;min-width:0}
+.stg{grid-template-columns:auto 1fr auto}
+.stg .stgw{display:flex;flex-direction:column;min-width:0}.stg .stgw b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stu{grid-template-columns:1fr}
+.stg.on,.stu.on{border-color:var(--accent,var(--good));box-shadow:0 0 0 2px color-mix(in srgb,var(--accent,var(--good)) 25%,transparent)}
+.stu[disabled]{opacity:.55;cursor:default}
+.stlv{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.stbuy{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;width:100%;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.stbuy>span{min-width:0}
+.stg .srovr{align-self:center}

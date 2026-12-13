@@ -1536,12 +1536,18 @@ const usd=n=>'$'+(+n).toFixed(2);
 function storeHTML(){const st=S();if(!st.store_on)return '';
   const packs=[['cash_s',st.store_cash_s_usd,st.store_cash_s_amt],['cash_m',st.store_cash_m_usd,st.store_cash_m_amt],['cash_l',st.store_cash_l_usd,st.store_cash_l_amt]];
   const gs=D.golfers.filter(g=>!g.retired&&'sml'.split('').some(u=>!((g.eq||{})[u])));
-  const gsel=gs.length?`<label class="field" for="stG"><span>Golfer</span><select id="stG" data-change="stG">${gs.map(g=>`<option value="${g.id}"${ui.stG===g.id?' selected':''}>${esc(g.name)}</option>`).join('')}</select></label>`:'';
-  const g0=gs.find(g=>g.id===ui.stG)||gs[0],sets=g0?'sml'.split('').filter(u=>!((g0.eq||{})[u])):[];
+  const g0=gs.find(g=>g.id===ui.stG)||gs[0],sets=g0?'sml'.split('').filter(u=>!((g0.eq||{})[u])):[],u0=sets.includes(ui.stU)?ui.stU:sets[0];
+  ui.stG=g0?g0.id:null;ui.stU=u0||null;
+  const AREA={s:'Short game',m:'Irons',l:'Long game'};
+  const gCard=g=>{const o=Math.round(ovr(g.sk));return `<button class="stg${g===g0?' on':''}" data-act="stPickG" data-v="${g.id}" aria-pressed="${g===g0}">${avatarO(g)}<span class="stgw"><b>${esc(g.name)}</b><span class="muted small">Age ${ageOf(g.yr)} \u00b7 ${T(g.tour).name}</span>${gearPips(g)}</span><span class="srovr" style="color:${barC(o)}">${o}<small>OVR</small></span></button>`;};
+  const uCard=u=>{const e=(g0.eq||{})[u]||0,ok=!e,v=Math.round(um(g0.sk,u));return `<button class="stu${ok&&u===u0?' on':''}" data-act="stPickU" data-v="${u}"${ok?'':' disabled'} aria-pressed="${ok&&u===u0}"><b>${EQN[u]}</b><span class="muted small">Helps his ${AREA[u]} (<b style="color:${barC(v)}">${v}</b>)</span><span class="stlv">${ok?`${pips(0,3)} <span class="muted small">${EQL[0]}</span> \u2192 ${pips(2,3)} <b>${EQL[2]}</b>`:`${pips(e,3)} <span class="muted small">Already ${EQL[e]}</span>`}</span></button>`;};
+  const club=g0?`<h3 class="sth">1. Pick a golfer</h3><div class="stgs">${gs.map(gCard).join('')}</div>${D.golfers.filter(g=>!g.retired).length>gs.length?`<p class="muted small">Golfers whose clubs are all past stock aren\u2019t listed.</p>`:''}
+<h3 class="sth">2. Pick his clubs</h3><div class="stus">${'sml'.split('').map(uCard).join('')}</div>
+<div class="stbuy"><span><b>${EQL[2]} ${EQN[u0].toLowerCase()}</b> for <b>${esc(g0.name)}</b><span class="muted small"> \u00b7 worth ${fmt$(EQC[0]+EQC[1])} in game cash</span></span><button class="btn primary" data-act="buy" data-v="clubs"${ui.busy?' disabled':''}>Buy for ${usd(st.store_clubs_usd)}</button></div>`:'<p class="muted small">All your golfers\u2019 clubs are already past stock.</p>';
   return `<section class="sec store" id="store"><h2>Packs</h2><p class="muted small">Pay with a card through Stripe. Everything you buy stays in the game: game cash and clubs can never be turned back into real money. All sales are final once delivered; see the <button class="linkbtn" data-act="go" data-v="terms">Terms of Use</button>.</p>
-<label class="chk"><input type="checkbox" id="st18"> I am 18 or older, or have a parent's or guardian's permission to buy.</label>
+<label class="chk"><input type="checkbox" id="st18" data-change="st18"${ui.st18?' checked':''}> I am 18 or older, or have a parent's or guardian's permission to buy.</label>
 <div class="storeg">${packs.map(([k,p,a])=>`<div class="sitem"><b class="money">${fmt$(a)}</b><span class="muted small">game cash</span><button class="btn sm primary" data-act="buy" data-v="${k}"${ui.busy?' disabled':''}>${usd(p)}</button></div>`).join('')}
-<div class="sitem wide"><b>Club pack</b><span class="muted small">One set of a golfer's clubs from stock up two levels, to ${EQL[2]} (normally ${fmt$(EQC[0]+EQC[1])}).</span>${g0?`<div class="row offrow">${gsel}<label class="field" for="stU"><span>Clubs</span><select id="stU">${sets.map(u=>`<option value="${u}">${EQN[u]}</option>`).join('')}</select></label></div><button class="btn sm primary" data-act="buy" data-v="clubs"${ui.busy?' disabled':''}>${usd(st.store_clubs_usd)}</button>`:'<p class="muted small">All your golfers\u2019 clubs are already past stock.</p>'}</div></div>${flash()}</section>`;}
+<div class="sitem wide"><b>Club pack</b><span class="muted small">Takes one set of a golfer's clubs from ${EQL[0]} straight to ${EQL[2]}, two upgrades in one. The clubs stay with him if he's sold.</span>${club}</div></div>${flash()}</section>`;}
 function storePage(){const on=S().store_on;
   return `<section class="intro"><p class="eyebrow">Pro shop</p><h1>Store</h1><p class="lede">Game cash for your bank and club packs for your golfers, paid by card through Stripe.</p></section>${ui.err||ui.msg?`<section class="sec">${flash()}${ui.msg?`<p class="hand">${esc(ui.msg)}</p>`:''}</section>`:''}${on?storeHTML():`<section class="sec"><p class="muted">The store is closed right now.${D.me.is_admin?' Turn on <b>Store open</b> in Admin to open it.':''}</p></section>`}`;}
 function booksHTML(){loadBooks();const B=ui.books;
@@ -1815,8 +1821,10 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   if(a==='rnOpen'){ui.rn=v;ui.err=null;return keepScroll(render);}
   if(a==='rnX'){ui.rn=null;ui.err=null;return keepScroll(render);}
   if(a==='rnOk')return act('renameGolfer',{id:v,name:val('rnName')},()=>{ui.rn=null;});
+  if(a==='stPickG'){ui.stG=v;ui.stU=null;return keepScroll(render);}
+  if(a==='stPickU'){ui.stU=v;return keepScroll(render);}
   if(a==='buy'){const k18=document.getElementById('st18');if(!k18||!k18.checked){ui.err='Please tick the box to confirm you are 18 or older, or have permission.';return keepScroll(render);}
-    const q={p:v,ok18:true};if(v==='clubs'){const gi=document.getElementById('stG'),ui2=document.getElementById('stU');q.id=gi?gi.value:(D.golfers.find(g=>!g.retired)||{}).id;q.u=ui2?ui2.value:'';}
+    const q={p:v,ok18:true};if(v==='clubs'){q.id=ui.stG||'';q.u=ui.stU||'';}
     return act('checkout',q,r=>{if(r&&r.url)location.href=r.url;});}
   if(a==='tAccept'){const ag=document.getElementById('tAgree'),a13=document.getElementById('tAge');if(!ag||!ag.checked||!a13||!a13.checked){ui.err='Tick both boxes to continue.';return render();}
     return act('acceptTerms',{v:TERMS_V,agree:true,age13:true},()=>{ui.view='stable';});}
@@ -1890,7 +1898,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
 document.addEventListener('change',ev=>{const n=ev.target,c=n.dataset&&n.dataset.change;
   if(n.id==='gname'||n.id==='gcountry'||n.id==='gcollege')keepPros();
   if(!c)return;const g=G();
-  if(c==='stG'){ui.stG=n.value;return keepScroll(render);}
+  if(c==='st18'){ui.st18=n.checked;return;}
   if(c==='gpick'){ui.sel=n.value;ui.msg='';ui.err='';ui.confirm=null;return render();}
   if(c==='pushPref'){pushPref(n.dataset.v,n.checked);return;}
   if(c==='giftTo'){ui.gift={id:n.dataset.v,to:n.value};return keepScroll(render);}
