@@ -640,3 +640,8 @@ b.neg{color:var(--bad)}
 .tacc{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
 .tacc .chk,.store .chk{display:flex;gap:8px;align-items:flex-start;line-height:1.35}
 .tacc .chk input,.store .chk input{margin-top:3px;width:18px;height:18px;flex:none}
+/* club and caddy levels on roster cards */
+.gpips{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:.75rem;color:var(--muted)}
+.gpips span{display:inline-flex;align-items:center;gap:4px}
+.gpips .pips{gap:2px}.gpips .pips i{width:8px;height:8px;border-width:1.5px}
+.shop .item .pips{margin:2px 0}
