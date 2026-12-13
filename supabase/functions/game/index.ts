@@ -236,7 +236,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
       mode: 'payment', 'line_items[0][quantity]': '1', 'line_items[0][price_data][currency]': 'usd',
       'line_items[0][price_data][unit_amount]': String(cents), 'line_items[0][price_data][product_data][name]': name,
       'line_items[0][price_data][product_data][description]': 'Range Rat in-game item. It stays in the game and can never be exchanged for real money.',
-      success_url: `${SITE}?store=ok#books`, cancel_url: `${SITE}?store=cancel#books`, client_reference_id: uid, 'metadata[p]': pid,
+      success_url: `${SITE}?store=ok#store`, cancel_url: `${SITE}?store=cancel#store`, client_reference_id: uid, 'metadata[p]': pid,
     });
     const r = await fetch('https://api.stripe.com/v1/checkout/sessions', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: form });
     const j = await r.json().catch(() => ({}));

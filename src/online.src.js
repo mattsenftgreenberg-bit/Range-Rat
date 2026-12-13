@@ -119,7 +119,7 @@ async function load(light){
 function nav(){
   const n=document.getElementById('nav');if(!n)return;
   if(!D.me||ui.view==='auth'){n.innerHTML='';return;}
-  const nOff=offNeeds(),tabs=[['stable',nOff?`Roster · ${nOff}`:'Roster'],['range','Range'],['events','Events'],['standings','Standings'],['market','Market'],['search','Search'],['books','Books'],['news','News'],['league','League'],['guide','How it works']].concat(D.me.is_admin?[['admin','Admin']]:[]);
+  const nOff=offNeeds(),tabs=[['stable',nOff?`Roster · ${nOff}`:'Roster'],['range','Range'],['events','Events'],['standings','Standings'],['market','Market'],['search','Search'],...(S().store_on||D.me.is_admin?[['store','Store']]:[]),['books','Books'],['news','News'],['league','League'],['guide','How it works']].concat(D.me.is_admin?[['admin','Admin']]:[]);
   n.innerHTML=`<span class="cash${D.me.cash<0?' red':''}">${fmt$(D.me.cash)}</span>`+tabs.map(([v,l])=>`<button class="btn sm${ui.view===v||(v==='league'&&ui.view==='mgr')||(v==='events'&&ui.view==='board')||(v==='stable'&&ui.view==='golfer')||(v==='search'&&ui.view==='player'&&ui.from==='search')?' on':''}" data-act="go" data-v="${v}">${l}</button>`).join('')+`<button class="btn sm" data-act="signOut">Sign out</button>`;
 }
 function flash(){return `${ui.err?`<p class="under" role="alert">${esc(ui.err)}</p>`:''}`;}
@@ -263,6 +263,7 @@ ${own.length||cown.length?`<section class="sec mine-list"><h2>Your listings</h2>
  ${cl.length?`<div class="cgrid">${cl.map(c=>{const o=c.cr.o||{s:0,m:0,l:0,x:0};return `<div class="ccard"><div class="chead"><b>${flagHTML(c.country)}${esc(c.name)}</b><span class="muted small">${c.manager_id?`Sold by ${esc(c.stable||'a manager')} <span class="tag">Manager</span>`:esc(c.stable||'Computer coach')}</span></div><div class="cbars">${[['s','Short'],['m','Irons'],['l','Long'],['x','Head']].map(([u,l])=>`<span>${l}</span><span class="track"><i style="width:${o[u]||0}%;background:${barC(o[u]||0)}"></i></span><b>${o[u]??'\u2013'}</b>`).join('')}</div><p class="small">Coaching overall <b>${Math.round(coOvrC(o))}</b>. Lesson fee ${fmt$(c.cr.price)}; ${c.cr.given||0} lessons given. Worth about ${fmt$(coachValC(o))}.</p><div class="cfoot"><b>${fmt$(c.ask)}</b>${buyBtn(c,false,'Hire him')}</div></div>`;}).join('')}</div>`:'<p class="muted">No coaches for sale right now. A computer coach comes up for sale most hours.</p>'}</section>`;},
 guide:()=>guideHTML(),
 books:()=>booksHTML(),
+store:()=>storePage(),
 recap:()=>recapPage(),
 terms:()=>termsPage(),
 league:()=>leagueHTML(),
@@ -1511,13 +1512,15 @@ function storeHTML(){const st=S();if(!st.store_on)return '';
   const gs=D.golfers.filter(g=>!g.retired&&'sml'.split('').some(u=>!((g.eq||{})[u])));
   const gsel=gs.length?`<label class="field" for="stG"><span>Golfer</span><select id="stG" data-change="stG">${gs.map(g=>`<option value="${g.id}"${ui.stG===g.id?' selected':''}>${esc(g.name)}</option>`).join('')}</select></label>`:'';
   const g0=gs.find(g=>g.id===ui.stG)||gs[0],sets=g0?'sml'.split('').filter(u=>!((g0.eq||{})[u])):[];
-  return `<section class="sec store" id="store"><h2>Store</h2><p class="muted small">Pay with a card through Stripe. Everything you buy stays in the game: game cash and clubs can never be turned back into real money. All sales are final once delivered; see the <button class="linkbtn" data-act="go" data-v="terms">Terms of Use</button>.</p>
+  return `<section class="sec store" id="store"><h2>Packs</h2><p class="muted small">Pay with a card through Stripe. Everything you buy stays in the game: game cash and clubs can never be turned back into real money. All sales are final once delivered; see the <button class="linkbtn" data-act="go" data-v="terms">Terms of Use</button>.</p>
 <label class="chk"><input type="checkbox" id="st18"> I am 18 or older, or have a parent's or guardian's permission to buy.</label>
 <div class="storeg">${packs.map(([k,p,a])=>`<div class="sitem"><b class="money">${fmt$(a)}</b><span class="muted small">game cash</span><button class="btn sm primary" data-act="buy" data-v="${k}"${ui.busy?' disabled':''}>${usd(p)}</button></div>`).join('')}
 <div class="sitem wide"><b>Club pack</b><span class="muted small">One set of a golfer's clubs from stock up two levels, to ${EQL[2]} (normally ${fmt$(EQC[0]+EQC[1])}).</span>${g0?`<div class="row offrow">${gsel}<label class="field" for="stU"><span>Clubs</span><select id="stU">${sets.map(u=>`<option value="${u}">${EQN[u]}</option>`).join('')}</select></label></div><button class="btn sm primary" data-act="buy" data-v="clubs"${ui.busy?' disabled':''}>${usd(st.store_clubs_usd)}</button>`:'<p class="muted small">All your golfers\u2019 clubs are already past stock.</p>'}</div></div>${flash()}</section>`;}
+function storePage(){const on=S().store_on;
+  return `<section class="intro"><p class="eyebrow">Pro shop</p><h1>Store</h1><p class="lede">Game cash for your bank and club packs for your golfers, paid by card through Stripe.</p></section>${ui.err||ui.msg?`<section class="sec">${flash()}${ui.msg?`<p class="hand">${esc(ui.msg)}</p>`:''}</section>`:''}${on?storeHTML():`<section class="sec"><p class="muted">The store is closed right now.${D.me.is_admin?' Turn on <b>Store open</b> in Admin to open it.':''}</p></section>`}`;}
 function booksHTML(){loadBooks();const B=ui.books;
   const intro=`<section class="intro"><p class="eyebrow">${esc(D.me.name)}</p><h1>Books</h1><p class="lede">Every dollar you've spent on your golfers and every dollar they've brought in, golfer by golfer, with the full ledger underneath.</p></section>`;
-  if(!B)return intro+storeHTML()+'<section class="sec"><p class="muted">Loading your books…</p></section>';
+  if(!B)return intro+'<section class="sec"><p class="muted">Loading your books…</p></section>';
   if(B.err)return intro+`<section class="sec"><p class="hand">Couldn't load the ledger: ${esc(B.err)}</p></section>`;
   const by={};B.rows.forEach(r=>{(by[r.golfer_id||'none']??=[]).push(r);});
   const ids=Object.keys(by).filter(k=>k!=='none'&&B.gs[k]);
@@ -1537,7 +1540,7 @@ function booksHTML(){loadBooks();const B=ui.books;
   const ledger=`<section class="sec"><h2>Ledger${g1?` · ${esc(g1.name)}`:''}</h2><div class="row" style="justify-content:flex-start;flex-wrap:wrap">${BKK.map(([v,l])=>`<button class="btn sm${k===v?' on':''}" data-act="bkk" data-v="${v}">${l}</button>`).join('')}</div>
   ${L.length?`<div class="scroll tall"><table class="tbl bk-led"><thead><tr><th>When</th>${sel?'':'<th>Golfer</th>'}<th>What</th><th>Details</th><th class="num">Amount</th></tr></thead><tbody>${L.slice(0,lim).map(r=>{const g=r.golfer_id&&B.gs[r.golfer_id];return `<tr><td class="small nowrap">${new Date(r.at).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/New_York'})}</td>${sel?'':`<td class="small">${g?`<button class="linkbtn" data-act="bkg" data-v="${g.id}">${esc(g.name)}</button>`:'<span class="muted">–</span>'}</td>`}<td class="small">${esc(bkLabel(r))}</td><td class="small">${esc(r.note||'')}</td><td class="num">${bkMoney(r.amount,true)}</td></tr>`;}).join('')}</tbody></table></div>
   <p class="muted small">${L.length>lim?`Showing the latest ${lim} of ${L.length}. <button class="linkbtn" data-act="bkmore">Show more</button>`:`${L.length} line${L.length===1?'':'s'}.`} Total ${bkMoney(L.reduce((a,r)=>a+r.amount,0),true)}.</p>`:'<p class="muted">Nothing here yet.</p>'}</section>`;
-  return intro+(ui.bkg?'':storeHTML())+card+tbl+ledger;}
+  return intro+card+tbl+ledger;}
 /* ---------- your results: every finished event your golfers played, at a glance ---------- */
 async function loadRes(force){if(ui.resL||(!force&&ui.res&&Date.now()-ui.res.at<45000))return;ui.resL=true;
   const {data,error}=await SB.rpc('my_results',{since:new Date(Date.now()-36*36e5).toISOString()});ui.resL=false;
