@@ -1217,6 +1217,8 @@ async function dailyIfDue(s: any, done: string[]) {
   await dailyRefresh(s, done);
   await rivalGear(done);
   await rivalTraining(s, done);
+  const { data: pr, error: pe } = await sb.rpc('prune_history');
+  done.push(pe ? `prune failed: ${pe.message}` : `pruned ${JSON.stringify(pr)}`);
 }
 function weakest(g: any) { return 'smlx'.split('').sort((a, b) => E.um(g.sk, a) - E.um(g.sk, b))[0]; }
 async function dailyRefresh(s: any, done: string[]) {
