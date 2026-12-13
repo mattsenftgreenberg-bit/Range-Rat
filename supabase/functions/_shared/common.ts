@@ -179,7 +179,7 @@ export async function addNews(mid: string, lines: string[], kind?: string) {
 export const VAPID_PUBLIC = 'BGGLq5kN-J0Gpv8v_GJzKQs1I1lRBaMnZrGxs4UzCYhlthPXoWoIg-h16H610fGlPbHilqMLmmXRbTgjX9r-zZg';
 // the version of the Terms of Use every manager must accept (change it when the terms change, and everyone accepts again)
 export const TERMS_V = '2026-12-10';
-export const SITE = 'https://mattsenftgreenberg-bit.github.io/Range-Rat/';
+export const SITE = 'https://playrangerat.com/';
 const PUSH_DEF: Record<string, boolean> = { offers: true, watch: true, results: false, start: true, recap: true, announce: true };
 const PUSH_TITLE: Record<string, [string, string]> = {
   offers: ['Range Rat: offers', '#stable'], watch: ['Range Rat: watch list', '#market'],
