@@ -1742,7 +1742,7 @@ function srMatch(){const f=ui.sr,q=f.q.trim().toLowerCase(),num=v=>v===''||v==nu
   let r=(ui.srAll||[]).filter(g=>(!q||g._n.includes(q))&&(!f.tour||g.tour===f.tour)&&(a0==null||g._a>=a0)&&(a1==null||g._a<=a1)
     &&(f.own!=='mine'||g.manager_id===D.user.id)&&(f.own!=='players'||(g.manager_id&&g.manager_id!==D.user.id))&&(f.own!=='rivals'||(!g.manager_id&&g.stable))&&(f.own!=='sale'||g.ask)
     &&(mo==null||g._o>=mo)&&'smlx'.split('').every(u=>ms[u]==null||g['_'+u]>=ms[u]));
-  const k=f.sort;r.sort(k==='name'?(a,b)=>a.name.localeCompare(b.name):k==='young'?(a,b)=>a._a-b._a||b._o-a._o:k==='old'?(a,b)=>b._a-a._a||b._o-a._o:(a,b)=>b['_'+k]-a['_'+k]);
+  const k=f.sort;r.sort(k==='name'?(a,b)=>a.name.localeCompare(b.name):k==='young'?(a,b)=>a._a-b._a||b._o-a._o:k==='old'?(a,b)=>b._a-a._a||b._o-a._o:(a,b)=>{const f=k==='ovr'?'_o':'_'+k;return b[f]-a[f]||b._o-a._o;});
   return r;}
 function srRes(){if(!ui.srAll)return `<p class="muted">${ui.srErr?esc(ui.srErr):'Loading every golfer…'}</p>`;
   const r=srMatch(),f=ui.sr,sh=r.slice(0,f.n),c=v=>`<b style="color:${barC(v)}">${Math.round(v)}</b>`;
