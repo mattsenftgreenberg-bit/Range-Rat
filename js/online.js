@@ -145,8 +145,8 @@ async function load(light){
 function nav(){
   const n=document.getElementById('nav');if(!n)return;
   if(!D.me||ui.view==='auth'){n.innerHTML='';return;}
-  const nOff=offNeeds(),tabs=[['stable',nOff?`Roster · ${nOff}`:'Roster'],['range','Range'],['events','Events'],['standings','Standings'],['market','Market'],['books','Books'],['news','News'],['league','League'],['guide','How it works']].concat(D.me.is_admin?[['admin','Admin']]:[]);
-  n.innerHTML=`<span class="cash${D.me.cash<0?' red':''}">${fmt$(D.me.cash)}</span>`+tabs.map(([v,l])=>`<button class="btn sm${ui.view===v||(v==='league'&&ui.view==='mgr')||(v==='events'&&ui.view==='board')||(v==='stable'&&ui.view==='golfer')?' on':''}" data-act="go" data-v="${v}">${l}</button>`).join('')+`<button class="btn sm" data-act="signOut">Sign out</button>`;
+  const nOff=offNeeds(),tabs=[['stable',nOff?`Roster · ${nOff}`:'Roster'],['range','Range'],['events','Events'],['standings','Standings'],['market','Market'],['search','Search'],['books','Books'],['news','News'],['league','League'],['guide','How it works']].concat(D.me.is_admin?[['admin','Admin']]:[]);
+  n.innerHTML=`<span class="cash${D.me.cash<0?' red':''}">${fmt$(D.me.cash)}</span>`+tabs.map(([v,l])=>`<button class="btn sm${ui.view===v||(v==='league'&&ui.view==='mgr')||(v==='events'&&ui.view==='board')||(v==='stable'&&ui.view==='golfer')||(v==='search'&&ui.view==='player'&&ui.from==='search')?' on':''}" data-act="go" data-v="${v}">${l}</button>`).join('')+`<button class="btn sm" data-act="signOut">Sign out</button>`;
 }
 function flash(){return `${ui.err?`<p class="under" role="alert">${esc(ui.err)}</p>`:''}`;}
 const V={
@@ -294,6 +294,7 @@ terms:()=>termsPage(),
 league:()=>leagueHTML(),
 mgr:()=>mgrHTML(),
 player:()=>playerHTML(),
+search:()=>searchHTML(),
 news:()=>newsHTML(),
 admin(){const s=S();
   return `<section class="intro"><p class="eyebrow">Admin</p><h1>World settings</h1><p class="lede">Changes apply from the next clock tick. Money settings apply to events scheduled after the change. Every change is logged.</p></section>
@@ -1726,7 +1727,37 @@ async function loadPlayer(id){ui.pl=null;ui.rep=null;const {data}=await SB.from(
   if(data&&!data.retired){try{const r=await call('report',{id});ui.rep=r.report;}catch(e){ui.rep={err:e.message};}}
   if(ui.view==='player')render();}
 function scoringAvg(s){return s&&s.rounds?s.par/s.rounds:null;}
-function playerHTML(){const g=ui.pl;const back=ui.from==='mgr'&&ui.mid?`<button class="btn sm" data-act="mgr" data-v="${ui.mid}">← ${esc((ui.mgr&&ui.mgr.name)||'Roster')}</button>`:`<button class="btn sm" data-act="go" data-v="${ui.from||'market'}">← ${{events:'Events',league:'League',standings:'Standings',news:'News',stable:'Roster'}[ui.from]||'Market'}</button>`;
+/* ---------- player search: every active golfer, filtered by name, tour, age, owner and ratings ---------- */
+const SR0={q:'',tour:'',amin:'',amax:'',own:'',ovr:'',s:'',m:'',l:'',x:'',sort:'ovr',n:50};
+async function loadSearch(force){
+  if(!ui.sr)ui.sr={...SR0};
+  if(ui.srAll&&!force&&Date.now()-ui.srAt<5*60e3)return;
+  ui.srL=true;const out=[];
+  for(let i=0;i<20;i++){const {data,error}=await SB.from('golfers').select('id,name,country,manager_id,stable,sk,yr,tour,college,color,ask,eq').eq('retired',false).order('id').range(i*1000,i*1000+999);
+    if(error){ui.srErr=error.message;break;}out.push(...(data||[]));if(!data||data.length<1000)break;}
+  ui.srAll=out.map(g=>({...g,_o:ovr(g.sk),_s:um(g.sk,'s'),_m:um(g.sk,'m'),_l:um(g.sk,'l'),_x:um(g.sk,'x'),_a:ageOf(g.yr),_n:g.name.toLowerCase()}));
+  ui.srAt=Date.now();ui.srL=false;if(ui.view==='search')render();
+}
+function srMatch(){const f=ui.sr,q=f.q.trim().toLowerCase(),num=v=>v===''||v==null?null:+v,mo=num(f.ovr),ms={s:num(f.s),m:num(f.m),l:num(f.l),x:num(f.x)},a0=num(f.amin),a1=num(f.amax);
+  let r=(ui.srAll||[]).filter(g=>(!q||g._n.includes(q))&&(!f.tour||g.tour===f.tour)&&(a0==null||g._a>=a0)&&(a1==null||g._a<=a1)
+    &&(f.own!=='mine'||g.manager_id===D.user.id)&&(f.own!=='players'||(g.manager_id&&g.manager_id!==D.user.id))&&(f.own!=='rivals'||(!g.manager_id&&g.stable))&&(f.own!=='sale'||g.ask)
+    &&(mo==null||g._o>=mo)&&'smlx'.split('').every(u=>ms[u]==null||g['_'+u]>=ms[u]));
+  const k=f.sort;r.sort(k==='name'?(a,b)=>a.name.localeCompare(b.name):k==='young'?(a,b)=>a._a-b._a||b._o-a._o:k==='old'?(a,b)=>b._a-a._a||b._o-a._o:(a,b)=>b['_'+k]-a['_'+k]);
+  return r;}
+function srRes(){if(!ui.srAll)return `<p class="muted">${ui.srErr?esc(ui.srErr):'Loading every golfer…'}</p>`;
+  const r=srMatch(),f=ui.sr,sh=r.slice(0,f.n),c=v=>`<b style="color:${barC(v)}">${Math.round(v)}</b>`;
+  return `<p class="muted small">${r.length} golfer${r.length===1?'':'s'} found${r.length>sh.length?`, showing the first ${sh.length}`:''}.</p>`+(sh.length?`<div class="srlist">${sh.map(g=>`<button class="srrow" data-act="player" data-v="${g.id}">${avatarO(g)}<span class="srwho"><b>${flagHTML(g.country)}${esc(g.name)}</b><span class="muted small">Age ${g._a} · ${T(g.tour).name}</span><span class="muted small">${g.manager_id===D.user.id?'Your roster':esc(g.stable||'Tour regular')}${g.ask?` · <span class="srsale">For sale ${fmt$(g.ask)}</span>`:''}</span></span><span class="srovr">${Math.round(g._o)}<small>OVR</small></span><span class="srsk"><span>SG ${c(g._s)}</span><span>IR ${c(g._m)}</span><span>LG ${c(g._l)}</span><span>MS ${c(g._x)}</span></span></button>`).join('')}</div>`:'')+(r.length>sh.length?`<button class="btn sm" data-act="srMore">Show 50 more</button>`:'');}
+function searchHTML(){if(!ui.sr)ui.sr={...SR0};if(!ui.srAll&&!ui.srL)setTimeout(()=>loadSearch(),0);const f=ui.sr,num=(id,l,ph)=>`<label class="field"><span>${l}</span><input data-sr="${id}" type="number" inputmode="numeric" min="0" max="99" placeholder="${ph||'Any'}" value="${esc(String(f[id]))}"></label>`,sel=(id,l,opts)=>`<label class="field"><span>${l}</span><select data-sr="${id}">${opts.map(([v,t])=>`<option value="${v}"${f[id]===v?' selected':''}>${t}</option>`).join('')}</select></label>`;
+  return `<section class="intro"><p class="eyebrow">Scouting</p><h1>Player search</h1><p class="lede">Find golfers on any tour by name, age, owner and ratings. Rating boxes are minimums: put 75 in Irons to see only golfers with irons of 75 or better. Tap a golfer for his page.</p></section>
+<section class="sec"><div class="srform"><label class="field srq"><span>Name</span><input data-sr="q" type="text" enterkeyhint="search" placeholder="Any part of his name" value="${esc(f.q)}" autocomplete="off"></label>
+${sel('tour','Tour',[['','All tours'],...TORDER_ON.map(t=>[t,T(t).name])])}${sel('own','Owner',[['','Anyone'],['mine','My roster'],['players','Other managers'],['rivals','Rival rosters'],['sale','For sale only']])}
+${num('amin','Age from')}${num('amax','Age to')}${num('ovr','Overall')}${num('s','Short game')}${num('m','Irons')}${num('l','Long game')}${num('x','Miscellaneous')}
+${sel('sort','Sort by',[['ovr','Overall'],['s','Short game'],['m','Irons'],['l','Long game'],['x','Miscellaneous'],['young','Youngest'],['old','Oldest'],['name','Name']])}</div>
+<div class="row" style="justify-content:flex-start"><button class="btn sm" data-act="srClear">Clear filters</button></div></section>
+<section class="sec" id="srres">${srRes()}</section>`;}
+function srUpd(){const el=document.getElementById('srres');if(el)el.innerHTML=srRes();}
+document.addEventListener('input',ev=>{const n=ev.target,k=n.dataset&&n.dataset.sr;if(!k||!ui.sr)return;ui.sr[k]=n.value;ui.sr.n=50;srUpd();});
+function playerHTML(){const g=ui.pl;const back=ui.from==='mgr'&&ui.mid?`<button class="btn sm" data-act="mgr" data-v="${ui.mid}">← ${esc((ui.mgr&&ui.mgr.name)||'Roster')}</button>`:`<button class="btn sm" data-act="go" data-v="${ui.from||'market'}">← ${{events:'Events',league:'League',standings:'Standings',news:'News',stable:'Roster',search:'Search'}[ui.from]||'Market'}</button>`;
   if(!g)return `<section class="sec">${back}<p class="muted">Loading his file…</p></section>`;
   const val=gVal(g),mineG=g.manager_id===D.user.id,full=!roomFor(g),sa=scoringAvg(g.stats),R=ui.rep;
   const seasons=(g.seasons||[]).slice().reverse();
@@ -1757,10 +1788,12 @@ function render(){nav();const v=document.getElementById('view');const f=D.user&&
   if(ui.view==='board'&&ui.mpw&&document.getElementById('mcv')){mFit();if(ui.ma&&ui.ma.key===ui.mpw){mHUD();mSide();mPaintFeed();}mpSync();}
   const af=document.getElementById('authForm');if(af)af.onsubmit=ev=>{ev.preventDefault();submitAuth();};}
 document.addEventListener('toggle',ev=>{const d=ev.target;if(d&&d.matches&&d.matches('details.resev')){(ui.resOpen??={})[d.dataset.rid]=d.open;}},true);
-function go(v){if(v==='league')ui.league=null;const pv=ui.view;ui.view=v;if(v==='events')loadRes(true);if(v==='news')ui.nf='all';ui.err='';ui.msg='';ui.confirm=null;if(v!=='board'){ui.ev=null;ui.board=null;ui.watch=null;}if(v==='market')ui.wl=null;if(['news','market','range','golfer','stable','player'].includes(v)&&D.user&&D.me&&!ui.busy)setTimeout(()=>load(true).then(()=>{if(ui.view===v)keepScroll(render);}).catch(()=>{}),0);if(v==='books'){ui.bkg=null;ui.bkk='all';ui.bklim=100;loadBooks(true);}if(v==='standings'){ui.stand=null;if(pv!=='player')ui.sseason=null;}render();window.scrollTo(0,0);}
+function go(v){if(v==='league')ui.league=null;const pv=ui.view;ui.view=v;if(v==='events')loadRes(true);if(v==='news')ui.nf='all';ui.err='';ui.msg='';ui.confirm=null;if(v!=='board'){ui.ev=null;ui.board=null;ui.watch=null;}if(v==='market')ui.wl=null;if(v==='search')loadSearch();if(['news','market','range','golfer','stable','player'].includes(v)&&D.user&&D.me&&!ui.busy)setTimeout(()=>load(true).then(()=>{if(ui.view===v)keepScroll(render);}).catch(()=>{}),0);if(v==='books'){ui.bkg=null;ui.bkk='all';ui.bklim=100;loadBooks(true);}if(v==='standings'){ui.stand=null;if(pv!=='player')ui.sseason=null;}render();window.scrollTo(0,0);}
 const val=id=>{const n=document.getElementById(id);return n?n.value:'';};
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,v=b.dataset.v;
   if(a==='go')return go(v);
+  if(a==='srMore'){ui.sr.n+=50;return srUpd();}
+  if(a==='srClear'){ui.sr={...SR0};return render();}
   if(a==='player'){ui.from=ui.view==='player'?ui.from:ui.view;ui.pid=v;ui.view='player';ui.err='';ui.msg='';render();window.scrollTo(0,0);loadPlayer(v);return;}
   if(a==='authMode'){ui.auth={...ui.auth,mode:v,msg:'',err:false};return render();}
   if(a==='signOut')return signOut();
