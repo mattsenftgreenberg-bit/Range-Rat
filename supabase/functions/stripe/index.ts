@@ -23,6 +23,21 @@ async function fulfil(id: string) {
     await addNews(p.manager_id, [`Thanks for your purchase: ${fmt$(p.amt)} has been added to your bank.`]);
     return;
   }
+  if (p.product === 'bundle') {
+    // every set of clubs and the caddy up to level 2 (never down), plus the cash; anything that can't be fitted is paid in game cash at shop prices
+    const { data: g } = await sb.from('golfers').select('id,name,manager_id,retired,eq').eq('id', p.golfer_id).maybeSingle();
+    const mine = g && g.manager_id === p.manager_id && !g.retired, eq = { ...((mine && g.eq) || {}) };
+    let credit = 0;
+    for (const k of ['s', 'm', 'l', 'x']) {
+      const lvl = eq[k] || 0;
+      if (!mine) credit += EQC[0] + EQC[1]; else if (lvl < 2) eq[k] = 2;
+    }
+    if (mine) await sb.from('golfers').update({ eq }).eq('id', g.id);
+    const total = (p.amt || 0) + credit;
+    await cash(p.manager_id, total, 'purchase', `Store: full bag pack${mine ? ` for ${g.name}` : ''}${credit ? ` (includes ${fmt$(credit)} credit)` : ''}`, true, mine ? g.id : null);
+    await addNews(p.manager_id, [mine ? `Thanks for your purchase: ${g.name} has new clubs and a new caddy, and ${fmt$(p.amt || 0)} is in your bank.` : `Thanks for your purchase. That golfer is no longer on your roster, so ${fmt$(total)} has been added to your bank instead.`]);
+    return;
+  }
   if (p.product === 'clubs') {
     const { data: g } = await sb.from('golfers').select('id,name,manager_id,retired,eq').eq('id', p.golfer_id).maybeSingle();
     const u = p.area, lvl = g?.eq?.[u] || 0;

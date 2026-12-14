@@ -671,3 +671,8 @@ b.neg{color:var(--bad)}
 .stbuy{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;width:100%;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .stbuy>span{min-width:0}
 .stg .srovr{align-self:center}
+/* store: full bag pack */
+.sitem.bundle{border:2px solid var(--good);position:relative}
+.bgrows{display:flex;flex-direction:column;gap:6px;width:100%;margin-top:10px}
+.bgrow{display:flex;flex-direction:column;gap:2px;align-items:flex-start}
+.stg>.srovr{align-self:center!important}

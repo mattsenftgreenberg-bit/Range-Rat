@@ -221,15 +221,21 @@ const A: Record<string, (c: any) => Promise<any>> = {
       cash_m: { usd: s.store_cash_m_usd, amt: s.store_cash_m_amt, name: `${fmt$(s.store_cash_m_amt)} in game cash` },
       cash_l: { usd: s.store_cash_l_usd, amt: s.store_cash_l_amt, name: `${fmt$(s.store_cash_l_amt)} in game cash` },
       clubs: { usd: s.store_clubs_usd, amt: 0, name: 'Club pack' },
+      bundle: { usd: s.store_bundle_usd, amt: s.store_bundle_cash, name: 'Full bag pack' },
     };
     const pid = String(b.p), pr = P[pid];
-    if (!pr || !(pr.usd >= 0.5) || (pid !== 'clubs' && !(pr.amt > 0))) no('That item isn\'t for sale.');
+    if (!pr || !(pr.usd >= 0.5) || (pid.startsWith('cash_') && !(pr.amt > 0))) no('That item isn\'t for sale.');
     let gid: string | null = null, u: string | null = null, name = pr.name;
     if (pid === 'clubs') {
       const g = await myGolfer(uid, b.id); u = String(b.u);
       if (!['s', 'm', 'l'].includes(u)) no('Pick a set of clubs.');
       if ((g.eq?.[u] || 0) !== 0) no('A club pack is for a set that\'s still stock.');
       gid = g.id; name = `Club pack: ${g.name}'s ${({ s: 'wedges and putter', m: 'irons', l: 'driver and woods' } as any)[u]}, stock to Tour issue`;
+    }
+    if (pid === 'bundle') {
+      const g = await myGolfer(uid, b.id);
+      if (!['s', 'm', 'l', 'x'].some((k) => (g.eq?.[k] || 0) < 2)) no('His clubs and caddy are already at Tour issue or better.');
+      gid = g.id; name = `Full bag pack: ${g.name}'s clubs and caddy to level 2, plus ${fmt$(pr.amt || 0)} game cash`;
     }
     const cents = Math.round(pr.usd * 100);
     const form = new URLSearchParams({
