@@ -270,12 +270,14 @@ league:()=>leagueHTML(),
 mgr:()=>mgrHTML(),
 player:()=>playerHTML(),
 search:()=>searchHTML(),
+bug:()=>bugHTML(),
 news:()=>newsHTML(),
 admin(){const s=S();
   return `<section class="intro"><p class="eyebrow">Admin</p><h1>World settings</h1><p class="lede">Changes apply from the next clock tick. Money settings apply to events scheduled after the change. Every change is logged.</p></section>
 <section class="sec">${flash()}${ui.msg?`<p class="hand">${esc(ui.msg)}</p>`:''}<div class="shop">${Object.keys(DEFAULTS).map(k=>`<div class="item"><b>${SETN[k]}</b><span class="muted small">Default ${esc(JSON.stringify(DEFAULTS[k]))}</span><input type="text" id="set_${k}" value="${esc(Array.isArray(s[k])?s[k].join(', '):s[k])}"><button class="btn sm" data-act="aset" data-v="${k}">Save</button></div>`).join('')}</div></section>
 <section class="sec"><h2>Announcement</h2><p class="muted small">Shows as a banner at the top of everyone's game until they dismiss it, goes into everyone's News, and sends an alert to anyone who has announcement alerts on.${D.world&&D.world.meta&&D.world.meta.announce?` Current: “${esc(D.world.meta.announce.t)}”`:''}</p><textarea id="annText" rows="3" maxlength="280" class="anntext" placeholder="e.g. New this week: Double Up events. Good luck!"></textarea><div class="row deal-b"><button class="btn sm primary" data-act="annPost">Post announcement</button><button class="btn sm" data-act="annClear">Clear banner</button></div></section>
 <section class="sec"><h2>Test event</h2><p class="muted small">Pays no money and no points. All managers' golfers on that tour are entered.</p><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><select id="tTour">${TORDER_ON.map(t=>`<option value="${t}">${T(t).name}</option>`).join('')}</select><label class="field" for="tMin"><span>Starts in (minutes)</span><input id="tMin" type="number" min="6" value="7"></label><button class="btn sm" data-act="atest">Create</button></div></section>
+<section class="sec"><h2>Problem reports</h2><p class="muted small">Players send these from the \u201cReport a problem\u201d link at the bottom of every page. A scheduled check looks at new ones twice a day.</p><button class="btn sm" data-act="abugs">Load</button>${ui.bugs?`<div class="scroll"><table class="tbl"><tbody>${ui.bugs.map(b=>`<tr><td class="small">${when(b.created_at)}<br>${esc(b.manager_name||'')}</td><td class="small">${esc(b.body)}${b.resolution?`<br><i class="muted">${esc(b.resolution)}</i>`:''}</td><td class="small"><b>${esc(b.status)}</b></td></tr>`).join('')||'<tr><td class="muted">No reports yet.</td></tr>'}</tbody></table></div>`:''}</section>
 <section class="sec"><h2>Change log</h2><button class="btn sm" data-act="alog">Load</button>${ui.log?`<div class="scroll"><table class="tbl"><tbody>${ui.log.map(l=>`<tr><td class="small">${when(l.at)}</td><td>${SETN[l.key]||l.key}</td><td class="small">${esc(JSON.stringify(l.old))} → ${esc(JSON.stringify(l.new))}</td></tr>`).join('')}</tbody></table></div>`:''}</section>`;},
 };
 const gVal=g=>g.val||valueOfC(g.sk,g.yr);
@@ -1735,6 +1737,14 @@ function srMatch(){const f=ui.sr,q=f.q.trim().toLowerCase(),num=v=>v===''||v==nu
 function srRes(){if(!ui.srAll)return `<p class="muted">${ui.srErr?esc(ui.srErr):'Loading every golfer…'}</p>`;
   const r=srMatch(),f=ui.sr,sh=r.slice(0,f.n),c=v=>`<b style="color:${barC(v)}">${Math.round(v)}</b>`;
   return `<p class="muted small">${r.length} golfer${r.length===1?'':'s'} found${r.length>sh.length?`, showing the first ${sh.length}`:''}.</p>`+(sh.length?`<div class="srlist">${sh.map(g=>`<button class="srrow" data-act="player" data-v="${g.id}">${avatarO(g)}<span class="srwho"><b>${flagHTML(g.country)}${esc(g.name)}</b><span class="muted small">Age ${g._a} · ${T(g.tour).name}</span><span class="muted small">${g.manager_id===D.user.id?'Your roster':esc(g.stable||'Tour regular')}${g.ask?` · <span class="srsale">For sale ${fmt$(g.ask)}</span>`:''}</span></span><span class="srovr">${Math.round(g._o)}<small>OVR</small></span><span class="srsk"><span>SG ${c(g._s)}</span><span>IR ${c(g._m)}</span><span>LG ${c(g._l)}</span><span>MS ${c(g._x)}</span></span></button>`).join('')}</div>`:'')+(r.length>sh.length?`<button class="btn sm" data-act="srMore">Show 50 more</button>`:'');}
+/* ---------- problem reports: the player describes it; recent errors and the page go along with it ---------- */
+var ERRS=[];function errPush(m){ERRS.push(`${new Date().toISOString().slice(11,19)} ${String(m).slice(0,280)}`);if(ERRS.length>12)ERRS.shift();}
+window.addEventListener('error',e=>errPush(`${e.message||'error'} @ ${(e.filename||'').split('/').pop()}:${e.lineno||''}`));
+window.addEventListener('unhandledrejection',e=>errPush(`promise: ${e.reason&&e.reason.message||e.reason}`));
+function bugHTML(){return `<section class="intro"><p class="eyebrow">Help</p><h1>Report a problem</h1><p class="lede">Something broken, confusing or wrong? Tell us what you were doing and what happened. Your report goes straight to the game's maintainers, along with the page you came from and any error the game noticed.</p></section>
+<section class="sec">${flash()}${ui.msg?`<p class="hand">${esc(ui.msg)}</p>`:''}<label class="field" for="bugBody"><span>What went wrong?</span><textarea id="bugBody" rows="6" maxlength="2000" placeholder="For example: I tapped Sign him on the Market and got a message about being 18 and couldn't sign him."></textarea></label>
+<p class="muted small">Sent from: ${esc(ui.bugFrom||'')}${ERRS.length?` \u00b7 ${ERRS.length} recent error${ERRS.length>1?'s':''} attached`:''}</p>
+<div class="row"><button class="btn primary" data-act="bugSend"${ui.busy?' disabled':''}>Send report</button><button class="btn" data-act="go" data-v="${esc(ui.bugBack||'stable')}">Back</button></div></section>`;}
 function searchHTML(){if(!ui.sr)ui.sr={...SR0};if(!ui.srAll&&!ui.srL)setTimeout(()=>loadSearch(),0);const f=ui.sr,num=(id,l,ph)=>`<label class="field"><span>${l}</span><input data-sr="${id}" type="number" inputmode="numeric" min="0" max="99" placeholder="${ph||'Any'}" value="${esc(String(f[id]))}"></label>`,sel=(id,l,opts)=>`<label class="field"><span>${l}</span><select data-sr="${id}">${opts.map(([v,t])=>`<option value="${v}"${f[id]===v?' selected':''}>${t}</option>`).join('')}</select></label>`;
   return `<section class="intro"><p class="eyebrow">Scouting</p><h1>Player search</h1><p class="lede">Find golfers on any tour by name, age, owner and ratings. Rating boxes are minimums: put 75 in Irons to see only golfers with irons of 75 or better. Tap a golfer for his page.</p></section>
 <section class="sec"><div class="srform"><label class="field srq"><span>Name</span><input data-sr="q" type="text" enterkeyhint="search" placeholder="Any part of his name" value="${esc(f.q)}" autocomplete="off"></label>
@@ -1768,9 +1778,10 @@ function applyRoute(){const h=decodeURIComponent(location.hash.slice(1));if(!h||
   if(v==='board'){if(!a)return false;ui.ev=a;ui.watch=b||null;ui.anim=null;ui.board=null;
     loadBoard().then(()=>{const e=evNow();if(e&&phase(e)==='open')return loadPreview(e).then(render);render();});}
   return true;}
-function render(){nav();const v=document.getElementById('view');const f=D.user&&D.me&&D.me.terms_v!==TERMS_V&&ui.view!=='loading'?V.terms:(V[ui.view]||V.loading);
+let lastErrShown='';
+function render(){if(ui.err&&ui.err!==lastErrShown&&typeof errPush==='function')errPush(`shown on ${ui.view}: ${ui.err}`);lastErrShown=ui.err||'';nav();const v=document.getElementById('view');const f=D.user&&D.me&&D.me.terms_v!==TERMS_V&&ui.view!=='loading'?V.terms:(V[ui.view]||V.loading);
   const r=route();if(r&&location.hash!==r)history.replaceState(null,'',r);
-  const a=document.activeElement,id=a&&a.id,val=a&&a.value;keepScroll(()=>{v.innerHTML=(D.user&&D.me?annBanner():'')+f();});
+  const a=document.activeElement,id=a&&a.id,val=a&&a.value;keepScroll(()=>{v.innerHTML=(D.user&&D.me?annBanner():'')+f()+(D.user&&D.me&&ui.view!=='bug'?`<p class="bugfoot"><button class="linkbtn" data-act="bugOpen">Report a problem</button></p>`:'');});
   if(id){const n=document.getElementById(id);if(n&&n!==a){n.focus();if(n.type==='text'&&val!==undefined)n.value=val;}}
   if(ui.view==='board'&&ui.watch&&document.getElementById('cv'))startLoop();
   if(ui.view==='board'&&ui.mpw&&document.getElementById('mcv')){mFit();if(ui.ma&&ui.ma.key===ui.mpw){mHUD();mSide();mPaintFeed();}mpSync();}
@@ -1779,6 +1790,9 @@ document.addEventListener('toggle',ev=>{const d=ev.target;if(d&&d.matches&&d.mat
 function go(v){if(v==='league')ui.league=null;const pv=ui.view;ui.view=v;if(v==='events')loadRes(true);if(v==='news')ui.nf='all';ui.err='';ui.msg='';ui.confirm=null;if(v!=='board'){ui.ev=null;ui.board=null;ui.watch=null;}if(v==='market')ui.wl=null;if(v==='search')loadSearch();if(['news','market','range','golfer','stable','player'].includes(v)&&D.user&&D.me&&!ui.busy)setTimeout(()=>load(true).then(()=>{if(ui.view===v)keepScroll(render);}).catch(()=>{}),0);if(v==='books'){ui.bkg=null;ui.bkk='all';ui.bklim=100;loadBooks(true);}if(v==='standings'){ui.stand=null;if(pv!=='player')ui.sseason=null;}render();window.scrollTo(0,0);}
 const val=id=>{const n=document.getElementById(id);return n?n.value:'';};
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,v=b.dataset.v;
+  if(a==='bugOpen'){ui.bugFrom=`${ui.view}${location.hash||''}`.slice(0,120);ui.bugBack=ui.view==='bug'?'stable':ui.view;return go('bug');}
+  if(a==='bugSend')return act('bugReport',{body:val('bugBody'),page:ui.bugFrom||'',device:`${navigator.userAgent} ${innerWidth}x${innerHeight}`.slice(0,200),v:(document.querySelector('script[src*="online.js"]')||{}).src?.split('v=')[1]||'',errors:ERRS.slice()},r=>{ui.msg=r&&r.msg||'Sent.';ERRS.length=0;});
+  if(a==='abugs')return act('adminBugs',{},r=>{ui.bugs=r.bugs;});
   if(a==='go')return go(v);
   if(a==='srMore'){ui.sr.n+=50;return srUpd();}
   if(a==='srClear'){ui.sr={...SR0};return render();}

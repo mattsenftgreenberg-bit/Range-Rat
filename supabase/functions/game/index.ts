@@ -548,6 +548,26 @@ const A: Record<string, (c: any) => Promise<any>> = {
     for (const m of (ms || []) as any[]) await addNews(m.id, [`Announcement: ${t}`], 'announce');
     return { msg: `Announced to ${(ms || []).length} managers.` };
   },
+  async bugReport({ uid, me, b }) {
+    const body = String(b.body ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, 2000);
+    if (body.length < 5) no('Tell us a little about what went wrong.');
+    const since = new Date(Date.now() - 864e5).toISOString();
+    const { count } = await sb.from('bug_reports').select('id', { count: 'exact', head: true }).eq('manager_id', uid).gte('created_at', since);
+    if ((count || 0) >= 5) no('Thanks, we have your reports from today. You can send more tomorrow.');
+    const errs = (Array.isArray(b.errors) ? b.errors : []).slice(-8).map((e: any) => String(e).slice(0, 300));
+    const { error } = await sb.from('bug_reports').insert({
+      manager_id: uid, manager_name: String(me.name || '').slice(0, 40), body,
+      page: String(b.page ?? '').slice(0, 120), device: String(b.device ?? '').slice(0, 200), app_v: String(b.v ?? '').slice(0, 40), errors: errs,
+    });
+    if (error) { console.error('bug report', error.message); no('Couldn\u2019t send that. Try again in a minute.'); }
+    const { data: admins } = await sb.from('managers').select('id').eq('is_admin', true);
+    for (const a of admins || []) await pushTo(a.id, 'announce', [`Problem report from ${me.name}: ${body.slice(0, 90)}`], { tag: 'bug' }).catch(() => {});
+    return { msg: 'Thanks! Your report was sent. We usually look at reports within half a day.' };
+  },
+  async adminBugs() {
+    const { data } = await sb.from('bug_reports').select('id,manager_name,created_at,body,page,status,resolution').order('created_at', { ascending: false }).limit(30);
+    return { bugs: data || [] };
+  },
   async pushTest({ uid }) {
     await pushTo(uid, 'announce', ['Alerts are working. You\u2019ll hear about the things you picked.']);
     return { msg: 'Test alert sent. It should arrive in a few seconds.' };

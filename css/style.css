@@ -676,3 +676,6 @@ b.neg{color:var(--bad)}
 .bgrows{display:flex;flex-direction:column;gap:6px;width:100%;margin-top:10px}
 .bgrow{display:flex;flex-direction:column;gap:2px;align-items:flex-start}
 .stg>.srovr{align-self:center!important}
+/* report a problem */
+.bugfoot{text-align:center;margin:28px 0 8px;font-size:.85rem}
+#bugBody{width:100%;box-sizing:border-box;min-height:120px;font:inherit;padding:10px;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit}
