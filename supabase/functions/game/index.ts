@@ -8,6 +8,24 @@ import {
 
 class Oops extends Error {}
 function no(m: string): never { throw new Oops(m); }
+// Guests (anonymous accounts) play normally but can't move money or golfers to or from other managers,
+// so throwaway accounts can't be farmed for starting cash. Saving the account with an email lifts this.
+const GUEST_MSG = 'Guest rosters can\u2019t trade with other managers or use the Store. Save your progress with an email to unlock trading, gifts and the Store.';
+async function guestGuard(action: string, b: any, uid: string) {
+  if (['gift', 'list', 'checkout'].includes(action)) no(GUEST_MSG);
+  if (action === 'buy' || action === 'offer') {
+    const { data: g } = await sb.from('golfers').select('manager_id').eq('id', b.id).maybeSingle();
+    if (g?.manager_id && g.manager_id !== uid) no(GUEST_MSG);
+  }
+  if (['offerAccept', 'offerCounter', 'offerRaise'].includes(action)) {
+    const { data: o } = await sb.from('offers').select('from_mid,to_mid').eq('id', b.oid).maybeSingle();
+    if (o?.from_mid && o?.to_mid) no(GUEST_MSG);
+  }
+  if (action === 'coach' && b.coach) {
+    const { data: c } = await sb.from('golfers').select('manager_id').eq('id', b.coach).maybeSingle();
+    if (c?.manager_id && c.manager_id !== uid) no('Guest rosters can use the tour\u2019s coaches but not other managers\u2019 coaches. Save your progress with an email to unlock them.');
+  }
+}
 const clean = (x: any, n = 22) => String(x ?? '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, n);
 
 Deno.serve(async (req) => {
@@ -26,7 +44,10 @@ Deno.serve(async (req) => {
       me = data;
     }
     if (String(body.action).startsWith('admin') && !me.is_admin) no('Admins only.');
-    const out = await fn({ uid, me, b: body, s });
+    const guest = !!u.user.is_anonymous;
+    if (me && !!me.guest !== guest) { await sb.from('managers').update({ guest }).eq('id', uid); me.guest = guest; }
+    if (guest) await guestGuard(String(body.action), body, uid);
+    const out = await fn({ uid, me, b: body, s, guest });
     return json({ ok: true, ...(out || {}) });
   } catch (e) {
     if (e instanceof Oops) return json({ error: e.message }, 400);
@@ -109,11 +130,11 @@ async function retireToCoach(g: any, s: any) {
 }
 const A: Record<string, (c: any) => Promise<any>> = {
   // ---- your stable ----
-  async join({ uid, b, s }) {
+  async join({ uid, b, s, guest }) {
     const { data: ex } = await sb.from('managers').select('id').eq('id', uid).maybeSingle();
     if (ex) return {};
     const name = clean(b.name, 30) || 'New Roster';
-    const { error } = await sb.from('managers').insert({ id: uid, name, cash: s.start_cash, news: [{ t: `Welcome to Range Rat. You have ${fmt$(s.start_cash)} to start. Scout a junior to sign your first golfer.`, at: new Date().toISOString() }] });
+    const { error } = await sb.from('managers').insert({ id: uid, name, guest: !!guest, cash: s.start_cash, news: [{ t: `Welcome to Range Rat. You have ${fmt$(s.start_cash)} to start. Scout a junior to sign your first golfer.`, at: new Date().toISOString() }] });
     if (error) no('Could not set up your stable.');
     await newScout(uid, 3);
     return {};
@@ -436,6 +457,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (!g || g.retired) no("He isn't playing any more.");
     if (g.manager_id === uid) no("He's already yours.");
     if (!canSell(g)) no('Juniors stay with their roster until college. Try again when he turns 18.');
+    if (g.manager_id) { const { data: om } = await sb.from('managers').select('guest').eq('id', g.manager_id).maybeSingle(); if (om?.guest) no('That roster is a guest account, so it can\u2019t trade yet.'); }
     { const why = await rosterFull(uid, g, s); if (why) no(why); }
     const { data: mine } = await sb.from('offers').select('id,golfer_id').eq('from_mid', uid).in('status', ['open', 'countered']);
     if ((mine || []).some((o: any) => o.golfer_id === g.id)) no('You already have an offer in for him. Withdraw it first to make a new one.');
@@ -531,6 +553,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (b.to === uid) no("He's already yours.");
     const { data: t } = await sb.from('managers').select('id,name').eq('id', b.to).maybeSingle();
     if (!t) no('Pick a manager to send him to.');
+    { const { data: tg } = await sb.from('managers').select('guest').eq('id', t.id).single(); if (tg?.guest) no('That roster is a guest account, so it can\u2019t receive golfers yet.'); }
     { const why = await rosterFull(t.id, g, s, `${t.name}'s`); if (why) no(why); }
     const { data: ok } = await sb.rpc('gift_golfer', { gid: g.id, giver: uid, taker: t.id });
     if (!ok) no('That transfer fell through.');
@@ -573,7 +596,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     return { msg: 'Test alert sent. It should arrive in a few seconds.' };
   },
   async managers({ uid }) {
-    const { data } = await sb.from('managers').select('id,name').neq('id', uid).order('name');
+    const { data } = await sb.from('managers').select('id,name').neq('id', uid).eq('guest', false).order('name');
     const { data: gs } = await sb.from('golfers').select('manager_id,tour,yr,retired').in('manager_id', (data || []).map((m: any) => m.id)).eq('retired', false);
     const n: Record<string, number> = {};
     const c: Record<string, any> = {};

@@ -679,3 +679,7 @@ b.neg{color:var(--bad)}
 /* report a problem */
 .bugfoot{text-align:center;margin:28px 0 8px;font-size:.85rem}
 #bugBody{width:100%;box-sizing:border-box;min-height:120px;font:inherit;padding:10px;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit}
+/* guest accounts */
+.guestbox{display:flex;flex-direction:column;gap:6px;align-items:flex-start;border:1px dashed var(--line);border-radius:8px;padding:12px;margin-top:6px}
+.guestbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;border:1px solid var(--good);border-radius:8px;padding:10px 12px;margin:0 0 14px}
+.guestbar>span{min-width:0;flex:1 1 200px}

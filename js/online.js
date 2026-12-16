@@ -162,6 +162,7 @@ auth(){const a=ui.auth,m=a.mode;
  ${a.msg?`<p class="${a.err?'under':'hand'}" role="status">${esc(a.msg)}</p>`:''}
  <div class="row" style="justify-content:flex-start"><button class="btn primary" type="submit" ${a.busy?'disabled':''}>${a.busy?'Working…':btn}</button></div>
  <div class="row" style="justify-content:flex-start">${m==='in'?'<button class="btn sm" type="button" data-act="authMode" data-v="up">Create an account</button><button class="btn sm" type="button" data-act="authMode" data-v="forgot">Forgot password</button>':m!=='newpass'?'<button class="btn sm" type="button" data-act="authMode" data-v="in">Back to sign in</button>':''}</div>
+ ${m==='in'||m==='up'?`<div class="guestbox"><b>Just want to try it?</b><span class="muted small">Play straight away as a guest, no email needed. Save your progress with an email whenever you like.</span><button class="btn" type="button" data-act="guestPlay" ${a.busy?'disabled':''}>Play as guest</button></div>`:''}
  <p class="muted small"><button class="linkbtn" type="button" data-act="go" data-v="guide">How the game works</button> · Your old single-player career is still at <a href="solo/">the solo game</a>.</p>
 </form>`;},
 join:()=>`<section class="intro"><p class="eyebrow">Welcome to the shared world</p><h1>Name your roster</h1><p class="lede">Everyone starts fresh with ${fmt$(S().start_cash)}. Events run on weeknight evenings, 6 to 10pm New York time, and everyone's golfers play in the same fields.</p></section>
@@ -297,6 +298,7 @@ mgr:()=>mgrHTML(),
 player:()=>playerHTML(),
 search:()=>searchHTML(),
 bug:()=>bugHTML(),
+save:()=>saveHTML(),
 news:()=>newsHTML(),
 admin(){const s=S();
   return `<section class="intro"><p class="eyebrow">Admin</p><h1>World settings</h1><p class="lede">Changes apply from the next clock tick. Money settings apply to events scheduled after the change. Every change is logged.</p></section>
@@ -1536,6 +1538,7 @@ ${ok?`<section class="sec"><p class="muted small">You accepted these terms${D.me
 /* ---------- the store: game cash and club packs for real money (Stripe Checkout) ---------- */
 const usd=n=>'$'+(+n).toFixed(2);
 function storeHTML(){const st=S();if(!st.store_on)return '';
+  if(isGuest()||needsPass())return `<section class="sec"><p class="hand">The Store opens once your progress is saved with an email, so anything you buy is safe on your account.</p><div class="row"><button class="btn primary" data-act="go" data-v="save">Save my progress</button></div></section>`;
   const packs=[['cash_s',st.store_cash_s_usd,st.store_cash_s_amt],['cash_m',st.store_cash_m_usd,st.store_cash_m_amt],['cash_l',st.store_cash_l_usd,st.store_cash_l_amt]];
   const gs=D.golfers.filter(g=>!g.retired&&'sml'.split('').some(u=>!((g.eq||{})[u])));
   const g0=gs.find(g=>g.id===ui.stG)||gs[0],sets=g0?'sml'.split('').filter(u=>!((g0.eq||{})[u])):[],u0=sets.includes(ui.stU)?ui.stU:sets[0];
@@ -1807,7 +1810,7 @@ function applyRoute(){const h=decodeURIComponent(location.hash.slice(1));if(!h||
 let lastErrShown='';
 function render(){if(ui.err&&ui.err!==lastErrShown&&typeof errPush==='function')errPush(`shown on ${ui.view}: ${ui.err}`);lastErrShown=ui.err||'';nav();const v=document.getElementById('view');const f=D.user&&D.me&&D.me.terms_v!==TERMS_V&&ui.view!=='loading'?V.terms:(V[ui.view]||V.loading);
   const r=route();if(r&&location.hash!==r)history.replaceState(null,'',r);
-  const a=document.activeElement,id=a&&a.id,val=a&&a.value;keepScroll(()=>{v.innerHTML=(D.user&&D.me?annBanner():'')+f()+(D.user&&D.me&&ui.view!=='bug'?`<p class="bugfoot"><button class="linkbtn" data-act="bugOpen">Report a problem</button></p>`:'');});
+  const a=document.activeElement,id=a&&a.id,val=a&&a.value;keepScroll(()=>{v.innerHTML=(D.user&&D.me?annBanner()+guestBar():'')+f()+(D.user&&D.me&&ui.view!=='bug'?`<p class="bugfoot"><button class="linkbtn" data-act="bugOpen">Report a problem</button></p>`:'');});
   if(id){const n=document.getElementById(id);if(n&&n!==a){n.focus();if(n.type==='text'&&val!==undefined)n.value=val;}}
   if(ui.view==='board'&&ui.watch&&document.getElementById('cv'))startLoop();
   if(ui.view==='board'&&ui.mpw&&document.getElementById('mcv')){mFit();if(ui.ma&&ui.ma.key===ui.mpw){mHUD();mSide();mPaintFeed();}mpSync();}
@@ -1824,7 +1827,12 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   if(a==='srClear'){ui.sr={...SR0};return render();}
   if(a==='player'){ui.from=ui.view==='player'?ui.from:ui.view;ui.pid=v;ui.view='player';ui.err='';ui.msg='';render();window.scrollTo(0,0);loadPlayer(v);return;}
   if(a==='authMode'){ui.auth={...ui.auth,mode:v,msg:'',err:false};return render();}
-  if(a==='signOut')return signOut();
+  if(a==='signOut'){if(isGuest()&&!ui.soOk){ui.soAsk=true;return go('save');}return signOut();}
+  if(a==='signOutAnyway'){ui.soOk=true;ui.soAsk=false;return signOut();}
+  if(a==='guestPlay')return guestPlay();
+  if(a==='saveEmail')return saveEmail();
+  if(a==='savePass')return savePass();
+  if(a==='saveAgain'){ui.saveSent=null;return render();}
   if(a==='mgr'){ui.mid=v;ui.view='mgr';ui.mgr=(ui.league||[]).find(m=>m.id===v)||null;render();window.scrollTo(0,0);loadMgr(v);return;}
   if(a==='golfer'){ui.sel=v;ui.view='golfer';ui.msg='';ui.err='';ui.confirm=null;render();window.scrollTo(0,0);return;}
   if(a==='cpjump'){ui.cpick=true;render();const s=document.querySelector('.coachsec');if(s)s.scrollIntoView({behavior:'smooth',block:'start'});return;}
@@ -1947,6 +1955,34 @@ async function submitAuth(){const a=ui.auth;if(a.busy)return;
     else if(a.mode==='newpass'){if(pass.length<8)r={error:{message:'password too short'}};else{r=await SB.auth.updateUser({password:pass});if(!r.error){a.mode='in';a.busy=false;await start();return;}}}
   }catch(e){r={error:e};}
   a.busy=false;if(r.error){a.err=true;a.msg=friendly(r.error.message);}render();}
+/* ---------- guest accounts: play first, save with an email later ---------- */
+const isGuest=()=>!!(D.user&&D.user.is_anonymous);
+const needsPass=()=>!!(D.user&&!D.user.is_anonymous&&D.user.user_metadata&&D.user.user_metadata.guest&&!D.user.user_metadata.pw_set);
+async function guestPlay(){const a=ui.auth;if(a.busy)return;a.busy=true;a.msg='';render();
+  try{const r=await SB.auth.signInAnonymously({options:{data:{guest:true}}});if(r.error)throw r.error;}
+  catch(e){a.err=true;a.msg=/disabled|not enabled/i.test(e.message||'')?'Guest play is switched off right now. Create an account instead.':'Couldn\u2019t start a guest game: '+(e.message||'try again');}
+  a.busy=false;render();}
+async function saveEmail(){const email=val('svEmail').trim();if(!/^\S+@\S+\.\S+$/.test(email)){ui.err='Enter a valid email address.';return render();}
+  ui.busy=true;ui.err='';render();
+  try{const r=await SB.auth.updateUser({email},{emailRedirectTo:location.origin+location.pathname});if(r.error)throw r.error;ui.saveSent=email;}
+  catch(e){ui.err=/already|registered|exists/i.test(e.message||'')?'That email already has a Range Rat account. Use a different email, or sign out of this guest game and sign in to that account.':(e.message||'Couldn\u2019t send the email. Try again in a minute.');}
+  ui.busy=false;render();}
+async function savePass(){const p=val('svPass');if(p.length<8){ui.err='Use at least 8 characters.';return render();}
+  ui.busy=true;ui.err='';render();
+  try{const r=await SB.auth.updateUser({password:p,data:{pw_set:true}});if(r.error)throw r.error;D.user=r.data.user;ui.msg='Your account is saved. Sign in with that email and password on any device.';}
+  catch(e){ui.err=e.message||'Couldn\u2019t save that password. Try again.';}
+  ui.busy=false;render();}
+function guestBar(){if(ui.view==='save')return '';if(isGuest())return `<div class="guestbar"><span>You\u2019re playing as a <b>guest</b>. Your progress lives on this device only.</span><button class="btn sm primary" data-act="go" data-v="save">Save my progress</button></div>`;
+  if(needsPass())return `<div class="guestbar"><span>Email confirmed. One step left: choose a password.</span><button class="btn sm primary" data-act="go" data-v="save">Finish saving</button></div>`;return '';}
+function saveHTML(){const g=isGuest(),pend=g&&(ui.saveSent||D.user.new_email);
+  const head=`<section class="intro"><p class="eyebrow">Your account</p><h1>Save your progress</h1><p class="lede">Add an email and password to keep your roster for good, play on any device, and unlock trading with other managers, gifts and the Store.</p></section>`;
+  const warn=ui.soAsk&&g?`<section class="sec"><p class="under"><b>Careful:</b> signing out of a guest game deletes it. There\u2019s no way back in without an email. Save it first, or sign out anyway.</p><div class="row"><button class="btn" data-act="signOutAnyway">Sign out and lose it</button></div></section>`:'';
+  let body;
+  if(g&&!pend)body=`<label class="field" for="svEmail"><span>Email</span><input id="svEmail" type="email" autocomplete="email"></label>${flash()}<div class="row"><button class="btn primary" data-act="saveEmail"${ui.busy?' disabled':''}>Send confirmation link</button></div><p class="muted small">We\u2019ll email you a link. Tap it on this device and you\u2019ll come back here to choose a password.</p>`;
+  else if(g)body=`<p class="hand">Check your email: we sent a link to <b>${esc(ui.saveSent||D.user.new_email)}</b>. Tap it on this device to confirm, then choose a password here.</p>${flash()}<div class="row"><button class="btn sm" data-act="saveAgain">Use a different email</button></div><p class="muted small">No email? Check spam, or wait a few minutes and try again.</p>`;
+  else if(needsPass())body=`<label class="field" for="svPass"><span>Choose a password</span><input id="svPass" type="password" autocomplete="new-password" minlength="8"></label>${flash()}<div class="row"><button class="btn primary" data-act="savePass"${ui.busy?' disabled':''}>Save my account</button></div>`;
+  else body=`<p class="hand">${esc(ui.msg||'Your account is saved. You can sign in with your email on any device.')}</p>`;
+  return head+warn+`<section class="sec stack">${body}</section>`;}
 async function signOut(){try{await SB.auth.signOut();}catch(e){}D.user=null;D.me=null;ui.auth={mode:'in',email:'',msg:'Signed out.',err:false,busy:false};go('auth');}
 async function start(){
   const {data:{session}}=await SB.auth.getSession();D.user=session?session.user:null;
@@ -1957,7 +1993,8 @@ async function start(){
 if(SB){
   SB.auth.onAuthStateChange((event,session)=>{
     if(event==='PASSWORD_RECOVERY'){ui.auth.mode='newpass';ui.view='auth';render();return;}
-    const u=session?session.user:null;if(u&&(!D.user||D.user.id!==u.id)&&ui.auth.mode!=='newpass'){D.user=u;ui.view='loading';render();load().then(()=>{applyRoute();render();}).catch(()=>{});}
+    const u=session?session.user:null;if(u&&D.user&&D.user.id===u.id&&(event==='USER_UPDATED'||event==='TOKEN_REFRESHED'||event==='SIGNED_IN')){D.user=u;render();return;}
+    if(u&&(!D.user||D.user.id!==u.id)&&ui.auth.mode!=='newpass'){D.user=u;ui.view='loading';render();load().then(()=>{applyRoute();render();}).catch(()=>{});}
   });
   start();
   // keep things fresh: the world every 30 seconds, an open board every 5. Both pause in a hidden tab, and after
