@@ -38,6 +38,7 @@ Deno.serve(async (req) => {
     await scheduleTeam(s, done);
     await topUpSeason(s, done);
     await hourly(s, done);
+    await recordsTick(done);
     await offersTick(s, done);
     await backfillStats(done);
     await lockDue(s, done);
@@ -970,6 +971,15 @@ async function hourly(s: any, done: string[]) {
   await aiBuys(s, done);
   await aiOffers(s, done);
   await aiLessons(s, done);
+}
+
+// the record books, on their own clock tick (an hour apart, never on the same call as the hourly jobs)
+async function recordsTick(done: string[]) {
+  const { data: w } = await sb.from('world').select('*').maybeSingle();
+  if (!w || w.meta?.setting_up) return;
+  const now = Date.now();
+  if (now - Date.parse(w.meta?.records_at || 0) < 3600e3 || now - Date.parse(w.meta?.hourly_at || 0) < 5 * 60e3) return;
+  await sb.from('world').update({ meta: { ...w.meta, records_at: new Date().toISOString() } }).eq('id', 1);
   try { await buildRecords(w, done); } catch (e) { done.push(`records failed: ${(e as Error).message}`); }
   // one-off catch-up (Dec 17, 2026): feats from the events whose shot detail is still kept (the last 3 days), 25 an hour
   if (!w.meta?.feats_bf_done) {
