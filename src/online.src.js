@@ -68,7 +68,7 @@ async function call(action,args){
 }
 async function act(action,args,after){
   if(ui.busy)return;ui.busy=true;ui.err='';render();
-  try{const r=await call(action,args);if(r.msg)ui.msg=r.msg;if(after)await after(r);await load();}
+  try{const r=await call(action,args);if(action==='train'&&typeof tutSet==='function')tutSet(t=>{t.train=1;});if(r.msg)ui.msg=r.msg;if(after)await after(r);await load();}
   catch(e){ui.err=e.message;}
   ui.busy=false;render();
 }
@@ -1784,7 +1784,8 @@ function applyRoute(){const h=decodeURIComponent(location.hash.slice(1));if(!h||
 let lastErrShown='';
 function render(){if(ui.err&&ui.err!==lastErrShown&&typeof errPush==='function')errPush(`shown on ${ui.view}: ${ui.err}`);lastErrShown=ui.err||'';nav();const v=document.getElementById('view');const f=D.user&&D.me&&D.me.terms_v!==TERMS_V&&ui.view!=='loading'?V.terms:(V[ui.view]||V.loading);
   const r=route();if(r&&location.hash!==r)history.replaceState(null,'',r);
-  const a=document.activeElement,id=a&&a.id,val=a&&a.value;keepScroll(()=>{v.innerHTML=(D.user&&D.me?annBanner()+guestBar():'')+f()+(D.user&&D.me&&ui.view!=='bug'?`<p class="bugfoot"><button class="linkbtn" data-act="bugOpen">Report a problem</button></p>`:'');});
+  const a=document.activeElement,id=a&&a.id,val=a&&a.value;keepScroll(()=>{if(D.user&&D.me&&['market','books'].includes(ui.view)&&tutOn())tutSet(t=>{(t.seen??={})[ui.view]=1;});
+    v.innerHTML=(D.user&&D.me?annBanner()+guestBar()+tutHTML():'')+f()+(D.user&&D.me&&ui.view!=='bug'?`<p class="bugfoot"><button class="linkbtn" data-act="bugOpen">Report a problem</button></p>`:'');});
   if(id){const n=document.getElementById(id);if(n&&n!==a){n.focus();if(n.type==='text'&&val!==undefined)n.value=val;}}
   if(ui.view==='board'&&ui.watch&&document.getElementById('cv'))startLoop();
   if(ui.view==='board'&&ui.mpw&&document.getElementById('mcv')){mFit();if(ui.ma&&ui.ma.key===ui.mpw){mHUD();mSide();mPaintFeed();}mpSync();}
@@ -1804,6 +1805,8 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   if(a==='signOut'){if(isGuest()&&!ui.soOk){ui.soAsk=true;return go('save');}return signOut();}
   if(a==='signOutAnyway'){ui.soOk=true;ui.soAsk=false;return signOut();}
   if(a==='guestPlay')return guestPlay();
+  if(a==='tutOff'){tutSet(t=>{t.off=1;});return keepScroll(render);}
+  if(a==='tutAll'){ui.tutOpen=!ui.tutOpen;return keepScroll(render);}
   if(a==='saveEmail')return saveEmail();
   if(a==='savePass')return savePass();
   if(a==='saveAgain'){ui.saveSent=null;return render();}
@@ -1929,6 +1932,36 @@ async function submitAuth(){const a=ui.auth;if(a.busy)return;
     else if(a.mode==='newpass'){if(pass.length<8)r={error:{message:'password too short'}};else{r=await SB.auth.updateUser({password:pass});if(!r.error){a.mode='in';a.busy=false;await start();return;}}}
   }catch(e){r={error:e};}
   a.busy=false;if(r.error){a.err=true;a.msg=friendly(r.error.message);}render();}
+/* ---------- getting started: a checklist for new managers that ticks itself off, plus a tip on each page ---------- */
+const TUTK=()=>'rr_tut_'+(D.user?D.user.id:'');
+function tutGet(){try{return JSON.parse(localStorage.getItem(TUTK())||'{}');}catch(e){return {};}}
+function tutSet(f){const t=tutGet();f(t);try{localStorage.setItem(TUTK(),JSON.stringify(t));}catch(e){}}
+function tutSteps(){const t=tutGet(),gs=(D.golfers||[]).filter(g=>!g.retired),g0=gs[0],per=S().sessions_per_day||3,v=t.seen||{};
+  const st=[
+   {k:'sign',t:'Sign your first golfer',d:'Scout a 15-year-old junior and sign him. He\u2019s yours to develop.',done:gs.length>0,go:['go','scout'],b:'Scout juniors'},
+   {k:'train',t:'Give him a range session',d:`Open his page and pick something to work on. Each golfer gets ${per} session${per===1?'':'s'} a day.`,done:!!t.train||gs.some(g=>(g.sessions??per)<per),go:g0?['golfer',g0.id]:['go','scout'],b:'Open his page'},
+   {k:'enter',t:'Enter him in an event',d:'Events run on weeknight evenings. Quick-Fire events run all day and only cost $100.',done:(D.entries||[]).length>0,go:['go','events'],b:'See events'},
+   {k:'market',t:'Look around the Market',d:'Golfers and coaches for sale from other rosters. Tap a name to see his ratings.',done:!!v.market,go:['go','market'],b:'Open the Market'},
+   {k:'books',t:'Check your Books',d:'Every dollar in and out: prize money, entry fees, lessons.',done:!!v.books,go:['go','books'],b:'Open the Books'}];
+  if(isGuest()||needsPass())st.push({k:'save',t:'Save your progress',d:'Add an email so you never lose your roster, and unlock trading and the Store.',done:false,go:['go','save'],b:'Save my progress'});
+  return st;}
+function tutOn(){if(!D.me||!D.user||ui.view==='terms'||ui.view==='join')return false;const t=tutGet();if(t.off)return false;
+  const age=Date.now()-new Date(D.me.created_at||0).getTime();return age<21*864e5;}
+const TIPS={scout:'Scouting shows you a junior. Like him? Sign him. Not sure? Scout again (rerolls are limited, so don\u2019t be too picky).',
+ golfer:'This is your golfer\u2019s page: his ratings, clubs and training. Pick an area under Today on the range to give him a session. A coach makes each session count for more.',
+ events:'Pick an event that fits his tour and tap Enter. Fees come out of your bank; prize money goes back in. You can watch live while he plays.',
+ market:'Everything here is for sale. Tap a golfer\u2019s name for his full ratings, or tap Make offer to haggle.',
+ books:'Your money in and out, newest first. Prize money, fees and lessons all show up here.',
+ stable:'This is your roster. Tap a golfer\u2019s name to train him, or follow the Getting started steps above.'};
+function tutHTML(){if(!tutOn())return '';const st=tutSteps(),n=st.filter(x=>x.done).length,nx=st.find(x=>!x.done),open=ui.tutOpen;
+  const tip=TIPS[ui.view]&&nx?`<p class="tuttip"><b>Tip:</b> ${TIPS[ui.view]}</p>`:'';
+  if(!nx)return `<section class="tut done"><div class="tuthead"><b>\u2713 You\u2019re all set!</b><button class="linkbtn" data-act="tutOff">Close</button></div><p class="muted small">That\u2019s the basics. The <button class="linkbtn" data-act="go" data-v="guide">How it works</button> page explains everything else.</p></section>`;
+  const row=x=>`<li class="${x.done?'ok':x===nx?'now':''}"><span class="tutck">${x.done?'\u2713':''}</span><span><b>${x.t}</b>${x===nx||open?`<br><span class="muted small">${x.d}</span>`:''}</span></li>`;
+  return `<section class="tut"><div class="tuthead"><b>Getting started</b><span class="muted small">${n} of ${st.length} done</span><button class="linkbtn" data-act="tutOff">Hide</button></div>
+<div class="tutbar"><i style="width:${Math.round(n/st.length*100)}%"></i></div>
+<ol class="tutlist">${(open?st:[nx]).map(row).join('')}</ol>
+<div class="row"><button class="btn sm primary" data-act="${nx.go[0]}" data-v="${esc(nx.go[1])}">${nx.b}</button><button class="linkbtn" data-act="tutAll">${open?'Show less':'Show all steps'}</button></div>${tip}</section>`;}
+
 /* ---------- guest accounts: play first, save with an email later ---------- */
 const isGuest=()=>!!(D.user&&D.user.is_anonymous);
 const needsPass=()=>!!(D.user&&!D.user.is_anonymous&&D.user.user_metadata&&D.user.user_metadata.guest&&!D.user.user_metadata.pw_set);

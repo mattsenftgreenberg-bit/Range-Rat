@@ -683,3 +683,14 @@ b.neg{color:var(--bad)}
 .guestbox{display:flex;flex-direction:column;gap:6px;align-items:flex-start;border:1px dashed var(--line);border-radius:8px;padding:12px;margin-top:6px}
 .guestbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;border:1px solid var(--good);border-radius:8px;padding:10px 12px;margin:0 0 14px}
 .guestbar>span{min-width:0;flex:1 1 200px}
+/* getting started */
+.tut{border:2px solid var(--good);border-radius:10px;padding:12px 14px;margin:0 0 16px;display:flex;flex-direction:column;gap:8px}
+.tuthead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.tuthead b{flex:1 1 auto}
+.tutbar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.tutbar i{display:block;height:100%;background:var(--good)}
+.tutlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.tutlist li{display:flex;gap:10px;align-items:flex-start}
+.tutck{flex:0 0 20px;height:20px;border:2px solid var(--line);border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:.75rem;font-weight:700}
+.tutlist li.ok .tutck{background:var(--good);border-color:var(--good);color:#fff}.tutlist li.ok b{opacity:.6;text-decoration:line-through}
+.tutlist li.now .tutck{border-color:var(--good)}
+.tuttip{margin:0;padding-top:8px;border-top:1px dashed var(--line);font-size:.9rem}
+.tut .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
