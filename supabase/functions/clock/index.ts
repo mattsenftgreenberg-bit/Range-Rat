@@ -970,18 +970,18 @@ async function hourly(s: any, done: string[]) {
   await aiBuys(s, done);
   await aiOffers(s, done);
   await aiLessons(s, done);
-  // one-off catch-up (Dec 17, 2026): feats from the events whose shot detail is still kept (the last 3 days), 80 an hour
+  try { await buildRecords(w, done); } catch (e) { done.push(`records failed: ${(e as Error).message}`); }
+  // one-off catch-up (Dec 17, 2026): feats from the events whose shot detail is still kept (the last 3 days), 25 an hour
   if (!w.meta?.feats_bf_done) {
     const from = w.meta?.feats_bf_at || new Date(Date.now() - 4 * 864e5).toISOString();
-    const { data: evs } = await sb.from('events').select('id,name,tour,season,ci,starts_at').eq('status', 'final').gt('starts_at', from).order('starts_at').limit(80);
+    const { data: evs } = await sb.from('events').select('id,name,tour,season,ci,starts_at').eq('status', 'final').gt('starts_at', from).order('starts_at').limit(25);
     const list = (evs || []).filter((e: any) => !isM(e.tour) && !isT(e.tour));
     for (const e of list) await captureFeats(e).catch(() => {});
     const { data: w2 } = await sb.from('world').select('meta').eq('id', 1).single();
     const last = evs?.length ? evs[evs.length - 1].starts_at : from;
-    await sb.from('world').update({ meta: { ...(w2?.meta || {}), feats_bf_at: last, ...((evs?.length || 0) < 80 ? { feats_bf_done: true } : {}) } }).eq('id', 1);
+    await sb.from('world').update({ meta: { ...(w2?.meta || {}), feats_bf_at: last, ...((evs?.length || 0) < 25 ? { feats_bf_done: true } : {}) } }).eq('id', 1);
     done.push(`feats catch-up: ${list.length} events`);
   }
-  try { await buildRecords(w, done); } catch (e) { done.push(`records failed: ${(e as Error).message}`); }
 }
 
 // ---------- records: feats kept from each finished event, everything else rebuilt hourly ----------
