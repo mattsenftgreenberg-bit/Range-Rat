@@ -39,6 +39,7 @@ Deno.serve(async (req) => {
     await topUpSeason(s, done);
     await hourly(s, done);
     await recordsTick(done);
+    await featsCatchup(done);
     await offersTick(s, done);
     await backfillStats(done);
     await lockDue(s, done);
@@ -981,19 +982,22 @@ async function recordsTick(done: string[]) {
   if (now - Date.parse(w.meta?.records_at || 0) < 3600e3 || now - Date.parse(w.meta?.hourly_at || 0) < 5 * 60e3) return;
   await sb.from('world').update({ meta: { ...w.meta, records_at: new Date().toISOString() } }).eq('id', 1);
   try { await buildRecords(w, done); } catch (e) { done.push(`records failed: ${(e as Error).message}`); }
-  // one-off catch-up (Dec 17, 2026): feats from the events whose shot detail is still kept (the last 3 days), 25 an hour
-  if (!w.meta?.feats_bf_done) {
+}
+
+async function featsCatchup(done: string[]) {
+  // one-off catch-up (Dec 17, 2026): feats from the events whose shot detail is still kept (the last 3 days), 6 on each clock tick
+  const { data: w } = await sb.from('world').select('meta').eq('id', 1).maybeSingle();
+  if (w && !w.meta?.feats_bf_done) {
     const from = w.meta?.feats_bf_at || new Date(Date.now() - 4 * 864e5).toISOString();
-    const { data: evs } = await sb.from('events').select('id,name,tour,season,ci,starts_at').eq('status', 'final').gt('starts_at', from).order('starts_at').limit(25);
+    const { data: evs } = await sb.from('events').select('id,name,tour,season,ci,starts_at').eq('status', 'final').gt('starts_at', from).order('starts_at').limit(6);
     const list = (evs || []).filter((e: any) => !isM(e.tour) && !isT(e.tour));
     for (const e of list) await captureFeats(e).catch(() => {});
     const { data: w2 } = await sb.from('world').select('meta').eq('id', 1).single();
     const last = evs?.length ? evs[evs.length - 1].starts_at : from;
-    await sb.from('world').update({ meta: { ...(w2?.meta || {}), feats_bf_at: last, ...((evs?.length || 0) < 25 ? { feats_bf_done: true } : {}) } }).eq('id', 1);
+    await sb.from('world').update({ meta: { ...(w2?.meta || {}), feats_bf_at: last, ...((evs?.length || 0) < 6 ? { feats_bf_done: true } : {}) } }).eq('id', 1);
     done.push(`feats catch-up: ${list.length} events`);
   }
 }
-
 // ---------- records: feats kept from each finished event, everything else rebuilt hourly ----------
 const tourBase = (t: string) => { const b = String(t || '').split(':').pop() || ''; return b === 'col' ? 'col0' : b; };
 const ydist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
