@@ -5,6 +5,7 @@ import {
   golferRow, insertGolfers, COLLEGE_TOUR, trainOnce, lesson, logTrain, EQC, coOvr, DEFAULTS,
   gradeOf, scoutReport, r500, aiAsk, aiWorth, RIVALS, etDate, rosterFull, rosterGroup, notifyWatchers, pushTo, takenNames, uniqueName, styleOf, relBump, SITE, TERMS_V,
 } from '../_shared/common.ts';
+import { badName, BAD_NAME_MSG } from '../_shared/badwords.ts';
 
 class Oops extends Error {}
 function no(m: string): never { throw new Oops(m); }
@@ -134,6 +135,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     const { data: ex } = await sb.from('managers').select('id').eq('id', uid).maybeSingle();
     if (ex) return {};
     const name = clean(b.name, 30) || 'New Roster';
+    if (badName(name)) no(BAD_NAME_MSG);
     const { error } = await sb.from('managers').insert({ id: uid, name, guest: !!guest, cash: s.start_cash, news: [{ t: `Welcome to Range Rat. You have ${fmt$(s.start_cash)} to start. Scout a junior to sign your first golfer.`, at: new Date().toISOString() }] });
     if (error) no('Could not set up your stable.');
     await newScout(uid, 3);
@@ -141,6 +143,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
   },
   async rename({ uid, b }) {
     const name = clean(b.name, 30); if (!name) no('Give the roster a name.');
+    if (badName(name)) no(BAD_NAME_MSG);
     await sb.from('managers').update({ name }).eq('id', uid);
     await sb.from('golfers').update({ stable: name }).eq('manager_id', uid);
   },
@@ -150,6 +153,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (!g || g.manager_id !== uid) no('He isn\'t on your roster.');
     const name = clean(b.name);
     if (!name) no('Type his new name.');
+    if (badName(name)) no(BAD_NAME_MSG);
     if (name === g.name) no('That\'s already his name.');
     if ((await takenNames()).has(name.toLowerCase())) no(`There's already a golfer called ${name}. Pick another name.`);
     const cost = s.rename_cost ?? 8000;
@@ -174,6 +178,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     // every golfer's name is his own: a name already in the game is turned away before any money moves
     const taken = await takenNames();
     let name = clean(b.name);
+    if (name && badName(name)) no(BAD_NAME_MSG);
     if (name && taken.has(name.toLowerCase())) no(`There's already a golfer called ${name}. Pick another name.`);
     if (!name) name = uniqueName(country, taken);
     if (cost && me.cash < cost) no(`Signing costs ${fmt$(cost)}. Not enough money in the bank.`);
