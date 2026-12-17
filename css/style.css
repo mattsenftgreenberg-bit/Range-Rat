@@ -697,3 +697,10 @@ b.neg{color:var(--bad)}
 /* terms: short version first */
 .tsum{margin:0;padding-left:1.1em;display:flex;flex-direction:column;gap:8px}
 .tfull{margin-top:14px}.tfull summary{cursor:pointer;font-weight:600;text-decoration:underline}
+/* gear boost on skill rows */
+.track{position:relative}
+.track.hasgb{display:flex}.track.hasgb>i{flex:none}
+.track i.gb{height:100%;background:repeating-linear-gradient(45deg,var(--good) 0 3px,transparent 3px 6px);opacity:.9;vertical-align:top}
+.gboost{color:var(--good);font-weight:600}
+.gbv{color:var(--good)}
+.tag.gbt{border-color:var(--good);color:var(--good)}
