@@ -15,6 +15,11 @@ const SUB = [
   'cumshot', 'titties', 'tittie', 'asshole', 'arsehole', 'dumbass', 'jackass', 'motherf', 'cocksuck', 'clitoris', 'testicle',
   'scrotum', 'orgasm', 'masturbat', 'ejaculat', 'gangbang', 'threesome', 'incest', 'bestiality', 'rapist',
   'cocaine', 'raghead', 'towelhead', 'spastic', 'sandnigg', 'skank', 'hoebag', 'butthole', 'buttplug',
+  // racial and ethnic slurs
+  'niggu', 'niggah', 'nigguh', 'niqqa', 'niqqer', 'nigar', 'nigur', 'nigra', 'niglet', 'negroid', 'negress', 'jigaboo',
+  'jiggaboo', 'jiggabo', 'porchmonkey', 'junglebunny', 'pickaninny', 'mooncricket', 'tarbaby', 'spearchucker', 'zipperhead',
+  'chingchong', 'chinaman', 'cameljockey', 'sandnig', 'redskin', 'halfbreed', 'golliwog', 'wigger', 'whitepower', 'siegheil',
+  'raghead', 'towelhead', 'beaner', 'wetback', 'kike',
   'queef', 'smegma', 'pornstar', 'bigdick', 'dickhead', 'dicksuck', 'suckdick', 'mydick', 'fellat', 'cunnil', 'sodomi', 'genital', 'nipple', 'boobies', 'stripper', 'killyourself',
 ];
 const WORD = new Set([
@@ -23,6 +28,11 @@ const WORD = new Set([
   'ballsack', 'dyke', 'lesbo', 'prick', 'tard', 'thot', 'milf', 'dilf', 'piss', 'pissed', 'wtf', 'stfu', 'gtfo', 'bj',
   'nsfw', 'xxx', 'porn', 'nazi', 'nazis', 'wank', 'meth', 'anal', 'anus', 'semen', 'sperm', 'negro', 'negroes', 'chink',
   'chinks', 'gook', 'gooks', 'horny', 'boner', 'kys', 'heroin', 'erection', 'nude', 'nudes', 'naked',
+  // racial and ethnic slurs that are only a problem as a whole word
+  'nig', 'nigs', 'nigg', 'negro', 'negroes', 'coon', 'coons', 'darkie', 'darky', 'sambo', 'spic', 'spics', 'spick', 'spik',
+  'chink', 'chinks', 'gook', 'gooks', 'jap', 'japs', 'paki', 'pakis', 'wog', 'wogs', 'gyppo', 'gypo', 'pikey', 'injun',
+  'squaw', 'kaffir', 'kafir', 'coolie', 'coolies', 'wop', 'wops', 'dago', 'dagos', 'kraut', 'krauts', 'hymie', 'yid', 'yids',
+  'heeb', 'mulatto', 'gyp',
 ]);
 const SAFE = [
   'scunthorpe', 'cockburn', 'hancock', 'peacock', 'woodcock', 'babcock', 'hitchcock', 'shuttlecock', 'cocktail',
