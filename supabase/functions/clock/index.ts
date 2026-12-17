@@ -1027,7 +1027,7 @@ async function captureFeats(ev: any) {
 async function buildRecords(w: any, done: string[]) {
   const season = w.season || 1, TOURK = ['jr', 'col0', 'p3', 'p2', 'p1', 'c2', 'c1'];
   const gs: any[] = [];
-  for (let i = 0; ; i++) { const { data } = await sb.from('golfers').select('id,name,stable,manager_id,yr,retired,stats,trophies,tour,country').order('id').range(i * 1000, i * 1000 + 999); gs.push(...(data || [])); if (!data || data.length < 1000) break; }
+  for (let i = 0; ; i++) { const { data } = await sb.from('golfers').select('id,name,stable,manager_id,yr,retired,ret_age,stats,trophies,tour,country,hof,cr').order('id').range(i * 1000, i * 1000 + 999); gs.push(...(data || [])); if (!data || data.length < 1000) break; }
   const G = new Map(gs.map((g) => [g.id, g]));
   const who = (id: string) => { const g = G.get(id) || {}; return { id, n: g.name || 'Unknown', st: g.manager_id || !g.retired ? (g.stable || null) : null, c: g.country || null, ret: !!g.retired }; };
   const { data: RD, error } = await sb.rpc('records_data', { pars: E.COURSES.map((c: any) => c.par) });
@@ -1065,7 +1065,32 @@ async function buildRecords(w: any, done: string[]) {
   for (const kind of ['drive', 'ace', 'putt']) for (const t of ['all', ...TOURK]) {
     put(kind, t, (F || []).filter((x: any) => x.kind === kind && (t === 'all' || x.tour === t)).map((x: any) => ({ ...who(x.golfer_id), n: G.get(x.golfer_id)?.name || x.golfer, v: x.v, d: x.event, s: x.season })), -1);
   }
-  await sb.from('records_cache').upsert({ id: 1, data: { R, season }, at: new Date().toISOString() });
+  // ---- Hall of Fame: published bars; a retired golfer who reached any of them is inducted once ----
+  const HOF = { wins: 5, majors: 2, titles: 2, earn: 10e6 };
+  const per = new Map<string, any>();
+  const P = (id: string) => { let x = per.get(id); if (!x) per.set(id, x = { wins: 0, majors: 0, finales: 0, titles: 0 }); return x; };
+  for (const x of wins) { const p = P(x.golfer_id); p.wins++; if (x.type === 'Signature' || x.type === 'Finale') p.majors++; if (x.type === 'Finale') p.finales++; }
+  for (const x of titles) P(x.golfer_id).titles++;
+  const card = (g: any) => { const p = per.get(g.id) || { wins: 0, majors: 0, finales: 0, titles: 0 }, earn = st(g, 'earn') + st(g, 'qf_earn') + st(g, 'mp_earn');
+    const why = [p.wins >= HOF.wins && `${p.wins} tour wins`, p.majors >= HOF.majors && `${p.majors} majors`, p.titles >= HOF.titles && `${p.titles} season titles`, earn >= HOF.earn && 'over $10M in prize money'].filter(Boolean);
+    return { id: g.id, n: g.name, c: g.country, st: g.stable || null, w: p.wins, mj: p.majors, fi: p.finales, ti: p.titles, earn, aces: st(g, 'aces') + st(g, 'qf_aces'), t10: st(g, 'top10'), low: g.stats?.low ?? null, ev: st(g, 'ev'), age: g.retired ? (g.ret_age ?? null) : 14 + g.yr, why }; };
+  const hall: any[] = [], watch: any[] = [];
+  for (const g of gs) {
+    const c = card(g); if (!c.why.length) continue;
+    if (g.retired) {
+      if (!g.hof) {
+        g.hof = { at: new Date().toISOString(), season, why: c.why };
+        await sb.from('golfers').update({ hof: g.hof }).eq('id', g.id);
+        const { data: ms } = await sb.from('managers').select('id').eq('guest', false);
+        for (const m of ms || []) await addNews(m.id, [`Hall of Fame: ${g.name} has been inducted (${c.why.join(', ')}).`]).catch(() => {});
+        done.push(`hall of fame: ${g.name}`);
+      }
+      hall.push({ ...c, in: g.hof.season, at: g.hof.at });
+    } else watch.push(c);
+  }
+  hall.sort((a, b) => b.mj - a.mj || b.w - a.w || b.earn - a.earn);
+  watch.sort((a, b) => b.mj - a.mj || b.w - a.w || b.earn - a.earn);
+  await sb.from('records_cache').upsert({ id: 1, data: { R, season, hall, watch: watch.slice(0, 20), bars: HOF }, at: new Date().toISOString() });
   done.push('records rebuilt');
 }
 

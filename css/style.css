@@ -722,3 +722,14 @@ b.neg{color:var(--bad)}
 .rec-name .tag{flex:none}
 .rec-card>.linkbtn{align-self:flex-start}
 .rec-list .rec-w{display:inline-flex;flex-direction:column;vertical-align:top}
+/* hall of fame */
+.hof-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.hof-plaque{border:2px solid #b8913a;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0;background:linear-gradient(160deg,rgba(184,145,58,.12),transparent 60%)}
+.hof-plaque.fut{border-style:dashed;border-color:var(--line);background:none}
+.hof-top{display:flex;gap:10px;align-items:flex-start}
+.hof-badge{flex:none;width:34px;height:34px;border-radius:50%;background:#b8913a;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:1.1rem}
+.hof-name{font-weight:800;font-size:1.05rem;display:inline-flex!important;align-items:center;gap:6px;text-align:left}
+.hof-name .flag{margin:0}
+.hof-chips{display:flex;flex-wrap:wrap;gap:6px}
+.hof-chip{border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:.8rem}
+.hof-why{margin:0}
