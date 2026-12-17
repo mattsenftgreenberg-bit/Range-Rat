@@ -6,11 +6,12 @@
 //  - WORD: blocked only as a whole word, because it turns up inside ordinary names
 //    (Dickens, Hancock, Cassidy, Essex, Titan, Swank, Nazir, Pornchai, Semenya, Montenegro).
 // SAFE holds ordinary words and surnames that contain a SUB entry; they are blanked out before the SUB check.
-// Real names that are also words (Dick, Gay, Hooker, Cox) are deliberately not blocked on their own.
+// Real names that are also words (Dick, Gay, Hooker, Cox) are deliberately not blocked on their own,
+// and real historical figures are allowed, however controversial (Matthew's call, Dec 16 2026).
 
 const SUB = [
   'fuck', 'fck', 'shit', 'cunt', 'nigger', 'nigga', 'niggr', 'faggot', 'fagot', 'retard', 'whore', 'slut', 'bitch',
-  'bastard', 'dildo', 'penis', 'vagina', 'pussy', 'porno', 'hitler', 'kkk', 'binladen', 'molest', 'pedophile',
+  'bastard', 'dildo', 'penis', 'vagina', 'pussy', 'porno', 'kkk', 'molest', 'pedophile',
   'paedophile', 'jizz', 'wanker', 'twat', 'kike', 'tranny', 'wetback', 'beaner', 'cameltoe', 'blowjob', 'handjob', 'rimjob',
   'cumshot', 'titties', 'tittie', 'asshole', 'arsehole', 'dumbass', 'jackass', 'motherf', 'cocksuck', 'clitoris', 'testicle',
   'scrotum', 'orgasm', 'masturbat', 'ejaculat', 'gangbang', 'threesome', 'incest', 'bestiality', 'rapist',
