@@ -1030,8 +1030,10 @@ async function buildRecords(w: any, done: string[]) {
   for (let i = 0; ; i++) { const { data } = await sb.from('golfers').select('id,name,stable,manager_id,yr,retired,ret_age,stats,trophies,tour,country,hof,cr').order('id').range(i * 1000, i * 1000 + 999); gs.push(...(data || [])); if (!data || data.length < 1000) break; }
   const G = new Map(gs.map((g) => [g.id, g]));
   const who = (id: string) => { const g = G.get(id) || {}; return { id, n: g.name || 'Unknown', st: g.manager_id || !g.retired ? (g.stable || null) : null, c: g.country || null, ret: !!g.retired }; };
-  const { data: RD, error } = await sb.rpc('records_data', { pars: E.COURSES.map((c: any) => c.par) });
+  // the heavy part is worked out by the database each hour (pg_cron: records-raw, migration 0040)
+  const { data: raw, error } = await sb.from('records_raw').select('data').eq('id', 1).maybeSingle();
   if (error) throw error;
+  const RD: any = raw?.data || {};
   const R: any = { all: {} }; for (const t of TOURK) R[t] = {};
   const top = (arr: any[], dir: 1 | -1) => arr.sort((a, b) => dir * (a.v - b.v) || (a.s ?? 0) - (b.s ?? 0)).slice(0, 10);
   const put = (k: string, t: string, arr: any[], dir: 1 | -1) => { const v = top(arr, dir); if (v.length) R[t][k] = v; };
