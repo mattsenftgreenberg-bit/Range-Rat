@@ -163,7 +163,7 @@ const COURSES=COURSE_SPECS.map(c=>{const rng=mulberry32(c.seed);const holes=c.ho
 const LIE={tee:{c:1,a:1},fairway:{c:.9,a:1},fringe:{c:.9,a:1},green:{c:.9,a:1},rough:{c:.84,a:1.3},sand:{c:.72,a:1.5},trees:{c:.5,a:1.7}};
 const NOEQ={s:0,m:0,l:0},c5=v=>clamp(v,5,99);
 /* A caddy (eq.x, levels 0-3, online only) lifts the mental game on the course: course management, nerve, composure, bounce-back and riding a hot streak. */
-const CADDY=5,mentalOf=(g,k)=>Math.min(99,g.sk[k]+((g.eq&&g.eq.x)||0)*CADDY);
+const CADDY=1.5,mentalOf=(g,k)=>Math.min(99,g.sk[k]+((g.eq&&g.eq.x)||0)*CADDY);
 const driveDist=g=>205+g.sk.pow*.95;
 /* Everything that moves a golfer off his ratings for one hole: form, mood, streaks, time of day, legs, pressure, confidence, equipment. */
 function effective(g,st,ctx){
