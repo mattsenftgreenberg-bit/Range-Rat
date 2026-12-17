@@ -104,6 +104,7 @@ async function load(light){
   const oldNews=D.me&&D.me.news;D.me=me.data;if(D.me&&!needNews)D.me.news=oldNews;if(needCo&&!co.error)D.coAt=now;if(needMk&&!mk.error)D.mkAt=now;D.golfers=gs.data||[];if(needG&&!gs.error)D.gAt=Date.now();D.events=(ev.data||[]).concat(qk.data||[]).filter(e=>e.tour!=='col1'&&e.tour!=='col2').sort((a,b)=>a.starts_at<b.starts_at?-1:a.starts_at>b.starts_at?1:0);/* the old college circuits are gone */D.entries=(en.data||[]).concat(qe.data||[]);if(en.error||qe.error){const f=await SB.from('entries').select('*').eq('manager_id',uid).order('created_at',{ascending:false}).limit(1000);D.entries=f.data||D.entries;}
   await loadOffers();
   await loadStars();
+  if(D.me&&D.me.terms_v!==TERMS_V&&D.user&&D.user.user_metadata&&D.user.user_metadata.terms_v===TERMS_V&&!ui.tSync){ui.tSync=1;call('acceptTerms',{v:TERMS_V,agree:true,age13:true}).then(()=>{D.me.terms_v=TERMS_V;}).catch(()=>{ui.tSync=0;});}
   await loadQToday();
   // how many golfers other managers have entered in each open Quick-Fire and Match Play, for the Events page
   D.qIn={};const qOpen=D.events.filter(e=>(isQ(e)||isB(e))&&phase(e)==='open').map(e=>e.id);
@@ -134,6 +135,7 @@ auth(){const a=ui.auth,m=a.mode;
  ${m!=='newpass'?`<label class="field" for="aEmail"><span>Email</span><input id="aEmail" type="email" autocomplete="email" required value="${esc(a.email||'')}"></label>`:''}
  ${m!=='forgot'?`<label class="field" for="aPass"><span>Password</span><input id="aPass" type="password" autocomplete="${m==='in'?'current-password':'new-password'}" minlength="8" required></label>`:''}
  ${a.msg?`<p class="${a.err?'under':'hand'}" role="status">${esc(a.msg)}</p>`:''}
+ ${m==='up'?`<label class="chk"><input type="checkbox" id="tUp"> I\u2019m 13 or older and agree to the <button class="linkbtn" type="button" data-act="go" data-v="terms">Terms of Use</button>.</label>`:''}
  <div class="row" style="justify-content:flex-start"><button class="btn primary" type="submit" ${a.busy?'disabled':''}>${a.busy?'Working…':btn}</button></div>
  <div class="row" style="justify-content:flex-start">${m==='in'?'<button class="btn sm" type="button" data-act="authMode" data-v="up">Create an account</button><button class="btn sm" type="button" data-act="authMode" data-v="forgot">Forgot password</button>':m!=='newpass'?'<button class="btn sm" type="button" data-act="authMode" data-v="in">Back to sign in</button>':''}</div>
  ${m==='in'||m==='up'?`<div class="guestbox"><b>Just want to try it?</b><span class="muted small">Play straight away as a guest, no email needed. Save your progress with an email whenever you like.</span><button class="btn" type="button" data-act="guestPlay" ${a.busy?'disabled':''}>Play as guest</button></div>`:''}
@@ -1505,6 +1507,7 @@ function termsBody(){const st=S(),c=st.contact_email?`<b>${esc(st.contact_email)
 <h3>14. Changes to these terms</h3><p>We may update these terms. If we do, you'll be asked to accept the new version before playing on.</p>
 <p class="muted small">Version ${TERMS_V}.</p></div>`;}
 function termsPage(){const ok=D.me&&D.me.terms_v===TERMS_V;
+  if(!D.me)return `<section class="intro"><p class="eyebrow">Range Rat</p><h1>Terms of Use</h1></section><section class="sec">${termsBody()}</section><section class="sec"><button class="btn sm" data-act="go" data-v="auth">\u2190 Back</button></section>`;
   if(ok)return `<section class="intro"><p class="eyebrow">Range Rat</p><h1>Terms of Use</h1><p class="lede">The rules of the game, including the Store.</p></section>
 <section class="sec">${termsBody()}</section>
 <section class="sec"><p class="muted small">You accepted these terms${D.me.terms_at?' on '+new Date(D.me.terms_at).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'}):''}.</p><button class="btn sm" data-act="go" data-v="stable">\u2190 Back</button></section>`;
@@ -1521,6 +1524,7 @@ function termsPage(){const ok=D.me&&D.me.terms_v===TERMS_V;
 const usd=n=>'$'+(+n).toFixed(2);
 function storeHTML(){const st=S();if(!st.store_on)return '';
   if(isGuest()||needsPass())return `<section class="sec"><p class="hand">The Store opens once your progress is saved with an email, so anything you buy is safe on your account.</p><div class="row"><button class="btn primary" data-act="go" data-v="save">Save my progress</button></div></section>`;
+  if(D.me.terms_v!==TERMS_V)return `<section class="sec tacc"><h2>One quick thing</h2><p class="muted small">Before your first purchase, please agree to the <button class="linkbtn" data-act="go" data-v="terms">Terms of Use</button>. In short: game cash and items have no real-world value and purchases are final once delivered.</p><label class="chk"><input type="checkbox" id="tAgree"> I agree to the Terms of Use.</label><label class="chk"><input type="checkbox" id="tAge"> I am 13 or older.</label><button class="btn primary" data-act="tAccept"${ui.busy?' disabled':''}>Agree and open the Store</button>${flash()}</section>`;
   const packs=[['cash_s',st.store_cash_s_usd,st.store_cash_s_amt],['cash_m',st.store_cash_m_usd,st.store_cash_m_amt],['cash_l',st.store_cash_l_usd,st.store_cash_l_amt]];
   const gs=D.golfers.filter(g=>!g.retired&&'sml'.split('').some(u=>!((g.eq||{})[u])));
   const g0=gs.find(g=>g.id===ui.stG)||gs[0],sets=g0?'sml'.split('').filter(u=>!((g0.eq||{})[u])):[],u0=sets.includes(ui.stU)?ui.stU:sets[0];
@@ -1790,10 +1794,10 @@ function applyRoute(){const h=decodeURIComponent(location.hash.slice(1));if(!h||
     loadBoard().then(()=>{const e=evNow();if(e&&phase(e)==='open')return loadPreview(e).then(render);render();});}
   return true;}
 let lastErrShown='';
-function render(){if(ui.err&&ui.err!==lastErrShown&&typeof errPush==='function')errPush(`shown on ${ui.view}: ${ui.err}`);lastErrShown=ui.err||'';nav();const v=document.getElementById('view');const f=D.user&&D.me&&D.me.terms_v!==TERMS_V&&ui.view!=='loading'?V.terms:(V[ui.view]||V.loading);
+function render(){if(ui.err&&ui.err!==lastErrShown&&typeof errPush==='function')errPush(`shown on ${ui.view}: ${ui.err}`);lastErrShown=ui.err||'';nav();const v=document.getElementById('view');const f=V[ui.view]||V.loading;
   const r=route();if(r&&location.hash!==r)history.replaceState(null,'',r);
   const a=document.activeElement,id=a&&a.id,val=a&&a.value;keepScroll(()=>{if(D.user&&D.me&&['market','books'].includes(ui.view)&&tutOn())tutSet(t=>{(t.seen??={})[ui.view]=1;});
-    v.innerHTML=(D.user&&D.me?annBanner()+guestBar()+tutHTML():'')+f()+(D.user&&D.me&&ui.view!=='bug'?`<p class="bugfoot"><button class="linkbtn" data-act="bugOpen">Report a problem</button></p>`:'');});
+    v.innerHTML=(D.user&&D.me?annBanner()+guestBar()+tutHTML():'')+f()+(D.user&&D.me&&ui.view!=='bug'?`<p class="bugfoot"><button class="linkbtn" data-act="bugOpen">Report a problem</button> \u00b7 By playing you agree to the <button class="linkbtn" data-act="go" data-v="terms">Terms of Use</button></p>`:'');});
   if(id){const n=document.getElementById(id);if(n&&n!==a){n.focus();if(n.type==='text'&&val!==undefined)n.value=val;}}
   if(ui.view==='board'&&ui.watch&&document.getElementById('cv'))startLoop();
   if(ui.view==='board'&&ui.mpw&&document.getElementById('mcv')){mFit();if(ui.ma&&ui.ma.key===ui.mpw){mHUD();mSide();mPaintFeed();}mpSync();}
@@ -1840,7 +1844,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
     const q={p:v,ok18:true};if(v==='clubs'){q.id=ui.stG||'';q.u=ui.stU||'';}if(v==='bundle')q.id=ui.bgG||'';
     return act('checkout',q,r=>{if(r&&r.url)location.href=r.url;});}
   if(a==='tAccept'){const ag=document.getElementById('tAgree'),a13=document.getElementById('tAge');if(!ag||!ag.checked||!a13||!a13.checked){ui.err='Tick both boxes to continue.';return render();}
-    return act('acceptTerms',{v:TERMS_V,agree:true,age13:true},()=>{ui.view='stable';});}
+    return act('acceptTerms',{v:TERMS_V,agree:true,age13:true},()=>{if(ui.view==='terms')ui.view='stable';});}
   if(a==='rcS'){ui.rs=+v;loadRecaps(+v);return keepScroll(render);}
   if(a==='pushOn'){pushOn();return;}
   if(a==='pushOff'){pushOff();return;}
@@ -1912,6 +1916,7 @@ document.addEventListener('change',ev=>{const n=ev.target,c=n.dataset&&n.dataset
   if(n.id==='gname'||n.id==='gcountry'||n.id==='gcollege')keepPros();
   if(!c)return;const g=G();
   if(c==='st18'){ui.st18=n.checked;return;}
+  if(c==='svTerms'){ui.svTerms=n.checked;return;}
   if(c==='gpick'){ui.sel=n.value;ui.msg='';ui.err='';ui.confirm=null;return render();}
   if(c==='pushPref'){pushPref(n.dataset.v,n.checked);return;}
   if(c==='giftTo'){ui.gift={id:n.dataset.v,to:n.value};return keepScroll(render);}
@@ -1935,11 +1940,11 @@ async function submitAuth(){const a=ui.auth;if(a.busy)return;
   const back=location.origin+location.pathname;let r={};
   try{
     if(a.mode==='in')r=await SB.auth.signInWithPassword({email,password:pass});
-    else if(a.mode==='up'){if(pass.length<8)r={error:{message:'password too short'}};else{r=await SB.auth.signUp({email,password:pass,options:{emailRedirectTo:back}});if(!r.error&&!(r.data&&r.data.session)){a.mode='in';a.msg='Almost done. Click the confirmation link we just emailed you, then sign in here.';}}}
+    else if(a.mode==='up'){const tu=document.getElementById('tUp');if(!tu||!tu.checked)r={error:{message:'terms'}};else if(pass.length<8)r={error:{message:'password too short'}};else{r=await SB.auth.signUp({email,password:pass,options:{emailRedirectTo:back,data:{terms_v:TERMS_V,terms_at:new Date().toISOString()}}});if(!r.error&&!(r.data&&r.data.session)){a.mode='in';a.msg='Almost done. Click the confirmation link we just emailed you, then sign in here.';}}}
     else if(a.mode==='forgot'){r=await SB.auth.resetPasswordForEmail(email,{redirectTo:back});if(!r.error)a.msg='If that email has an account, a reset link is on its way.';}
     else if(a.mode==='newpass'){if(pass.length<8)r={error:{message:'password too short'}};else{r=await SB.auth.updateUser({password:pass});if(!r.error){a.mode='in';a.busy=false;await start();return;}}}
   }catch(e){r={error:e};}
-  a.busy=false;if(r.error){a.err=true;a.msg=friendly(r.error.message);}render();}
+  a.busy=false;if(r.error){a.err=true;a.msg=r.error.message==='terms'?'Tick the box to agree to the Terms of Use.':friendly(r.error.message);}render();}
 /* ---------- getting started: a checklist for new managers that ticks itself off, plus a tip on each page ---------- */
 const TUTK=()=>'rr_tut_'+(D.user?D.user.id:'');
 function tutGet(){try{return JSON.parse(localStorage.getItem(TUTK())||'{}');}catch(e){return {};}}
@@ -1953,7 +1958,7 @@ function tutSteps(){const t=tutGet(),gs=(D.golfers||[]).filter(g=>!g.retired),g0
    {k:'books',t:'Check your Books',d:'Every dollar in and out: prize money, entry fees, lessons.',done:!!v.books,go:['go','books'],b:'Open the Books'}];
   if(isGuest()||needsPass())st.push({k:'save',t:'Save your progress',d:'Add an email so you never lose your roster, and unlock trading and the Store.',done:false,go:['go','save'],b:'Save my progress'});
   return st;}
-function tutOn(){if(!D.me||!D.user||ui.view==='terms'||ui.view==='join'||D.me.terms_v!==TERMS_V)return false;const t=tutGet();if(t.off)return false;
+function tutOn(){if(!D.me||!D.user||ui.view==='terms'||ui.view==='join')return false;const t=tutGet();if(t.off)return false;
   const age=Date.now()-new Date(D.me.created_at||0).getTime();return age<21*864e5;}
 const TIPS={scout:'Scouting shows you a junior. Like him? Sign him. Not sure? Scout again (rerolls are limited, so don\u2019t be too picky).',
  golfer:'This is your golfer\u2019s page: his ratings, clubs and training. Pick an area under Today on the range to give him a session. A coach makes each session count for more.',
@@ -1977,14 +1982,14 @@ async function guestPlay(){const a=ui.auth;if(a.busy)return;a.busy=true;a.msg=''
   try{const r=await SB.auth.signInAnonymously({options:{data:{guest:true}}});if(r.error)throw r.error;}
   catch(e){a.err=true;a.msg=/disabled|not enabled/i.test(e.message||'')?'Guest play is switched off right now. Create an account instead.':'Couldn\u2019t start a guest game: '+(e.message||'try again');}
   a.busy=false;render();}
-async function saveEmail(){const email=val('svEmail').trim();if(!/^\S+@\S+\.\S+$/.test(email)){ui.err='Enter a valid email address.';return render();}
+async function saveEmail(){const email=val('svEmail').trim();const tk=document.getElementById('svTerms');if(!tk||!tk.checked){ui.err='Tick the box to agree to the Terms of Use.';return render();}try{localStorage.setItem('rr_terms_ok',TERMS_V);}catch(e){}if(!/^\S+@\S+\.\S+$/.test(email)){ui.err='Enter a valid email address.';return render();}
   ui.busy=true;ui.err='';render();
   try{const r=await SB.auth.updateUser({email},{emailRedirectTo:location.origin+location.pathname});if(r.error)throw r.error;ui.saveSent=email;}
   catch(e){ui.err=/already|registered|exists/i.test(e.message||'')?'That email already has a Range Rat account. Use a different email, or sign out of this guest game and sign in to that account.':(e.message||'Couldn\u2019t send the email. Try again in a minute.');}
   ui.busy=false;render();}
 async function savePass(){const p=val('svPass');if(p.length<8){ui.err='Use at least 8 characters.';return render();}
   ui.busy=true;ui.err='';render();
-  try{const r=await SB.auth.updateUser({password:p,data:{pw_set:true}});if(r.error)throw r.error;D.user=r.data.user;ui.msg='Your account is saved. Sign in with that email and password on any device.';}
+  try{let tv=null;try{tv=localStorage.getItem('rr_terms_ok');}catch(e){}const r=await SB.auth.updateUser({password:p,data:{pw_set:true,...(tv===TERMS_V?{terms_v:TERMS_V,terms_at:new Date().toISOString()}:{})}});if(r.error)throw r.error;D.user=r.data.user;ui.msg='Your account is saved. Sign in with that email and password on any device.';}
   catch(e){ui.err=e.message||'Couldn\u2019t save that password. Try again.';}
   ui.busy=false;render();}
 function guestBar(){if(ui.view==='save')return '';if(isGuest())return `<div class="guestbar"><span>You\u2019re playing as a <b>guest</b>. Your progress lives on this device only.</span><button class="btn sm primary" data-act="go" data-v="save">Save my progress</button></div>`;
@@ -1993,7 +1998,7 @@ function saveHTML(){const g=isGuest(),pend=g&&(ui.saveSent||D.user.new_email);
   const head=`<section class="intro"><p class="eyebrow">Your account</p><h1>Save your progress</h1><p class="lede">Add an email and password to keep your roster for good, play on any device, and unlock trading with other managers, gifts and the Store.</p></section>`;
   const warn=ui.soAsk&&g?`<section class="sec"><p class="under"><b>Careful:</b> signing out of a guest game deletes it. There\u2019s no way back in without an email. Save it first, or sign out anyway.</p><div class="row"><button class="btn" data-act="signOutAnyway">Sign out and lose it</button></div></section>`:'';
   let body;
-  if(g&&!pend)body=`<label class="field" for="svEmail"><span>Email</span><input id="svEmail" type="email" autocomplete="email"></label>${flash()}<div class="row"><button class="btn primary" data-act="saveEmail"${ui.busy?' disabled':''}>Send confirmation link</button></div><p class="muted small">We\u2019ll email you a link. Tap it on this device and you\u2019ll come back here to choose a password.</p>`;
+  if(g&&!pend)body=`<label class="field" for="svEmail"><span>Email</span><input id="svEmail" type="email" autocomplete="email"></label><label class="chk"><input type="checkbox" id="svTerms"${ui.svTerms?' checked':''} data-change="svTerms"> I\u2019m 13 or older and agree to the <button class="linkbtn" type="button" data-act="go" data-v="terms">Terms of Use</button>.</label>${flash()}<div class="row"><button class="btn primary" data-act="saveEmail"${ui.busy?' disabled':''}>Send confirmation link</button></div><p class="muted small">We\u2019ll email you a link. Tap it on this device and you\u2019ll come back here to choose a password.</p>`;
   else if(g)body=`<p class="hand">Check your email: we sent a link to <b>${esc(ui.saveSent||D.user.new_email)}</b>. Tap it on this device to confirm, then choose a password here.</p>${flash()}<div class="row"><button class="btn sm" data-act="saveAgain">Use a different email</button></div><p class="muted small">No email? Check spam, or wait a few minutes and try again.</p>`;
   else if(needsPass())body=`<label class="field" for="svPass"><span>Choose a password</span><input id="svPass" type="password" autocomplete="new-password" minlength="8"></label>${flash()}<div class="row"><button class="btn primary" data-act="savePass"${ui.busy?' disabled':''}>Save my account</button></div>`;
   else body=`<p class="hand">${esc(ui.msg||'Your account is saved. You can sign in with your email on any device.')}</p>`;
