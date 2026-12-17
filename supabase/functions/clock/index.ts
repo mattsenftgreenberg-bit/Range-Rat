@@ -981,7 +981,7 @@ async function recordsTick(done: string[]) {
   const now = Date.now();
   if (now - Date.parse(w.meta?.records_at || 0) < 3600e3 || now - Date.parse(w.meta?.hourly_at || 0) < 5 * 60e3) return;
   await sb.from('world').update({ meta: { ...w.meta, records_at: new Date().toISOString() } }).eq('id', 1);
-  try { await buildRecords(w, done); } catch (e) { done.push(`records failed: ${(e as Error).message}`); }
+  try { await buildRecords(w, done); } catch (e) { console.error('records failed', (e as any)?.message || JSON.stringify(e)); done.push(`records failed: ${(e as any)?.message || JSON.stringify(e)}`); }
 }
 
 async function featsCatchup(done: string[]) {
