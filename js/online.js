@@ -1531,10 +1531,18 @@ function termsBody(){const st=S(),c=st.contact_email?`<b>${esc(st.contact_email)
 <h3>14. Changes to these terms</h3><p>We may update these terms. If we do, you'll be asked to accept the new version before playing on.</p>
 <p class="muted small">Version ${TERMS_V}.</p></div>`;}
 function termsPage(){const ok=D.me&&D.me.terms_v===TERMS_V;
-  return `<section class="intro"><p class="eyebrow">Range Rat</p><h1>Terms of Use</h1><p class="lede">${ok?'The rules of the game, including the Store.':'Please read these and accept them to carry on playing.'}</p></section>
+  if(ok)return `<section class="intro"><p class="eyebrow">Range Rat</p><h1>Terms of Use</h1><p class="lede">The rules of the game, including the Store.</p></section>
 <section class="sec">${termsBody()}</section>
-${ok?`<section class="sec"><p class="muted small">You accepted these terms${D.me.terms_at?' on '+new Date(D.me.terms_at).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'}):''}.</p><button class="btn sm" data-act="go" data-v="stable">← Back to the game</button></section>`
-:`<section class="sec tacc"><label class="chk"><input type="checkbox" id="tAgree"> I have read and agree to the Terms of Use, including that game cash and items have no real-world value.</label><label class="chk"><input type="checkbox" id="tAge"> I am 13 or older.</label><button class="btn primary" data-act="tAccept"${ui.busy?' disabled':''}>Accept and continue</button>${flash()}</section>`}`;}
+<section class="sec"><p class="muted small">You accepted these terms${D.me.terms_at?' on '+new Date(D.me.terms_at).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'}):''}.</p><button class="btn sm" data-act="go" data-v="stable">\u2190 Back</button></section>`;
+  // first visit: a short summary and the two ticks up front; the full text one tap away
+  return `<section class="intro"><p class="eyebrow">One last thing</p><h1>Before you tee off</h1><p class="lede">Range Rat is a free game. Here are the ground rules in plain words.</p></section>
+<section class="sec"><ul class="tsum">
+<li><b>It\u2019s a game.</b> Game cash, golfers and clubs have no real-world value and can\u2019t be cashed out.</li>
+<li><b>Free to play.</b> The optional Store sells game cash and club packs; purchases are final once delivered.</li>
+<li><b>Play fair.</b> No cheating, bug abuse, bots or abusive names.</li>
+<li><b>Your info stays private.</b> We keep only what\u2019s needed to run your account, and never sell it.</li></ul>
+<details class="tfull"><summary>Read the full Terms of Use</summary>${termsBody()}</details></section>
+<section class="sec tacc"><label class="chk"><input type="checkbox" id="tAgree"> I agree to the Terms of Use.</label><label class="chk"><input type="checkbox" id="tAge"> I am 13 or older.</label><button class="btn primary" data-act="tAccept"${ui.busy?' disabled':''}>Accept and start playing</button>${flash()}</section>`;}
 /* ---------- the store: game cash and club packs for real money (Stripe Checkout) ---------- */
 const usd=n=>'$'+(+n).toFixed(2);
 function storeHTML(){const st=S();if(!st.store_on)return '';
@@ -1971,7 +1979,7 @@ function tutSteps(){const t=tutGet(),gs=(D.golfers||[]).filter(g=>!g.retired),g0
    {k:'books',t:'Check your Books',d:'Every dollar in and out: prize money, entry fees, lessons.',done:!!v.books,go:['go','books'],b:'Open the Books'}];
   if(isGuest()||needsPass())st.push({k:'save',t:'Save your progress',d:'Add an email so you never lose your roster, and unlock trading and the Store.',done:false,go:['go','save'],b:'Save my progress'});
   return st;}
-function tutOn(){if(!D.me||!D.user||ui.view==='terms'||ui.view==='join')return false;const t=tutGet();if(t.off)return false;
+function tutOn(){if(!D.me||!D.user||ui.view==='terms'||ui.view==='join'||D.me.terms_v!==TERMS_V)return false;const t=tutGet();if(t.off)return false;
   const age=Date.now()-new Date(D.me.created_at||0).getTime();return age<21*864e5;}
 const TIPS={scout:'Scouting shows you a junior. Like him? Sign him. Not sure? Scout again (rerolls are limited, so don\u2019t be too picky).',
  golfer:'This is your golfer\u2019s page: his ratings, clubs and training. Pick an area under Today on the range to give him a session. A coach makes each session count for more.',

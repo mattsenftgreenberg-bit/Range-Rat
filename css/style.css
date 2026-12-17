@@ -694,3 +694,6 @@ b.neg{color:var(--bad)}
 .tutlist li.now .tutck{border-color:var(--good)}
 .tuttip{margin:0;padding-top:8px;border-top:1px dashed var(--line);font-size:.9rem}
 .tut .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+/* terms: short version first */
+.tsum{margin:0;padding-left:1.1em;display:flex;flex-direction:column;gap:8px}
+.tfull{margin-top:14px}.tfull summary{cursor:pointer;font-weight:600;text-decoration:underline}
