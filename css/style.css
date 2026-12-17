@@ -704,3 +704,21 @@ b.neg{color:var(--bad)}
 .gboost{color:var(--good);font-weight:600}
 .gbv{color:var(--good)}
 .tag.gbt{border-color:var(--good);color:var(--good)}
+/* records */
+.rec-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.rec-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.rec-card{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.rec-head{display:flex;flex-direction:column;gap:2px}
+.rec-top{display:flex;gap:12px;align-items:center}
+.rec-val{font-size:1.6rem;font-weight:800;line-height:1;white-space:nowrap}
+.rec-whoW{display:flex;flex-direction:column;min-width:0}
+.rec-who{font-weight:700;text-align:left}
+.rec-list{margin:0;padding-left:1.4em;display:flex;flex-direction:column;gap:6px}
+.rec-list li{display:list-item}.rec-list li.me{font-weight:600}
+.rec-list .rec-v{font-weight:700;margin-right:8px}.rec-list .rec-w{display:inline}
+.rec-list .rec-w .muted{display:block}
+.rec-name{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.rec-name .rec-who{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:6px}.rec-name .rec-who .flag{display:inline-block!important;margin:0}
+.rec-name .tag{flex:none}
+.rec-card>.linkbtn{align-self:flex-start}
+.rec-list .rec-w{display:inline-flex;flex-direction:column;vertical-align:top}

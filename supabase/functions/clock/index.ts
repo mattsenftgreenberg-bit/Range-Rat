@@ -663,7 +663,10 @@ async function finalizeDue(s: any, done: string[]) {
   const ids = (evs || []).filter((ev: any) => isM(ev.tour) || isT(ev.tour) ? ev.mpend != null && Date.parse(ev.starts_at) + Number(ev.mpend) * 1000 <= Date.now()
     : ev.rounds_done >= (ev.rounds || 4) && Date.parse(ev.starts_at) + (ev.rounds || 4) * Number(ev.round_min || s.round_min) * 60e3 <= Date.now()).slice(0, 2).map((ev: any) => ev.id);
   const { data: due } = ids.length ? await sb.from('events').select('*').in('id', ids) : { data: [] as any[] };
-  for (const ev of due || []) await (isD(ev.tour) ? finalizeDouble(ev, s, done) : isQ(ev.tour) ? finalizeQuick(ev, s, done) : isM(ev.tour) ? finalizeMatch(ev, s, done) : isT(ev.tour) ? finalizeTeam(ev, s, done) : finalize(ev, s, done));
+  for (const ev of due || []) {
+    await (isD(ev.tour) ? finalizeDouble(ev, s, done) : isQ(ev.tour) ? finalizeQuick(ev, s, done) : isM(ev.tour) ? finalizeMatch(ev, s, done) : isT(ev.tour) ? finalizeTeam(ev, s, done) : finalize(ev, s, done));
+    if (!isM(ev.tour) && !isT(ev.tour)) await captureFeats(ev).catch((e) => console.error('feats', e?.message));
+  }
 }
 async function finalize(ev: any, s: any, done: string[]) {
   const { data: claimed } = await sb.from('events').update({ status: 'final' }).eq('id', ev.id).eq('status', 'locked').select('id');
@@ -967,6 +970,89 @@ async function hourly(s: any, done: string[]) {
   await aiBuys(s, done);
   await aiOffers(s, done);
   await aiLessons(s, done);
+  // one-off catch-up (Dec 17, 2026): feats from the events whose shot detail is still kept (the last 3 days), 80 an hour
+  if (!w.meta?.feats_bf_done) {
+    const from = w.meta?.feats_bf_at || new Date(Date.now() - 4 * 864e5).toISOString();
+    const { data: evs } = await sb.from('events').select('id,name,tour,season,ci,starts_at').eq('status', 'final').gt('starts_at', from).order('starts_at').limit(80);
+    const list = (evs || []).filter((e: any) => !isM(e.tour) && !isT(e.tour));
+    for (const e of list) await captureFeats(e).catch(() => {});
+    const { data: w2 } = await sb.from('world').select('meta').eq('id', 1).single();
+    const last = evs?.length ? evs[evs.length - 1].starts_at : from;
+    await sb.from('world').update({ meta: { ...(w2?.meta || {}), feats_bf_at: last, ...((evs?.length || 0) < 80 ? { feats_bf_done: true } : {}) } }).eq('id', 1);
+    done.push(`feats catch-up: ${list.length} events`);
+  }
+  try { await buildRecords(w, done); } catch (e) { done.push(`records failed: ${(e as Error).message}`); }
+}
+
+// ---------- records: feats kept from each finished event, everything else rebuilt hourly ----------
+const tourBase = (t: string) => { const b = String(t || '').split(':').pop() || ''; return b === 'col' ? 'col0' : b; };
+const ydist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+// the best drive, any hole-in-ones and the longest putt holed in one finished stroke event
+async function captureFeats(ev: any) {
+  const C = E.COURSES[ev.ci]; if (!C) return;
+  const { count: had } = await sb.from('feats').select('id', { count: 'exact', head: true }).eq('event_id', ev.id);
+  if (had) return;
+  const { data: rows } = await sb.from('event_shots').select('golfer_id,hole,shots').eq('event_id', ev.id);
+  if (!rows?.length) return;
+  let drive: any = null, putt: any = null; const aces: any[] = [];
+  for (const r of rows) {
+    const sh = (r.shots || []).filter((x: any) => x && x.from && x.to && x.k !== 'drop' && x.k !== 'pick'), h = C.holes[r.hole];
+    if (!sh.length || !h) continue;
+    const t0 = sh[0];
+    if (h.par >= 4 && t0.k === 'full') { const d = ydist(t0.from, t0.to); if (d < 450 && (!drive || d > drive.v)) drive = { v: d, g: r.golfer_id }; }
+    if (sh.length === 1 && t0.holed) aces.push({ v: ydist(t0.from, t0.to), g: r.golfer_id });
+    const last = sh[sh.length - 1];
+    if (last.k === 'putt' && last.holed) { const f = ydist(last.from, last.to) * 3; if (!putt || f > putt.v) putt = { v: f, g: r.golfer_id }; }
+  }
+  const list = [...(drive ? [{ kind: 'drive', ...drive }] : []), ...(putt ? [{ kind: 'putt', ...putt }] : []), ...aces.map((a) => ({ kind: 'ace', ...a }))];
+  if (!list.length) return;
+  const { data: gs } = await sb.from('golfers').select('id,name,stable').in('id', [...new Set(list.map((x) => x.g))]);
+  const gm = new Map((gs || []).map((g: any) => [g.id, g]));
+  await sb.from('feats').insert(list.map((x) => ({ kind: x.kind, v: Math.round(x.v * 10) / 10, golfer_id: x.g, golfer: gm.get(x.g)?.name || 'Unknown', stable: gm.get(x.g)?.stable || null, event_id: ev.id, event: ev.name, tour: tourBase(ev.tour), season: ev.season })));
+}
+async function buildRecords(w: any, done: string[]) {
+  const season = w.season || 1, TOURK = ['jr', 'col0', 'p3', 'p2', 'p1', 'c2', 'c1'];
+  const gs: any[] = [];
+  for (let i = 0; ; i++) { const { data } = await sb.from('golfers').select('id,name,stable,manager_id,yr,retired,stats,trophies,tour,country').order('id').range(i * 1000, i * 1000 + 999); gs.push(...(data || [])); if (!data || data.length < 1000) break; }
+  const G = new Map(gs.map((g) => [g.id, g]));
+  const who = (id: string) => { const g = G.get(id) || {}; return { id, n: g.name || 'Unknown', st: g.manager_id || !g.retired ? (g.stable || null) : null, c: g.country || null, ret: !!g.retired }; };
+  const { data: RD, error } = await sb.rpc('records_data', { pars: E.COURSES.map((c: any) => c.par) });
+  if (error) throw error;
+  const R: any = { all: {} }; for (const t of TOURK) R[t] = {};
+  const top = (arr: any[], dir: 1 | -1) => arr.sort((a, b) => dir * (a.v - b.v) || (a.s ?? 0) - (b.s ?? 0)).slice(0, 10);
+  const put = (k: string, t: string, arr: any[], dir: 1 | -1) => { const v = top(arr, dir); if (v.length) R[t][k] = v; };
+  const count = (rows: any[], f: (x: any) => boolean) => { const m = new Map<string, number>(); for (const x of rows) if (f(x)) m.set(x.golfer_id, (m.get(x.golfer_id) || 0) + 1); return [...m].map(([id, v]) => ({ ...who(id), v })); };
+  const wins = RD.wins || [];
+  for (const t of ['all', ...TOURK]) {
+    const inT = (x: any) => t === 'all' || x.tour === t;
+    put('wins', t, count(wins, inT), -1);
+    put('majors', t, count(wins, (x) => inT(x) && (x.type === 'Signature' || x.type === 'Finale')), -1);
+    put('finales', t, count(wins, (x) => inT(x) && x.type === 'Finale'), -1);
+    put('du', t, count(RD.du || [], (x) => inT({ tour: x.tour === 'col' ? 'col0' : x.tour })), -1);
+    put('low_round', t, (RD.rounds || []).filter(inT).map((x: any) => ({ ...who(x.golfer_id), v: x.v, d: `${x.name}, round ${x.r}`, s: x.season })), 1);
+    put('low_total', t, (RD.totals || []).filter(inT).map((x: any) => ({ ...who(x.golfer_id), v: x.v, d: x.name, s: x.season })), 1);
+    put('margin', t, wins.filter((x: any) => inT(x) && x.runner != null).map((x: any) => ({ ...who(x.golfer_id), v: x.runner - x.ev_par, d: x.name, s: x.season })), -1);
+    const ageAt = (x: any) => { const g = G.get(x.golfer_id); return g && !g.retired ? 14 + g.yr - (season - x.season) : null; };
+    const aw = wins.filter(inT).map((x: any) => ({ ...who(x.golfer_id), v: ageAt(x), d: x.name, s: x.season })).filter((x: any) => x.v != null && x.v >= 14);
+    put('young', t, aw, 1); put('old', t, aw, -1);
+  }
+  // season titles, from each golfer's trophy cabinet
+  const titles = gs.flatMap((g) => (g.trophies || []).filter((x: any) => x.title).map((x: any) => ({ golfer_id: g.id, tour: tourBase(x.t) })));
+  for (const t of ['all', ...TOURK]) put('titles', t, count(titles, (x) => t === 'all' || x.tour === t), -1);
+  // career totals (everything a golfer has done, wherever he played)
+  const st = (g: any, k: string) => Number(g.stats?.[k] || 0);
+  put('aces', 'all', gs.map((g) => ({ ...who(g.id), v: st(g, 'aces') + st(g, 'qf_aces') })).filter((x) => x.v > 0), -1);
+  put('earn', 'all', gs.map((g) => ({ ...who(g.id), v: st(g, 'earn') + st(g, 'qf_earn') + st(g, 'mp_earn') })).filter((x) => x.v > 0), -1);
+  put('top10', 'all', gs.map((g) => ({ ...who(g.id), v: st(g, 'top10') })).filter((x) => x.v > 0), -1);
+  put('qf', 'all', gs.map((g) => ({ ...who(g.id), v: st(g, 'qf_wins') })).filter((x) => x.v > 0), -1);
+  put('mp', 'all', gs.map((g) => ({ ...who(g.id), v: st(g, 'mp_wins') + st(g, 'tm_wins') })).filter((x) => x.v > 0), -1);
+  // shot feats, recorded from Dec 17, 2026
+  const { data: F } = await sb.from('feats').select('kind,v,golfer_id,golfer,stable,event,tour,season').order('v', { ascending: false }).limit(2000);
+  for (const kind of ['drive', 'ace', 'putt']) for (const t of ['all', ...TOURK]) {
+    put(kind, t, (F || []).filter((x: any) => x.kind === kind && (t === 'all' || x.tour === t)).map((x: any) => ({ ...who(x.golfer_id), n: G.get(x.golfer_id)?.name || x.golfer, v: x.v, d: x.event, s: x.season })), -1);
+  }
+  await sb.from('records_cache').upsert({ id: 1, data: { R, season }, at: new Date().toISOString() });
+  done.push('records rebuilt');
 }
 
 // ---------- one-off (Dec 9, 2026): put back coaches' ratings ----------

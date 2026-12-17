@@ -154,7 +154,7 @@ async function load(light){
 function nav(){
   const n=document.getElementById('nav');if(!n)return;
   if(!D.me||ui.view==='auth'){n.innerHTML='';return;}
-  const nOff=offNeeds(),tabs=[['stable',nOff?`Roster · ${nOff}`:'Roster'],['range','Range'],['events','Events'],['standings','Standings'],['market','Market'],['search','Search'],...(S().store_on||D.me.is_admin?[['store','Store']]:[]),['books','Books'],['news','News'],['league','League'],['guide','How it works']].concat(D.me.is_admin?[['admin','Admin']]:[]);
+  const nOff=offNeeds(),tabs=[['stable',nOff?`Roster · ${nOff}`:'Roster'],['range','Range'],['events','Events'],['standings','Standings'],['market','Market'],['search','Search'],['records','Records'],...(S().store_on||D.me.is_admin?[['store','Store']]:[]),['books','Books'],['news','News'],['league','League'],['guide','How it works']].concat(D.me.is_admin?[['admin','Admin']]:[]);
   n.innerHTML=`<span class="cash${D.me.cash<0?' red':''}">${fmt$(D.me.cash)}</span>`+tabs.map(([v,l])=>`<button class="btn sm${ui.view===v||(v==='league'&&ui.view==='mgr')||(v==='events'&&ui.view==='board')||(v==='stable'&&ui.view==='golfer')||(v==='search'&&ui.view==='player'&&ui.from==='search')?' on':''}" data-act="go" data-v="${v}">${l}</button>`).join('')+`<button class="btn sm" data-act="signOut">Sign out</button>`;
 }
 function flash(){return `${ui.err?`<p class="under" role="alert">${esc(ui.err)}</p>`:''}`;}
@@ -307,6 +307,7 @@ league:()=>leagueHTML(),
 mgr:()=>mgrHTML(),
 player:()=>playerHTML(),
 search:()=>searchHTML(),
+records:()=>recordsHTML(),
 bug:()=>bugHTML(),
 save:()=>saveHTML(),
 news:()=>newsHTML(),
@@ -1786,6 +1787,29 @@ function srMatch(){const f=ui.sr,q=f.q.trim().toLowerCase(),num=v=>v===''||v==nu
 function srRes(){if(!ui.srAll)return `<p class="muted">${ui.srErr?esc(ui.srErr):'Loading every golfer…'}</p>`;
   const r=srMatch(),f=ui.sr,sh=r.slice(0,f.n),c=v=>`<b style="color:${barC(v)}">${Math.round(v)}</b>`;
   return `<p class="muted small">${r.length} golfer${r.length===1?'':'s'} found${r.length>sh.length?`, showing the first ${sh.length}`:''}.</p>`+(sh.length?`<div class="srlist">${sh.map(g=>`<button class="srrow" data-act="player" data-v="${g.id}">${avatarO(g)}<span class="srwho"><b>${flagHTML(g.country)}${esc(g.name)}</b><span class="muted small">Age ${g._a} · ${T(g.tour).name}</span><span class="muted small">${g.manager_id===D.user.id?'Your roster':esc(g.stable||'Tour regular')}${g.ask?` · <span class="srsale">For sale ${fmt$(g.ask)}</span>`:''}</span></span><span class="srovr">${Math.round(g._o)}<small>OVR</small></span><span class="srsk"><span>SG ${c(g._s)}</span><span>IR ${c(g._m)}</span><span>LG ${c(g._l)}</span><span>MS ${c(g._x)}</span></span></button>`).join('')}</div>`:'')+(r.length>sh.length?`<button class="btn sm" data-act="srMore">Show 50 more</button>`:'');}
+/* ---------- records: the best ever, all tours and each tour (rebuilt hourly by the clock) ---------- */
+async function loadRecords(force){if(ui.recL||(ui.rec&&!force&&Date.now()-ui.recAt<10*60e3))return;ui.recL=true;
+  const {data,error}=await SB.from('records_cache').select('data,at').maybeSingle();ui.recL=false;
+  if(error){ui.recErr=error.message;}else{ui.rec=data;ui.recAt=Date.now();}if(ui.view==='records')render();}
+const RTOURS=()=>[['all','All tours'],...['jr','col0','p3','p2','p1','c2','c1'].map(k=>[k,T(k).name])];
+const parS=v=>v===0?'E':(v>0?'+':'')+v,yds=v=>`${Math.round(v)} yds`,feet=v=>`${Math.round(v)} ft`;
+const RECS=[['Wins',[['wins','Most tour wins','Standard, Small, Signature and Finale events',v=>v],['majors','Most majors','Wins in Signature events and Finales',v=>v],['finales','Most Finale wins','The Sunday Finale, the biggest week of the season',v=>v],['titles','Most season titles','Finished a season top of his tour',v=>v],['du','Most Double Up wins','',v=>v],['qf','Most Quick-Fire wins','',v=>v],['mp','Most match play wins','Match Play and Team Match Play',v=>v]]],
+ ['Scoring',[['low_round','Lowest round','One 18-hole round in a tour event',parS],['low_total','Lowest 72-hole total','Four rounds in one event',parS],['margin','Biggest winning margin','Shots clear of second place',v=>`${v} shot${v===1?'':'s'}`]]],
+ ['Shots',[['drive','Longest drive','Tee shots on par 4s and 5s, recorded since Dec 17, 2026',yds],['ace','Longest hole-in-one','Recorded since Dec 17, 2026',yds],['putt','Longest putt holed','Recorded since Dec 17, 2026',feet]]],
+ ['Career',[['aces','Most hole-in-ones','Every event he has played',v=>v],['earn','Most prize money','Every event he has played',v=>fmt$(v)],['top10','Most top-10 finishes','',v=>v]]],
+ ['Age',[['young','Youngest winner','Age when he won a tour event',v=>`${v} years old`],['old','Oldest winner','Age when he won a tour event',v=>`${v} years old`]]]];
+function recordsHTML(){if(!ui.rec&&!ui.recL)setTimeout(()=>loadRecords(),0);
+  const t=ui.recT||'all',R=ui.rec&&ui.rec.data&&ui.rec.data.R&&ui.rec.data.R[t]||null,mine=new Set((D.golfers||[]).map(g=>g.id));
+  const tabs=`<div class="rec-tabs">${RTOURS().map(([k,n])=>`<button class="btn sm${k===t?' primary':''}" data-act="recT" data-v="${k}">${n}</button>`).join('')}</div>`;
+  const who=(x,big)=>`<span class="rec-name"><button class="linkbtn rec-who" data-act="player" data-v="${x.id}">${x.c?flagHTML(x.c):''}${esc(x.n)}</button>${mine.has(x.id)?'<span class="tag gbt">Yours</span>':''}</span><span class="muted small">${x.ret?'Retired':esc(x.st||'Tour regular')}${x.d?` \u00b7 ${esc(x.d)}`:''}${x.s?`, season ${x.s}`:''}</span>`;
+  const card=([k,title,sub,f])=>{const L=R&&R[k];if(!L||!L.length)return '';const open=ui.recOpen===t+k,x=L[0];
+    return `<div class="rec-card"><div class="rec-head"><b>${title}</b>${sub?`<span class="muted small">${sub}</span>`:''}</div>
+<div class="rec-top"><span class="rec-val">${f(x.v)}</span><div class="rec-whoW">${who(x,1)}</div></div>
+${L.length>1?`<button class="linkbtn small" data-act="recOpen" data-v="${t+k}">${open?'Hide the top 10':'See the top 10'}</button>`:''}
+${open?`<ol class="rec-list" start="2">${L.slice(1).map(y=>`<li${mine.has(y.id)?' class="me"':''}><span class="rec-v">${f(y.v)}</span><span class="rec-w">${who(y)}</span></li>`).join('')}</ol>`:''}</div>`;};
+  const body=!ui.rec?`<p class="muted">${ui.recErr?esc(ui.recErr):'Loading the record books\u2026'}</p>`:!R?'<p class="muted">No records on this tour yet.</p>':RECS.map(([h,list])=>{const cs=list.map(card).join('');return cs?`<section class="sec"><h2>${h}</h2><div class="rec-grid">${cs}</div></section>`:'';}).join('');
+  return `<section class="intro"><p class="eyebrow">The record books</p><h1>Records</h1><p class="lede">The best ever, on every tour. Tap a name for his page. Updated every hour${ui.rec&&ui.rec.at?`; last updated ${tday(ui.rec.at)}`:''}.</p>${tabs}</section>${body}`;}
+
 /* ---------- problem reports: the player describes it; recent errors and the page go along with it ---------- */
 var ERRS=[];function errPush(m){ERRS.push(`${new Date().toISOString().slice(11,19)} ${String(m).slice(0,280)}`);if(ERRS.length>12)ERRS.shift();}
 window.addEventListener('error',e=>errPush(`${e.message||'error'} @ ${(e.filename||'').split('/').pop()}:${e.lineno||''}`));
@@ -1804,7 +1828,7 @@ ${sel('sort','Sort by',[['ovr','Overall'],['s','Short game'],['m','Irons'],['l',
 <section class="sec" id="srres">${srRes()}</section>`;}
 function srUpd(){const el=document.getElementById('srres');if(el)el.innerHTML=srRes();}
 document.addEventListener('input',ev=>{const n=ev.target,k=n.dataset&&n.dataset.sr;if(!k||!ui.sr)return;ui.sr[k]=n.value;ui.sr.n=50;srUpd();});
-function playerHTML(){const g=ui.pl;const back=ui.from==='mgr'&&ui.mid?`<button class="btn sm" data-act="mgr" data-v="${ui.mid}">← ${esc((ui.mgr&&ui.mgr.name)||'Roster')}</button>`:`<button class="btn sm" data-act="go" data-v="${ui.from||'market'}">← ${{events:'Events',league:'League',standings:'Standings',news:'News',stable:'Roster',search:'Search'}[ui.from]||'Market'}</button>`;
+function playerHTML(){const g=ui.pl;const back=ui.from==='mgr'&&ui.mid?`<button class="btn sm" data-act="mgr" data-v="${ui.mid}">← ${esc((ui.mgr&&ui.mgr.name)||'Roster')}</button>`:`<button class="btn sm" data-act="go" data-v="${ui.from||'market'}">← ${{events:'Events',league:'League',standings:'Standings',news:'News',stable:'Roster',search:'Search',records:'Records'}[ui.from]||'Market'}</button>`;
   if(!g)return `<section class="sec">${back}<p class="muted">Loading his file…</p></section>`;
   const val=gVal(g),mineG=g.manager_id===D.user.id,full=!roomFor(g),sa=scoringAvg(g.stats),R=ui.rep;
   const seasons=(g.seasons||[]).slice().reverse();
@@ -1837,13 +1861,15 @@ function render(){if(ui.err&&ui.err!==lastErrShown&&typeof errPush==='function')
   if(ui.view==='board'&&ui.mpw&&document.getElementById('mcv')){mFit();if(ui.ma&&ui.ma.key===ui.mpw){mHUD();mSide();mPaintFeed();}mpSync();}
   const af=document.getElementById('authForm');if(af)af.onsubmit=ev=>{ev.preventDefault();submitAuth();};}
 document.addEventListener('toggle',ev=>{const d=ev.target;if(d&&d.matches&&d.matches('details.resev')){(ui.resOpen??={})[d.dataset.rid]=d.open;}},true);
-function go(v){if(v==='league')ui.league=null;const pv=ui.view;ui.view=v;if(v==='events')loadRes(true);if(v==='news')ui.nf='all';ui.err='';ui.msg='';ui.confirm=null;if(v!=='board'){ui.ev=null;ui.board=null;ui.watch=null;}if(v==='market')ui.wl=null;if(v==='search')loadSearch();if(['news','market','range','golfer','stable','player'].includes(v)&&D.user&&D.me&&!ui.busy)setTimeout(()=>load(true).then(()=>{if(ui.view===v)keepScroll(render);}).catch(()=>{}),0);if(v==='books'){ui.bkg=null;ui.bkk='all';ui.bklim=100;loadBooks(true);}if(v==='standings'){ui.stand=null;if(pv!=='player')ui.sseason=null;}render();window.scrollTo(0,0);}
+function go(v){if(v==='league')ui.league=null;const pv=ui.view;ui.view=v;if(v==='events')loadRes(true);if(v==='news')ui.nf='all';ui.err='';ui.msg='';ui.confirm=null;if(v!=='board'){ui.ev=null;ui.board=null;ui.watch=null;}if(v==='market')ui.wl=null;if(v==='search')loadSearch();if(v==='records')loadRecords();if(['news','market','range','golfer','stable','player'].includes(v)&&D.user&&D.me&&!ui.busy)setTimeout(()=>load(true).then(()=>{if(ui.view===v)keepScroll(render);}).catch(()=>{}),0);if(v==='books'){ui.bkg=null;ui.bkk='all';ui.bklim=100;loadBooks(true);}if(v==='standings'){ui.stand=null;if(pv!=='player')ui.sseason=null;}render();window.scrollTo(0,0);}
 const val=id=>{const n=document.getElementById(id);return n?n.value:'';};
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,v=b.dataset.v;
   if(a==='bugOpen'){ui.bugFrom=`${ui.view}${location.hash||''}`.slice(0,120);ui.bugBack=ui.view==='bug'?'stable':ui.view;return go('bug');}
   if(a==='bugSend')return act('bugReport',{body:val('bugBody'),page:ui.bugFrom||'',device:`${navigator.userAgent} ${innerWidth}x${innerHeight}`.slice(0,200),v:(document.querySelector('script[src*="online.js"]')||{}).src?.split('v=')[1]||'',errors:ERRS.slice()},r=>{ui.msg=r&&r.msg||'Sent.';ERRS.length=0;});
   if(a==='abugs')return act('adminBugs',{},r=>{ui.bugs=r.bugs;});
   if(a==='go')return go(v);
+  if(a==='recT'){ui.recT=v;ui.recOpen=null;return render();}
+  if(a==='recOpen'){ui.recOpen=ui.recOpen===v?null:v;return keepScroll(render);}
   if(a==='srMore'){ui.sr.n+=50;return srUpd();}
   if(a==='srClear'){ui.sr={...SR0};return render();}
   if(a==='player'){ui.from=ui.view==='player'?ui.from:ui.view;ui.pid=v;ui.view='player';ui.err='';ui.msg='';render();window.scrollTo(0,0);loadPlayer(v);return;}
