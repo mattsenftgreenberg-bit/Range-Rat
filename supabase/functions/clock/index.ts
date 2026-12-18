@@ -1057,14 +1057,13 @@ async function buildRecords(w: any, done: string[]) {
     put('wins', t, count(wins, inW), -1);
     put('majors', t, count(wins, (x) => inW(x) && (x.type === 'Major' || x.type === 'Signature' || x.type === 'Finale')), -1);
     put('finales', t, count(wins, (x) => inW(x) && x.type === 'Finale'), -1);
-    put('du', t, count(RD.du || [], (x) => inT({ tour: x.tour === 'col' ? 'col0' : x.tour })), -1);
     put('low_round', t, (RD.rounds || []).filter(inT).map((x: any) => ({ ...who(x.golfer_id), v: x.v, d: `${x.name}, round ${x.r}`, s: x.season })), 1);
     put('low_total', t, (RD.totals || []).filter(inT).map((x: any) => ({ ...who(x.golfer_id), v: x.v, d: x.name, s: x.season })), 1);
     put('margin', t, wins.filter((x: any) => inT(x) && x.runner != null).map((x: any) => ({ ...who(x.golfer_id), v: x.runner - x.ev_par, d: x.name, s: x.season })), -1);
     const ageAt = (x: any) => { const g = G.get(x.golfer_id); return g && !g.retired ? 14 + g.yr - (season - x.season) : null; };
     // age records only where age isn't fixed by the tour (no junior or college); overall = pro and senior tours
     if (t !== 'jr' && t !== 'col0') {
-      const aw = wins.filter((x: any) => inT(x) && x.tour !== 'jr' && !String(x.tour).startsWith('col')).map((x: any) => ({ ...who(x.golfer_id), v: ageAt(x), d: x.name, s: x.season })).filter((x: any) => x.v != null && x.v >= 14);
+      const aw = wins.filter((x: any) => inW(x) && x.tour !== 'jr' && !String(x.tour).startsWith('col')).map((x: any) => ({ ...who(x.golfer_id), v: ageAt(x), d: x.name, s: x.season })).filter((x: any) => x.v != null && x.v >= 14);
       put('young', t, aw, 1); put('old', t, aw, -1);
     }
   }
@@ -1076,8 +1075,6 @@ async function buildRecords(w: any, done: string[]) {
   put('aces', 'all', gs.map((g) => ({ ...who(g.id), v: st(g, 'aces') + st(g, 'qf_aces') })).filter((x) => x.v > 0), -1);
   put('earn', 'all', gs.map((g) => ({ ...who(g.id), v: st(g, 'earn') + st(g, 'qf_earn') + st(g, 'mp_earn') })).filter((x) => x.v > 0), -1);
   put('top10', 'all', gs.map((g) => ({ ...who(g.id), v: st(g, 'top10') })).filter((x) => x.v > 0), -1);
-  put('qf', 'all', gs.map((g) => ({ ...who(g.id), v: st(g, 'qf_wins') })).filter((x) => x.v > 0), -1);
-  put('mp', 'all', gs.map((g) => ({ ...who(g.id), v: st(g, 'mp_wins') + st(g, 'tm_wins') })).filter((x) => x.v > 0), -1);
   // shot feats, recorded from Dec 17, 2026
   const { data: F } = await sb.from('feats').select('kind,v,golfer_id,golfer,stable,event,tour,season').order('v', { ascending: false }).limit(2000);
   for (const kind of ['drive', 'ace', 'putt']) for (const t of ['all', ...TOURK]) {
