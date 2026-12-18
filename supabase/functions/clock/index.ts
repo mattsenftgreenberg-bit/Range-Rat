@@ -1053,7 +1053,7 @@ async function buildRecords(w: any, done: string[]) {
     const ageAt = (x: any) => { const g = G.get(x.golfer_id); return g && !g.retired ? 14 + g.yr - (season - x.season) : null; };
     // age records only where age isn't fixed by the tour (no junior or college); overall = pro and senior tours
     if (t !== 'jr' && t !== 'col0') {
-      const aw = wins.filter((x: any) => inT(x) && x.tour !== 'jr' && x.tour !== 'col0').map((x: any) => ({ ...who(x.golfer_id), v: ageAt(x), d: x.name, s: x.season })).filter((x: any) => x.v != null && x.v >= 14);
+      const aw = wins.filter((x: any) => inT(x) && x.tour !== 'jr' && !String(x.tour).startsWith('col')).map((x: any) => ({ ...who(x.golfer_id), v: ageAt(x), d: x.name, s: x.season })).filter((x: any) => x.v != null && x.v >= 14);
       put('young', t, aw, 1); put('old', t, aw, -1);
     }
   }
