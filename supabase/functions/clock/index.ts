@@ -1290,6 +1290,19 @@ async function rivalFranchise(done: string[]) {
 // he had with managers' coaches that day. He works his weakest area, with the roster's coach for the day: a coach
 // from the computer's market, the better ones going to the rosters that spend. Same gains, same multipliers as a
 // manager's golfer, so a manager only pulls ahead by training every day with better coaches.
+// the skill whose drill would raise a golfer's overall most: room to grow times its weight in the overall
+function focusPick(g: any, ce: any) {
+  const base = E.ovr(g.sk);
+  let best = E.KEYS[0], bv = -1;
+  for (const k of E.KEYS) {
+    const room = E.clamp(1 - Math.pow(g.sk[k] / ce[k], 3), 0, 1);
+    if (room <= 0) continue;
+    const t = { ...g.sk, [k]: Math.min(ce[k], g.sk[k] + 5.7 * room) };
+    const v = (E.ovr(t) - base) * (0.85 + Math.random() * 0.3);
+    if (v > bv) { bv = v; best = k; }
+  }
+  return best;
+}
 async function rivalTraining(s: any, done: string[]) {
   const all: any[] = [];
   for (let from = 0; ; from += 1000) {
@@ -1321,9 +1334,9 @@ async function rivalTraining(s: any, done: string[]) {
     g.fatigue = 0;
     const o = coachOf.get(g.stable);
     for (let i = 0; i < left; i++) {
-      // his weakest area that still has room, with a little variety
-      const u = 'smlx'.split('').map((a) => ({ a, v: E.um(g.sk, a) - E.um(c, a) + Math.random() * 3 })).sort((x, y) => x.v - y.v)[0].a;
-      trainOnce(g, c, u, o ? coMult(o[u] || 40, s.coach_max || 1.5) : 1, s);
+      // focused drills, like a manager: the one skill that lifts his overall most today (by its room to grow), with a little variety
+      const k = focusPick(g, c), u = 'smlx'.split('').find((a) => E.SUB[a].includes(k))!;
+      trainOnce(g, c, k, o ? coMult(o[u] || 40, s.coach_max || 1.5) : 1, s);
       sessions++;
     }
     rows.push({ id: g.id, sk: g.sk, best: Math.max(g.best || 0, E.ovr(g.sk)) });
