@@ -1449,15 +1449,18 @@ async function offersTick(s: any, done: string[]) {
   let n = 0;
   for (const o of due || []) {
     n++;
-    const { data: g } = await sb.from('golfers').select('id,name,manager_id,stable,retired,yr,sk,ask,listed_at,tour,franchise').eq('id', o.golfer_id).maybeSingle();
-    if (!g || g.retired) { await closeO(o, 'void'); continue; }
+    const { data: g } = await sb.from('golfers').select('id,name,manager_id,stable,retired,yr,sk,ask,listed_at,tour,franchise,cr').eq('id', o.golfer_id).maybeSingle();
+    // coaches (retired golfers who coach) are bought and sold by offer too
+    const coach = !!(g?.retired && g.cr?.o);
+    if (!g || (g.retired && !coach)) { await closeO(o, 'void'); continue; }
     if (o.from_mid && !o.to_mid && o.status === 'open') {
       // a person bidding for a rival's golfer, or a tour regular
       const who = o.to_name === 'the tour' ? `${g.name}'s people` : o.to_name;
       if (g.manager_id || (g.stable || 'the tour') !== o.to_name) { await closeO(o, 'void'); say(o.from_mid, `${g.name} signed somewhere else before ${who} could answer your offer.`); continue; }
       // what they'll take. A golfer listed on the market is never worth more to them than his listed price: they take
       // a little under it (more the longer he's sat there), and a counter lands between your offer and the price.
-      let want = await aiAsk(g);
+      // a coach they haven't listed is worth a premium to them: about 1.2x his value
+      let want = coach ? coachValue(g.cr.o) * 1.2 : await aiAsk(g);
       const ask = g.ask > 0 ? g.ask : 0;
       if (ask) {
         const days = g.listed_at ? (Date.now() - Date.parse(g.listed_at)) / 864e5 : 0;
@@ -1465,10 +1468,10 @@ async function offersTick(s: any, done: string[]) {
       }
       // their style (what they ask for golfers they like keeping) and how they feel about this manager
       const st = styleOf(o.to_name), rel = await relOf(o.from_mid, o.to_name), rounds = o.rounds || 0, prev = o.counter || 0;
-      want = r500(want * st.sell * (1 + 0.06 * styleLikes(st, g)) * (1 - 0.02 * rel.mood));
+      want = r500(want * st.sell * (1 + (coach ? 0 : 0.06 * styleLikes(st, g))) * (1 - 0.02 * rel.mood));
       if (ask) want = Math.min(want, ask);
       // a franchise player: only a huge offer gets a hearing, and they may say no even then
-      if (g.franchise) {
+      if (g.franchise && !coach) {
         const f = rivalWill(o.to_name), target = r500(want * f.mult);
         if (o.amount < target) {
           const near = o.amount >= target * 0.85 && !rounds && !f.never;
@@ -1496,10 +1499,11 @@ async function offersTick(s: any, done: string[]) {
       };
       if (o.amount >= want) {
         await relBump(o.from_mid, o.to_name, 'deal');
-        if (await rosterFull(o.from_mid, g, s)) { await closeO(o, 'void', { note: 'roster full' }); say(o.from_mid, `${who} said yes to ${fmt$(o.amount)} for ${g.name}, but your roster is full, so the deal is off.`); continue; }
+        if (!coach && (await rosterFull(o.from_mid, g, s))) { await closeO(o, 'void', { note: 'roster full' }); say(o.from_mid, `${who} said yes to ${fmt$(o.amount)} for ${g.name}, but your roster is full, so the deal is off.`); continue; }
         const { data: ok, error } = await sb.rpc('offer_transfer', { gid: g.id, seller: null, seller_stable: g.stable ?? null, buyer: o.from_mid, buyer_stable: null, price: o.amount });
         if (error || !ok) { await closeO(o, 'void', { note: error ? 'no money' : null }); say(o.from_mid, error?.message.includes('insufficient_funds') ? `${who} said yes to ${fmt$(o.amount)} for ${g.name}, but you couldn't cover it, so the deal is off.` : `Your offer for ${g.name} fell through.`); continue; }
         await closeO(o, 'accepted');
+        if (coach) { await sb.from('golfers').update({ ask: null, listed_at: null }).eq('id', g.id); say(o.from_mid, `${who} accepted your ${fmt$(o.amount)} offer: ${g.name} coaches for you now.`); continue; }
         await sb.from('golfers').update({ sessions: s.sessions_per_day, trained: {}, franchise: false }).eq('id', g.id);
         say(o.from_mid, `${who} accepted your ${fmt$(o.amount)} offer: ${g.name} is yours.`);
       } else if (!rounds && o.amount < want * 0.7) {
@@ -1526,7 +1530,7 @@ async function offersTick(s: any, done: string[]) {
       const st = styleOf(o.from_name), rel = await relOf(o.to_mid, o.from_name), rounds = o.rounds || 0;
       let max = r500(o.amount * (1.04 + dayMood(o.id, 'max') * 0.12 + (st.pay - 1) * 0.5 + rel.mood * 0.02));
       if (g.ask > 0) max = Math.min(max, g.ask);
-      max = Math.min(max, Math.max(o.amount, r500((await aiWorth(g)) * 1.25 * st.pay)));
+      max = Math.min(max, Math.max(o.amount, r500((coach ? coachValue(g.cr.o) : await aiWorth(g)) * 1.25 * st.pay)));
       if (o.counter <= max) {
         await relBump(o.to_mid, o.from_name, 'deal');
         const { data: ok } = await sb.rpc('offer_transfer', { gid: g.id, seller: o.to_mid, seller_stable: null, buyer: null, buyer_stable: o.from_name, price: o.counter });

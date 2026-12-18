@@ -459,12 +459,14 @@ const A: Record<string, (c: any) => Promise<any>> = {
     const amt = Math.round(+b.amount / 100) * 100;
     if (!(amt >= 1000)) no('Offers start at $1,000.');
     if (amt > me.cash) no(`You only have ${fmt$(me.cash)} in the bank.`);
-    const { data: g } = await sb.from('golfers').select('id,name,manager_id,stable,retired,yr,tour,ask').eq('id', b.id).maybeSingle();
-    if (!g || g.retired) no("He isn't playing any more.");
+    const { data: g } = await sb.from('golfers').select('id,name,manager_id,stable,retired,yr,tour,ask,cr').eq('id', b.id).maybeSingle();
+    // a coach (a retired golfer who coaches) can be bought by offer too, listed or not; he needs no roster place
+    const coach = !!(g?.retired && g.cr);
+    if (!g || (g.retired && !coach)) no("He isn't playing any more.");
     if (g.manager_id === uid) no("He's already yours.");
-    if (!canSell(g)) no('Juniors stay with their roster until college. Try again when he turns 18.');
+    if (!coach && !canSell(g)) no('Juniors stay with their roster until college. Try again when he turns 18.');
     if (g.manager_id) { const { data: om } = await sb.from('managers').select('guest').eq('id', g.manager_id).maybeSingle(); if (om?.guest) no('That roster is a guest account, so it can\u2019t trade yet.'); }
-    { const why = await rosterFull(uid, g, s); if (why) no(why); }
+    if (!coach) { const why = await rosterFull(uid, g, s); if (why) no(why); }
     const { data: mine } = await sb.from('offers').select('id,golfer_id').eq('from_mid', uid).in('status', ['open', 'countered']);
     if ((mine || []).some((o: any) => o.golfer_id === g.id)) no('You already have an offer in for him. Withdraw it first to make a new one.');
     if ((mine || []).length >= 10) no('You have 10 offers out already. Wait for some answers first.');
@@ -486,7 +488,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     const o = await offerRow(b.oid);
     if (o.to_mid === uid && o.status === 'open') {
       // you are selling: to a person or to a rival roster
-      if (o.from_mid) { const { data: og } = await sb.from('golfers').select('tour,yr,retired').eq('id', o.golfer_id).single(); if (og && (await rosterFull(o.from_mid, og, s))) { await closeOffer(o, 'void', 'Their roster filled up.'); no(`${o.from_name} has no room for him now, so the deal is off.`); } }
+      if (o.from_mid) { const { data: og } = await sb.from('golfers').select('tour,yr,retired').eq('id', o.golfer_id).single(); if (og && !og.retired && (await rosterFull(o.from_mid, og, s))) { await closeOffer(o, 'void', 'Their roster filled up.'); no(`${o.from_name} has no room for him now, so the deal is off.`); } }
       const price = o.amount;
       const { data: ok, error } = await sb.rpc('offer_transfer', { gid: o.golfer_id, seller: uid, seller_stable: null, buyer: o.from_mid, buyer_stable: o.from_mid ? null : o.from_name, price });
       if (error) { await closeOffer(o, 'void', "They couldn't pay."); no(error.message.includes('insufficient_funds') ? `${o.from_name} can't cover it any more, so the deal is off.` : 'That deal fell through.'); }
@@ -501,14 +503,16 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (o.from_mid === uid && o.status === 'countered' && !o.to_mid && o.counter) {
       // you are buying at a rival's counter-offer
       const { data: g } = await sb.from('golfers').select('manager_id,stable,tour,yr,retired').eq('id', o.golfer_id).single();
-      { const why = g && (await rosterFull(uid, g, s)); if (why) no(why); }
+      { const why = g && !g.retired && (await rosterFull(uid, g, s)); if (why) no(why); }
       const { data: ok, error } = await sb.rpc('offer_transfer', { gid: o.golfer_id, seller: null, seller_stable: g?.stable ?? null, buyer: uid, buyer_stable: null, price: o.counter });
       if (error) no(error.message.includes('insufficient_funds') ? 'Not enough money in the bank for that.' : 'That deal fell through.');
       if (!ok) { await closeOffer(o, 'void'); no('He has moved on to another roster, so the counter-offer is off.'); }
       await closeOffer(o, 'accepted', 'counter');
       await relBump(uid, o.to_name, 'deal');
-      await sb.from('golfers').update({ sessions: s.sessions_per_day, trained: {}, franchise: false }).eq('id', o.golfer_id);
+      if (!g?.retired) await sb.from('golfers').update({ sessions: s.sessions_per_day, trained: {}, franchise: false }).eq('id', o.golfer_id);
+      else await sb.from('golfers').update({ ask: null, listed_at: null }).eq('id', o.golfer_id);
       const gn = await gName(o.golfer_id);
+      if (g?.retired) { await addNews(uid, [`${gn} now coaches for you, for ${fmt$(o.counter)}: free lessons for your golfers, and fees from other rosters.`]); return { msg: `${gn} coaches for you now.` }; }
       await addNews(uid, [`${gn} signs for ${fmt$(o.counter)} after ${o.to_name === 'the tour' ? 'some back and forth' : `haggling with ${o.to_name}`}.`]);
       return { msg: `${gn} is yours for ${fmt$(o.counter)}.` };
     }

@@ -1768,7 +1768,11 @@ function dealsHTML(){const ins=offIn(),outs=offOut(),me=D.user.id,old=(D.offers|
   return `<section class="sec deals" id="offers"><h2>Offers</h2>${ins.length?`<h3>For your golfers</h3>${ins.map(dealRow).join('')}`:''}${outs.length?`<h3>Your offers</h3>${outs.map(dealRow).join('')}`:''}
   ${old.length?`<details><summary class="small">Recent (${old.length})</summary><ul class="small dold">${old.map(o=>`<li><span class="tag">${OSTAT[o.status]||o.status}</span> ${o.from_mid===me?`Your offer to ${esc(o.to_name)}`:`${esc(o.from_name)}'s offer`} for ${esc(o.golfers&&o.golfers.name||'?')}: ${fmt$(o.note==='counter'?o.counter:o.amount)}</li>`).join('')}</ul></details>`:''}</section>`;}
 // on a player file: make an offer, or see where yours stands
-function offerBox(g){if(!g||g.retired||g.manager_id===D.user.id)return '';
+function offerBox(g){if(!g||g.manager_id===D.user.id)return '';
+  if(g.retired){if(!g.cr||!g.cr.o)return '';const mineO=offOut().find(o=>o.golfer_id===g.id),val=coachValC(g.cr.o);
+    const who=g.manager_id?`${esc(g.stable||'Another manager')} is a manager: they get ${Math.round((S().offer_hours||48)/24)} days to accept or decline.`:`He coaches for ${esc(g.stable||'a computer roster')}. They answer within half an hour, and may come back with a counter-offer. A coach they haven't listed costs a bit more than his value.`;
+    const pre=Math.round((g.ask?Math.min(g.ask*.95,val*1.15):val*1.15)/500)*500||5000;
+    return `<section class="sec"><h2>Make an offer</h2>${mineO?dealRow(mineO):`<p class="small">${who}</p><div class="row offrow"><label class="field" for="offAmt"><span>Your offer</span><input id="offAmt" type="number" inputmode="numeric" min="1000" step="500" value="${pre}"></label><button class="btn primary" data-act="offer" data-v="${g.id}"${ui.busy?' disabled':''}>Make offer</button></div><p class="muted small">Coaching value ${fmt$(val)}${g.ask?`; listed at ${fmt$(g.ask)}`:''}. You have ${fmt$(D.me.cash)}. A coach needs no roster place. The money only moves if they say yes.</p>`}</section>`;}
   const mineO=offOut().find(o=>o.golfer_id===g.id),full=!roomFor(g),val=gVal(g);
   const who=g.manager_id?`${esc(g.stable||'Another manager')} is a manager: they get ${Math.round((S().offer_hours||48)/24)} days to accept or decline.`:g.stable?`${esc(g.stable)} is a rival roster. They answer within half an hour, and may come back with a counter-offer.`:`He's a tour regular. His people answer within half an hour, and may come back with a counter-offer.`;
   let body;
@@ -1778,6 +1782,8 @@ function offerBox(g){if(!g||g.retired||g.manager_id===D.user.id)return '';
   else{const pre=Math.round((g.ask?Math.min(g.ask*.92,val*1.05):val)/500)*500||1000;
     body=`<p class="small">${who}</p><div class="row offrow"><label class="field" for="offAmt"><span>Your offer</span><input id="offAmt" type="number" inputmode="numeric" min="1000" step="500" value="${pre}"></label><button class="btn primary" data-act="offer" data-v="${g.id}"${ui.busy?' disabled':''}>Make offer</button></div><p class="muted small">Market value ${fmt$(val)}${g.ask?`; listed at ${fmt$(g.ask)}`:''}. You have ${fmt$(D.me.cash)}. The money only moves if they say yes.</p>`;}
   return `<section class="sec"><h2>Make an offer</h2>${body}</section>`;}
+// on a coach's player file: his coaching ratings
+function coachPanel(g){const o=g.cr.o;return `<section class="sec"><h2>Coach</h2><p class="muted small">Retired${g.ret_age?` at ${g.ret_age}`:''}. Coaching overall <b>${Math.round(coOvrC(o))}</b>. Lesson fee ${fmt$(g.cr.price||0)}; ${g.cr.given||0} lessons given.${g.ask&&g.manager_id!==D.user.id?'':' Not listed for sale: make an offer below.'}</p><div class="cbars">${[['s','Short'],['m','Irons'],['l','Long'],['x','Head']].map(([u,l])=>`<span>${l}</span><span class="track"><i style="width:${o[u]||0}%;background:${barC(o[u]||0)}"></i></span><b>${o[u]??'\u2013'}</b>`).join('')}</div></section>`;}
 // on your own golfer or coach: send him to another manager, free
 // change a golfer's name: costs rename_cost, and the name can't belong to anyone else
 function renameHTML(g){const c=S().rename_cost??8000,open=ui.rn===g.id;
@@ -1795,7 +1801,7 @@ async function loadPlayer(id){ui.pl=null;ui.rep=null;const {data}=await SB.from(
   if(ui.view==='player')render();}
 function scoringAvg(s){return s&&s.rounds?s.par/s.rounds:null;}
 /* ---------- player search: every active golfer, filtered by name, tour, age, owner and ratings ---------- */
-const SR0={q:'',tour:'',amin:'',amax:'',own:'',ovr:'',s:'',m:'',l:'',x:'',sort:'ovr',n:50};
+const SR0={kind:'g',q:'',tour:'',amin:'',amax:'',own:'',ovr:'',s:'',m:'',l:'',x:'',sort:'ovr',n:50};
 async function loadSearch(force){
   if(!ui.sr)ui.sr={...SR0};
   if(ui.srAll&&!force&&Date.now()-ui.srAt<5*60e3)return;
@@ -1803,16 +1809,20 @@ async function loadSearch(force){
   for(let i=0;i<20;i++){const {data,error}=await SB.from('golfers').select('id,name,country,manager_id,stable,sk,yr,tour,college,color,ask,eq').eq('retired',false).order('id').range(i*1000,i*1000+999);
     if(error){ui.srErr=error.message;break;}out.push(...(data||[]));if(!data||data.length<1000)break;}
   ui.srAll=out.map(g=>({...g,_o:ovr(g.sk),_s:um(g.sk,'s'),_m:um(g.sk,'m'),_l:um(g.sk,'l'),_x:um(g.sk,'x'),_a:ageOf(g.yr),_n:g.name.toLowerCase()}));
+  const co=[];{const {data,error}=await SB.from('golfers').select('id,name,country,manager_id,stable,yr,ret_age,ask,cr,color').eq('retired',true).not('cr','is',null).limit(2000);if(error)ui.srErr=error.message;co.push(...(data||[]).filter(c=>c.cr&&c.cr.o));}
+  ui.srCo=co.map(c=>{const o=c.cr.o;return {...c,_o:coOvrC(o),_s:o.s,_m:o.m,_l:o.l,_x:o.x,_a:c.ret_age||0,_n:c.name.toLowerCase()};});
   ui.srAt=Date.now();ui.srL=false;if(ui.view==='search')render();
 }
 function srMatch(){const f=ui.sr,q=f.q.trim().toLowerCase(),num=v=>v===''||v==null?null:+v,mo=num(f.ovr),ms={s:num(f.s),m:num(f.m),l:num(f.l),x:num(f.x)},a0=num(f.amin),a1=num(f.amax);
-  let r=(ui.srAll||[]).filter(g=>(!q||g._n.includes(q))&&(!f.tour||g.tour===f.tour)&&(a0==null||g._a>=a0)&&(a1==null||g._a<=a1)
+  const co=f.kind==='c';
+  let r=((co?ui.srCo:ui.srAll)||[]).filter(g=>(!q||g._n.includes(q))&&(co||!f.tour||g.tour===f.tour)&&(co||a0==null||g._a>=a0)&&(co||a1==null||g._a<=a1)
     &&(f.own!=='mine'||g.manager_id===D.user.id)&&(f.own!=='players'||(g.manager_id&&g.manager_id!==D.user.id))&&(f.own!=='rivals'||(!g.manager_id&&g.stable))&&(f.own!=='sale'||g.ask)
     &&(mo==null||g._o>=mo)&&'smlx'.split('').every(u=>ms[u]==null||g['_'+u]>=ms[u]));
   const k=f.sort;r.sort(k==='name'?(a,b)=>a.name.localeCompare(b.name):k==='young'?(a,b)=>a._a-b._a||b._o-a._o:k==='old'?(a,b)=>b._a-a._a||b._o-a._o:(a,b)=>{const f=k==='ovr'?'_o':'_'+k;return b[f]-a[f]||b._o-a._o;});
   return r;}
 function srRes(){if(!ui.srAll)return `<p class="muted">${ui.srErr?esc(ui.srErr):'Loading every golfer…'}</p>`;
   const r=srMatch(),f=ui.sr,sh=r.slice(0,f.n),c=v=>`<b style="color:${barC(v)}">${Math.round(v)}</b>`;
+  if(f.kind==='c')return `<p class="muted small">${r.length} coach${r.length===1?'':'es'} found${r.length>sh.length?`, showing the first ${sh.length}`:''}. Tap one for his page, where you can hire him or make an offer.</p>`+(sh.length?`<div class="srlist">${sh.map(g=>`<button class="srrow" data-act="player" data-v="${g.id}">${avatarO(g)}<span class="srwho"><b>${flagHTML(g.country)}${esc(g.name)}</b><span class="muted small">Coach${g.ret_age?` · retired at ${g.ret_age}`:''} · lessons ${fmt$(g.cr.price||0)}</span><span class="muted small">${g.manager_id===D.user.id?'Your coach':esc(g.stable||'Computer coach')}${g.ask?` · <span class="srsale">For sale ${fmt$(g.ask)}</span>`:''}</span></span><span class="srovr">${Math.round(g._o)}<small>COACH</small></span><span class="srsk"><span>SG ${c(g._s)}</span><span>IR ${c(g._m)}</span><span>LG ${c(g._l)}</span><span>HD ${c(g._x)}</span></span></button>`).join('')}</div>`:'')+(r.length>sh.length?`<button class="btn sm" data-act="srMore">Show 50 more</button>`:'');
   return `<p class="muted small">${r.length} golfer${r.length===1?'':'s'} found${r.length>sh.length?`, showing the first ${sh.length}`:''}.</p>`+(sh.length?`<div class="srlist">${sh.map(g=>`<button class="srrow" data-act="player" data-v="${g.id}">${avatarO(g)}<span class="srwho"><b>${flagHTML(g.country)}${esc(g.name)}</b><span class="muted small">Age ${g._a} · ${T(g.tour).name}</span><span class="muted small">${g.manager_id===D.user.id?'Your roster':esc(g.stable||'Tour regular')}${g.ask?` · <span class="srsale">For sale ${fmt$(g.ask)}</span>`:''}</span></span><span class="srovr">${Math.round(g._o)}<small>OVR</small></span><span class="srsk"><span>SG ${c(g._s)}</span><span>IR ${c(g._m)}</span><span>LG ${c(g._l)}</span><span>MS ${c(g._x)}</span></span></button>`).join('')}</div>`:'')+(r.length>sh.length?`<button class="btn sm" data-act="srMore">Show 50 more</button>`:'');}
 /* ---------- records: the best ever, all tours and each tour (rebuilt hourly by the clock) ---------- */
 async function loadRecords(force){if(ui.recL||(ui.rec&&!force&&Date.now()-ui.recAt<10*60e3))return;ui.recL=true;
@@ -1853,11 +1863,11 @@ function bugHTML(){return `<section class="intro"><p class="eyebrow">Help</p><h1
 <p class="muted small">Sent from: ${esc(ui.bugFrom||'')}${ERRS.length?` \u00b7 ${ERRS.length} recent error${ERRS.length>1?'s':''} attached`:''}</p>
 <div class="row"><button class="btn primary" data-act="bugSend"${ui.busy?' disabled':''}>Send report</button><button class="btn" data-act="go" data-v="${esc(ui.bugBack||'stable')}">Back</button></div></section>`;}
 function searchHTML(){if(!ui.sr)ui.sr={...SR0};if(!ui.srAll&&!ui.srL)setTimeout(()=>loadSearch(),0);const f=ui.sr,num=(id,l,ph)=>`<label class="field"><span>${l}</span><input data-sr="${id}" type="number" inputmode="numeric" min="0" max="99" placeholder="${ph||'Any'}" value="${esc(String(f[id]))}"></label>`,sel=(id,l,opts)=>`<label class="field"><span>${l}</span><select data-sr="${id}">${opts.map(([v,t])=>`<option value="${v}"${f[id]===v?' selected':''}>${t}</option>`).join('')}</select></label>`;
-  return `<section class="intro"><p class="eyebrow">Scouting</p><h1>Player search</h1><p class="lede">Find golfers on any tour by name, age, owner and ratings. Rating boxes are minimums: put 75 in Irons to see only golfers with irons of 75 or better. Tap a golfer for his page.</p></section>
-<section class="sec"><div class="srform"><label class="field srq"><span>Name</span><input data-sr="q" type="text" enterkeyhint="search" placeholder="Any part of his name" value="${esc(f.q)}" autocomplete="off"></label>
-${sel('tour','Tour',[['','All tours'],...TORDER_ON.map(t=>[t,T(t).name])])}${sel('own','Owner',[['','Anyone'],['mine','My roster'],['players','Other managers'],['rivals','Rival rosters'],['sale','For sale only']])}
-${num('amin','Age from')}${num('amax','Age to')}${num('ovr','Overall')}${num('s','Short game')}${num('m','Irons')}${num('l','Long game')}${num('x','Miscellaneous')}
-${sel('sort','Sort by',[['ovr','Overall'],['s','Short game'],['m','Irons'],['l','Long game'],['x','Miscellaneous'],['young','Youngest'],['old','Oldest'],['name','Name']])}</div>
+  return `<section class="intro"><p class="eyebrow">Scouting</p><h1>Player search</h1><p class="lede">Find golfers on any tour, or coaches, by name, age, owner and ratings. Rating boxes are minimums: put 75 in Irons to see only golfers with irons of 75 or better. Tap a golfer for his page.</p></section>
+<section class="sec"><div class="rec-tabs sr-kind"><button class="btn sm${f.kind!=='c'?' primary':''}" data-act="srKind" data-v="g">Golfers</button><button class="btn sm${f.kind==='c'?' primary':''}" data-act="srKind" data-v="c">Coaches</button></div><div class="srform"><label class="field srq"><span>Name</span><input data-sr="q" type="text" enterkeyhint="search" placeholder="Any part of his name" value="${esc(f.q)}" autocomplete="off"></label>
+${f.kind==='c'?'':sel('tour','Tour',[['','All tours'],...TORDER_ON.map(t=>[t,T(t).name])])}${sel('own','Owner',[['','Anyone'],['mine',f.kind==='c'?'My coaches':'My roster'],['players','Other managers'],['rivals',f.kind==='c'?'Computer rosters':'Rival rosters'],['sale','For sale only']])}
+${f.kind==='c'?'':num('amin','Age from')+num('amax','Age to')}${num('ovr',f.kind==='c'?'Coaching overall':'Overall')}${num('s','Short game')}${num('m','Irons')}${num('l','Long game')}${num('x',f.kind==='c'?'Head':'Miscellaneous')}
+${sel('sort','Sort by',f.kind==='c'?[['ovr','Coaching overall'],['s','Short game'],['m','Irons'],['l','Long game'],['x','Head'],['name','Name']]:[['ovr','Overall'],['s','Short game'],['m','Irons'],['l','Long game'],['x','Miscellaneous'],['young','Youngest'],['old','Oldest'],['name','Name']])}</div>
 <div class="row" style="justify-content:flex-start"><button class="btn sm" data-act="srClear">Clear filters</button></div></section>
 <section class="sec" id="srres">${srRes()}</section>`;}
 function srUpd(){const el=document.getElementById('srres');if(el)el.innerHTML=srRes();}
@@ -1868,9 +1878,10 @@ function playerHTML(){const g=ui.pl;const back=ui.from==='mgr'&&ui.mid?`<button 
   const seasons=(g.seasons||[]).slice().reverse();
   return `<section class="intro"><p class="eyebrow">${g.ask&&!mineG?'For sale':'Player file'}</p><div class="who">${avatarO(g)}<div><h1>${flagHTML(g.country)} ${esc(g.name)} ${mineG?'':star(g.id,1)}</h1><p class="muted">${g.arch?esc(g.arch)+'. ':''}Age ${ageOf(g.yr)}. ${tourOf(g)}. Overall ${Math.round(ovr(g.sk))}. ${esc(g.stable||'Tour regular')}.</p>${g.franchise&&!g.manager_id?`<p><span class="tag franchise">Franchise player</span> <span class="muted small">${esc(g.stable)} won't sell him for anything near his value: only a huge offer gets a hearing, and they may still say no.</span></p>`:''}</div></div>${back}</section>
 ${g.ask&&!mineG?`<section class="sec"><div class="row" style="justify-content:flex-start;flex-wrap:wrap;gap:12px"><b style="font-size:1.3rem">${fmt$(g.ask)}</b><span class="muted">Market value ${fmt$(val)}. ${g.ask/val<.93?'Priced under value.':g.ask/val>1.1?'Priced over value.':'A fair price.'}</span>${buyBtn(g,full,`Sign him for ${fmt$(g.ask)}`)}</div>${flash()}${ui.msg?`<p class="hand">${esc(ui.msg)}</p>`:''}</section>`:''}
+${g.retired&&g.cr&&g.cr.o?coachPanel(g):''}
 ${mineG?'':`${offerBox(g)}${!g.ask?`${flash()}${ui.msg?`<section class="sec"><p class="hand">${esc(ui.msg)}</p></section>`:''}`:''}`}
 ${R?`<section class="sec"><h2>Scouting report</h2>${reportBody(g,R)}</section>`:''}
-${gearSec(g)}
+${g.retired?'':gearSec(g)}
 <section class="sec"><h2>Record</h2><div class="stats"><div><b>${sa===null?'–':(sa>=0?'+':'')+sa.toFixed(1)}</b><span>Scoring avg (to par)</span></div><div><b>${(g.stats&&g.stats.rounds)||0}</b><span>Rounds</span></div></div>${careerHTML(g)}
 ${seasons.length?`<h3>Seasons</h3><div class="scroll"><table class="tbl"><thead><tr><th>Season</th><th>Tour</th><th class="num">Rank</th><th class="num">Pts</th><th class="num">Wins</th><th class="num">Earned</th></tr></thead><tbody>${seasons.map(x=>`<tr><td>${x.s} (age ${ageOf(x.s)})</td><td class="small">${T(x.tour).name}</td><td class="num">${x.rank}</td><td class="num">${fmtPts(x.pts)}</td><td class="num">${x.wins||''}</td><td class="num">${fmt$(x.earn)}</td></tr>`).join('')}</tbody></table></div>`:''}</section>
 <section class="umbs">${'smlx'.split('').map(u=>umbO(g,u,true)).join('')}</section>`;}
@@ -1910,7 +1921,8 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   if(a==='recT'){ui.recT=v;ui.recOpen=null;return render();}
   if(a==='recOpen'){ui.recOpen=ui.recOpen===v?null:v;return keepScroll(render);}
   if(a==='srMore'){ui.sr.n+=50;return srUpd();}
-  if(a==='srClear'){ui.sr={...SR0};return render();}
+  if(a==='srClear'){ui.sr={...SR0,kind:ui.sr.kind};return render();}
+  if(a==='srKind'){ui.sr={...SR0,kind:v};return render();}
   if(a==='player'){ui.from=ui.view==='player'?ui.from:ui.view;ui.pid=v;ui.view='player';ui.err='';ui.msg='';render();window.scrollTo(0,0);loadPlayer(v);return;}
   if(a==='authMode'){ui.auth={...ui.auth,mode:v,msg:'',err:false};return render();}
   if(a==='signOut'){if(isGuest()&&!ui.soOk){ui.soAsk=true;return go('save');}return signOut();}
