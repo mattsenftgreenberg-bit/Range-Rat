@@ -1041,20 +1041,25 @@ async function buildRecords(w: any, done: string[]) {
   const wins = RD.wins || [];
   for (const t of ['all', ...TOURK]) {
     const inT = (x: any) => t === 'all' || x.tour === t;
-    put('wins', t, count(wins, inT), -1);
-    put('majors', t, count(wins, (x) => inT(x) && (x.type === 'Signature' || x.type === 'Finale')), -1);
-    put('finales', t, count(wins, (x) => inT(x) && x.type === 'Finale'), -1);
+    // the overall win records count the Premier Tour only; each tour keeps its own
+    const inW = (x: any) => t === 'all' ? x.tour === 'p1' : x.tour === t;
+    put('wins', t, count(wins, inW), -1);
+    put('majors', t, count(wins, (x) => inW(x) && (x.type === 'Signature' || x.type === 'Finale')), -1);
+    put('finales', t, count(wins, (x) => inW(x) && x.type === 'Finale'), -1);
     put('du', t, count(RD.du || [], (x) => inT({ tour: x.tour === 'col' ? 'col0' : x.tour })), -1);
     put('low_round', t, (RD.rounds || []).filter(inT).map((x: any) => ({ ...who(x.golfer_id), v: x.v, d: `${x.name}, round ${x.r}`, s: x.season })), 1);
     put('low_total', t, (RD.totals || []).filter(inT).map((x: any) => ({ ...who(x.golfer_id), v: x.v, d: x.name, s: x.season })), 1);
     put('margin', t, wins.filter((x: any) => inT(x) && x.runner != null).map((x: any) => ({ ...who(x.golfer_id), v: x.runner - x.ev_par, d: x.name, s: x.season })), -1);
     const ageAt = (x: any) => { const g = G.get(x.golfer_id); return g && !g.retired ? 14 + g.yr - (season - x.season) : null; };
-    const aw = wins.filter(inT).map((x: any) => ({ ...who(x.golfer_id), v: ageAt(x), d: x.name, s: x.season })).filter((x: any) => x.v != null && x.v >= 14);
-    put('young', t, aw, 1); put('old', t, aw, -1);
+    // age records only where age isn't fixed by the tour (no junior or college); overall = pro and senior tours
+    if (t !== 'jr' && t !== 'col0') {
+      const aw = wins.filter((x: any) => inT(x) && x.tour !== 'jr' && x.tour !== 'col0').map((x: any) => ({ ...who(x.golfer_id), v: ageAt(x), d: x.name, s: x.season })).filter((x: any) => x.v != null && x.v >= 14);
+      put('young', t, aw, 1); put('old', t, aw, -1);
+    }
   }
   // season titles, from each golfer's trophy cabinet
   const titles = gs.flatMap((g) => (g.trophies || []).filter((x: any) => x.title).map((x: any) => ({ golfer_id: g.id, tour: tourBase(x.t) })));
-  for (const t of ['all', ...TOURK]) put('titles', t, count(titles, (x) => t === 'all' || x.tour === t), -1);
+  for (const t of ['all', ...TOURK]) put('titles', t, count(titles, (x) => t === 'all' ? x.tour === 'p1' : x.tour === t), -1);
   // career totals (everything a golfer has done, wherever he played)
   const st = (g: any, k: string) => Number(g.stats?.[k] || 0);
   put('aces', 'all', gs.map((g) => ({ ...who(g.id), v: st(g, 'aces') + st(g, 'qf_aces') })).filter((x) => x.v > 0), -1);

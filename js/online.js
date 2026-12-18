@@ -1830,7 +1830,7 @@ function recordsHTML(){if(!ui.rec&&!ui.recL)setTimeout(()=>loadRecords(),0);
   const t=ui.recT||'all',R=ui.rec&&ui.rec.data&&ui.rec.data.R&&ui.rec.data.R[t]||null,mine=new Set((D.golfers||[]).map(g=>g.id));
   const tabs=`<div class="rec-tabs">${RTOURS().map(([k,n])=>`<button class="btn sm${k===t?' primary':''}" data-act="recT" data-v="${k}">${n}</button>`).join('')}</div>`;
   const who=(x,big)=>`<span class="rec-name"><button class="linkbtn rec-who" data-act="player" data-v="${x.id}">${x.c?flagHTML(x.c):''}${esc(x.n)}</button>${mine.has(x.id)?'<span class="tag gbt">Yours</span>':''}</span><span class="muted small">${x.ret?'Retired':esc(x.st||'Tour regular')}${x.d?` \u00b7 ${esc(x.d)}`:''}${x.s?`, season ${x.s}`:''}</span>`;
-  const card=([k,title,sub,f])=>{const L=R&&R[k];if(!L||!L.length)return '';const open=ui.recOpen===t+k,x=L[0];
+  const card=([k,title,sub,f])=>{const L=R&&R[k];if(t==='all'&&['wins','majors','finales','titles'].includes(k))sub=`${T('p1').name} only`;if(t==='all'&&(k==='young'||k==='old'))sub='Pro and senior tours';if(!L||!L.length)return '';const open=ui.recOpen===t+k,x=L[0];
     return `<div class="rec-card"><div class="rec-head"><b>${title}</b>${sub?`<span class="muted small">${sub}</span>`:''}</div>
 <div class="rec-top"><span class="rec-val">${f(x.v)}</span><div class="rec-whoW">${who(x,1)}</div></div>
 ${L.length>1?`<button class="linkbtn small" data-act="recOpen" data-v="${t+k}">${open?'Hide the top 10':'See the top 10'}</button>`:''}
