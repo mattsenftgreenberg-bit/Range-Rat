@@ -753,3 +753,16 @@ b.neg{color:var(--bad)}
 .item.major{border:2px solid #b8913a;background:linear-gradient(160deg,rgba(184,145,58,.12),transparent 60%)}
 .majbanner{border:2px solid #b8913a;border-radius:12px;padding:14px;background:linear-gradient(160deg,rgba(184,145,58,.14),transparent 65%)}
 .majbanner h2{margin-top:2px}
+/* World Ranking */
+.wr-btn{border-color:var(--gold,#c9a227)}
+.wr-mv{font-size:.8rem;font-weight:700;white-space:nowrap;color:var(--muted,#777)}
+.wr-mv.up{color:#2e8b57}.wr-mv.dn{color:#c0392b}.wr-mv.new{color:var(--gold,#b8860b)}
+.wr-tbl tr.wr-one td{background:rgba(201,162,39,.12)}
+.wr-hero{display:flex;gap:14px;align-items:center;padding:14px;border:2px solid var(--gold,#c9a227);border-radius:12px;background:rgba(201,162,39,.08)}
+.wr-hero>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.wr-no{display:inline-block;background:var(--gold,#c9a227);color:#1a1a1a;font-weight:800;border-radius:8px;padding:8px 10px;white-space:nowrap;letter-spacing:.04em}
+.wr-no.sm{padding:3px 8px;font-size:.85rem}
+.wr-name{font-size:1.15rem}
+.wr-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0}
+.wr-sub{display:block;font-weight:400}.wr-tbl td{vertical-align:middle}
+.wr-tbl td,.wr-tbl th{white-space:normal}.wr-tbl td.num{white-space:nowrap}.wr-tbl{width:100%}

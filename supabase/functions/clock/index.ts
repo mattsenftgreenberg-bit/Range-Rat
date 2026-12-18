@@ -993,6 +993,23 @@ async function recordsTick(done: string[]) {
   if (now - Date.parse(w.meta?.records_at || 0) < 3600e3 || now - Date.parse(w.meta?.hourly_at || 0) < 5 * 60e3) return;
   await sb.from('world').update({ meta: { ...w.meta, records_at: new Date().toISOString() } }).eq('id', 1);
   try { await buildRecords(w, done); } catch (e) { console.error('records failed', (e as any)?.message || JSON.stringify(e)); done.push(`records failed: ${(e as any)?.message || JSON.stringify(e)}`); }
+  try { await worldNo1(done); } catch (e) { console.error('world ranking check failed', (e as any)?.message || JSON.stringify(e)); }
+}
+// a new World Ranking No. 1 is news for every manager
+async function worldNo1(done: string[]) {
+  const { data: d, error } = await sb.rpc('world_ranking');
+  if (error) throw error;
+  const top = d?.rows?.[0];
+  if (!top) return;
+  const { data: w } = await sb.from('world').select('meta').eq('id', 1).single();
+  const was = w?.meta?.wr1;
+  if (was?.id === top.id) return;
+  await sb.from('world').update({ meta: { ...(w?.meta || {}), wr1: { id: top.id, n: top.n, since: new Date().toISOString() } } }).eq('id', 1);
+  if (!was) return; // first run: just remember who is on top
+  const { data: ms } = await sb.from('managers').select('id').eq('guest', false);
+  const msg = `World Ranking: ${top.n}${top.st ? ` (${top.st})` : ''} is the new world No. 1, taking over from ${was.n}.`;
+  for (const m of ms || []) await addNews(m.id, [msg]).catch(() => {});
+  done.push(`new world no. 1: ${top.n}`);
 }
 
 async function featsCatchup(done: string[]) {
