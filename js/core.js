@@ -42,8 +42,8 @@ const TOURS={
 const isCol=t=>!!t&&t.slice(0,3)==='col',TORDER=['col0','col1','col2','p3','p2','p1','c2','c1'];
 const UP={p3:'p2',p2:'p1',c2:'c1'},DOWN={p1:'p2',p2:'p3',c1:'c2'};
 const CLASS=['Freshman','Sophomore','Junior','Senior'];
-const WEEKS=8,FIT=['m','l','s'];
-const EVN=[['Cypress Slough Classic','Blackwater Championship','Slough Summer Open'],['Longleaf Open','Ridge Runner Classic','Longleaf Championship'],['Kettle Hollow Invitational','Sandpit Shootout','The Hollow Cup']];
+const WEEKS=8,FIT=['m','l','s','x'];
+const EVN=[['Cypress Slough Classic','Blackwater Championship','Slough Summer Open'],['Longleaf Open','Ridge Runner Classic','Longleaf Championship'],['Kettle Hollow Invitational','Sandpit Shootout','The Hollow Cup'],['Crown Point Major','Crown Point Major','Crown Point Major']];
 const CALS={};
 /* Each tour's season: eight events with different purses, entry fees, points and courses. Fixed per tour and season. */
 function calendar(tour,season){
@@ -154,7 +154,11 @@ const COURSE_SPECS=[
    {par:4,len:455,dog:-.3,fs:1,gs:1},{par:3,len:225,gs:2},{par:5,len:595,dog:.5,fs:2,gs:1},{par:4,len:485,dog:.3,fs:1,gs:2},{par:4,len:430,dog:-.5,fs:2,gs:1},{par:5,len:620,dog:-.4,dog2:-.3,fs:2,gs:2},{par:3,len:245,gs:1},{par:4,len:475,fs:1,gs:2},{par:4,len:495,dog:.6,fs:2,gs:2,water:'pond'}]},
  {name:'Kettle Hollow',seed:5512,tree:25,fw:12,gr:8,blurb:'Short, tight and ringed with sand. Tiny greens.',rewards:'Short game',
   holes:[{par:4,len:335,dog:.7,gs:3,fs:1},{par:4,len:360,dog:-.5,gs:3,fs:1},{par:3,len:135,gs:4},{par:4,len:455,dog:.6,gs:3,fs:2},{par:4,len:310,dog:-.9,gs:3,fs:1},{par:3,len:155,gs:3},{par:4,len:375,dog:.4,gs:4,fs:1},{par:5,len:495,dog:-.7,gs:3,fs:2},{par:4,len:350,dog:.6,gs:4,fs:1,water:'front'},
-   {par:4,len:345,dog:-.6,gs:3,fs:1},{par:3,len:145,gs:4},{par:4,len:385,dog:.5,gs:3,fs:2},{par:5,len:505,dog:.7,dog2:.5,gs:3,fs:2},{par:4,len:320,dog:.9,gs:4,fs:1},{par:3,len:170,gs:3,water:'front'},{par:4,len:365,dog:-.4,gs:3,fs:1},{par:4,len:440,dog:-.6,gs:4,fs:1},{par:4,len:395,dog:.3,gs:4,fs:1,water:'front'}]}
+   {par:4,len:345,dog:-.6,gs:3,fs:1},{par:3,len:145,gs:4},{par:4,len:385,dog:.5,gs:3,fs:2},{par:5,len:505,dog:.7,dog2:.5,gs:3,fs:2},{par:4,len:320,dog:.9,gs:4,fs:1},{par:3,len:170,gs:3,water:'front'},{par:4,len:365,dog:-.4,gs:3,fs:1},{par:4,len:440,dog:-.6,gs:4,fs:1},{par:4,len:395,dog:.3,gs:4,fs:1,water:'front'}]},
+ /* the majors' course (online): used only for each tour's weekly major, never for everyday or quick events */
+ {name:'Crown Point',seed:7741,tree:45,fw:15,gr:10,blurb:'The major championship course. Long, firm and guarded by water and sand: every part of the game gets tested.',rewards:'Nerve and an all-round game',
+  holes:[{par:4,len:440,dog:.3,fs:1,gs:2},{par:5,len:575,dog:-.5,dog2:.4,water:'right',fs:2,gs:2},{par:3,len:200,water:'carry',gs:2},{par:4,len:465,dog:.6,fs:2,gs:2},{par:4,len:355,dog:-.8,water:'front',gs:3,fs:1},{par:3,len:175,gs:3},{par:4,len:480,dog:.2,water:'left',fs:1,gs:2},{par:5,len:545,dog:.6,dog2:-.5,water:'pond',fs:2,gs:2},{par:4,len:455,dog:-.4,fs:2,gs:2},
+   {par:4,len:425,dog:.5,water:'right',fs:1,gs:2},{par:3,len:230,water:'left',gs:2},{par:5,len:600,dog:-.3,dog2:-.4,fs:2,gs:2},{par:4,len:390,dog:.7,gs:3,fs:1},{par:4,len:470,dog:-.2,water:'pond',fs:1,gs:2},{par:3,len:160,water:'carry',gs:3},{par:5,len:530,dog:.4,water:'front',fs:2,gs:2},{par:4,len:345,dog:-.9,water:'front',gs:3,fs:1},{par:4,len:475,dog:.3,water:'left',fs:2,gs:2}]}
 ];
 const COURSES=COURSE_SPECS.map(c=>{const rng=mulberry32(c.seed);const holes=c.holes.map(sp=>buildHole(rng,sp,c));return{name:c.name,blurb:c.blurb,rewards:c.rewards,holes,par:sum(holes.map(h=>h.par)),yards:sum(holes.map(h=>h.len))}});
 

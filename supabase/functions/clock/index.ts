@@ -138,6 +138,13 @@ async function ensureWorld(s: any, done: string[]) {
 }
 
 // ---------- the calendar ----------
+// courses 0-2 are the everyday ones; the last course (Crown Point) is kept for the majors
+const BASE_COURSES = 3, MAJOR_CI = 3;
+// every tour's major: Wednesday night, on Crown Point, with a bigger purse and more points
+function majorOf(tour: string) {
+  const T = E.TOURS[tour], mult = 2;
+  return { name: `${T.name} Major`, ci: MAJOR_CI, type: 'Major', purse: Math.round(T.purse * mult / 1000) * 1000, fee: Math.round(T.fee * Math.pow(mult, 1.3) / 50) * 50, pm: 1.4 };
+}
 // One event per tour every night of the season (weeknights only if `weekends` is off), 6 to 10pm New York time.
 // Fills any night a tour has no event yet, so it also tops up a season already under way. The last night is the Finale.
 async function scheduleSeason(s: any, season: number, start: string, end: string) {
@@ -153,7 +160,11 @@ async function scheduleSeason(s: any, season: number, start: string, end: string
   TORDER.forEach((tour, ti) => {
     days.forEach((dd, k) => {
       if (got.has(tour + '|' + iso(dd.y, dd.m, dd.d))) return;
-      const last = k === days.length - 1, c = last ? E.calendar(tour, season).at(-1) : E.calendar(tour, season * 100 + Math.floor(k / 7))[k % 7];
+      const last = k === days.length - 1, wed = new Date(Date.UTC(dd.y, dd.m - 1, dd.d)).getUTCDay() === 3;
+      let c: any = last ? E.calendar(tour, season).at(-1) : E.calendar(tour, season * 100 + Math.floor(k / 7))[k % 7];
+      // one major a week per tour, always on Wednesday; the old random "Signature" weeks become standard events
+      if (!last && wed) c = majorOf(tour);
+      else if (c.type === 'Signature') { const T = E.TOURS[tour]; c = { ...c, type: 'Standard', purse: T.purse, fee: T.fee, pm: 1 }; }
       const at = etInstant(dd.y, dd.m, dd.d, hours[(ti + k) % hours.length]);
       if (at.getTime() < cutoff) return;
       rows.push({ tour, season, week: k + 1, name: c.name, ci: c.ci, type: c.type, purse: Math.round(c.purse * s.purse_mult), fee: Math.round(c.fee * s.fee_mult), pm: c.pm, starts_at: at.toISOString(), round_min: s.round_min });
@@ -200,7 +211,7 @@ async function scheduleQuick(s: any, done: string[]) {
   const got = new Set((have || []).map((e: any) => e.tour + '|' + new Date(e.starts_at).toISOString()));
   const { data: w } = await sb.from('world').select('season').maybeSingle();
   const rows = want.flatMap((at) => QT.map((lv) => ({ lv, at }))).filter(({ lv, at }) => !got.has('qf:' + lv + '|' + at)).map(({ lv, at }) => ({
-    tour: 'qf:' + lv, season: w?.season || 1, week: 0, name: 'Quick-Fire Open', ci: Math.floor(Math.random() * E.COURSES.length), type: 'Quick-Fire',
+    tour: 'qf:' + lv, season: w?.season || 1, week: 0, name: 'Quick-Fire Open', ci: Math.floor(Math.random() * BASE_COURSES), type: 'Quick-Fire',
     purse: qfBase(s, lv), fee: s.qf_fee, pm: 0, starts_at: at, round_min: s.round_min, rounds: 2,
   }));
   if (rows.length) { await sb.from('events').upsert(rows, { onConflict: 'tour,starts_at', ignoreDuplicates: true }); done.push(`scheduled ${rows.length} Quick-Fire`); }
@@ -214,7 +225,7 @@ async function scheduleDouble(s: any, done: string[]) {
   const got = new Set((have || []).map((e: any) => e.tour + '|' + new Date(e.starts_at).toISOString()));
   const { data: w } = await sb.from('world').select('season').maybeSingle();
   const rows = want.flatMap((at) => QT.flatMap((lv) => DU.map((k) => ({ lv, at, k })))).filter(({ lv, at, k }) => duOk(lv, k) && !got.has(k + ':' + lv + '|' + at)).map(({ lv, at, k }) => ({
-    tour: k + ':' + lv, season: w?.season || 1, week: 0, name: duName(duFee(s, k)), ci: Math.floor(Math.random() * E.COURSES.length), type: 'Double Up',
+    tour: k + ':' + lv, season: w?.season || 1, week: 0, name: duName(duFee(s, k)), ci: Math.floor(Math.random() * BASE_COURSES), type: 'Double Up',
     purse: 0, fee: duFee(s, k), pm: 0, starts_at: at, round_min: s.round_min, rounds: 2,
   }));
   if (rows.length) { await sb.from('events').upsert(rows, { onConflict: 'tour,starts_at', ignoreDuplicates: true }); done.push(`scheduled ${rows.length} Double Up`); }
@@ -276,7 +287,7 @@ async function scheduleMatch(s: any, done: string[]) {
   const got = new Set((have || []).map((e: any) => e.tour + '|' + new Date(e.starts_at).toISOString()));
   const { data: w } = await sb.from('world').select('season').maybeSingle();
   const rows = want.flatMap((at) => QT.map((lv) => ({ lv, at }))).filter(({ lv, at }) => !got.has('mp:' + lv + '|' + at)).map(({ lv, at }) => ({
-    tour: 'mp:' + lv, season: w?.season || 1, week: 0, name: 'Match Play', ci: Math.floor(Math.random() * E.COURSES.length), type: 'Match Play',
+    tour: 'mp:' + lv, season: w?.season || 1, week: 0, name: 'Match Play', ci: Math.floor(Math.random() * BASE_COURSES), type: 'Match Play',
     purse: mpBase(s, lv), fee: mpFee(s, lv), pm: 0, starts_at: at, round_min: s.round_min, rounds: 1,
   }));
   if (rows.length) { await sb.from('events').upsert(rows, { onConflict: 'tour,starts_at', ignoreDuplicates: true }); done.push(`scheduled ${rows.length} Match Play`); }
@@ -406,7 +417,7 @@ async function scheduleTeam(s: any, done: string[]) {
   const got = new Set((have || []).map((e: any) => e.tour + '|' + new Date(e.starts_at).toISOString()));
   const { data: w } = await sb.from('world').select('season').maybeSingle();
   const rows = want.flatMap((at) => QT.map((lv) => ({ lv, at }))).filter(({ lv, at }) => !got.has('tm:' + lv + '|' + at)).map(({ lv, at }) => ({
-    tour: 'tm:' + lv, season: w?.season || 1, week: 0, name: 'Team Match Play', ci: Math.floor(Math.random() * E.COURSES.length), type: 'Team Match Play',
+    tour: 'tm:' + lv, season: w?.season || 1, week: 0, name: 'Team Match Play', ci: Math.floor(Math.random() * BASE_COURSES), type: 'Team Match Play',
     purse: 0, fee: tmFee(s, lv), pm: 0, starts_at: at, round_min: s.round_min, rounds: 1,
   }));
   if (rows.length) { await sb.from('events').upsert(rows, { onConflict: 'tour,starts_at', ignoreDuplicates: true }); done.push(`scheduled ${rows.length} Team Match Play`); }
@@ -548,7 +559,7 @@ async function lockEvent(ev: any, done: string[]) {
   const field: { id: string; managed: boolean }[] = [];
   for (const g of mine || []) {
     const e = st.get(g.id);
-    let inn = e === 'in' || (!e && (ev.test || g.enter_rule === 'all' || (g.enter_rule === 'signature' && ['Signature', 'Finale'].includes(ev.type))));
+    let inn = e === 'in' || (!e && (ev.test || g.enter_rule === 'all' || (g.enter_rule === 'signature' && ['Major', 'Signature', 'Finale'].includes(ev.type))));
     if (inn && !e) {
       const fee = ev.test ? 0 : ev.fee;
       try {
@@ -1044,7 +1055,7 @@ async function buildRecords(w: any, done: string[]) {
     // the overall win records count the Premier Tour only; each tour keeps its own
     const inW = (x: any) => t === 'all' ? x.tour === 'p1' : x.tour === t;
     put('wins', t, count(wins, inW), -1);
-    put('majors', t, count(wins, (x) => inW(x) && (x.type === 'Signature' || x.type === 'Finale')), -1);
+    put('majors', t, count(wins, (x) => inW(x) && (x.type === 'Major' || x.type === 'Signature' || x.type === 'Finale')), -1);
     put('finales', t, count(wins, (x) => inW(x) && x.type === 'Finale'), -1);
     put('du', t, count(RD.du || [], (x) => inT({ tour: x.tour === 'col' ? 'col0' : x.tour })), -1);
     put('low_round', t, (RD.rounds || []).filter(inT).map((x: any) => ({ ...who(x.golfer_id), v: x.v, d: `${x.name}, round ${x.r}`, s: x.season })), 1);
@@ -1076,7 +1087,7 @@ async function buildRecords(w: any, done: string[]) {
   const HOF = { wins: 5, majors: 2, titles: 2, earn: 10e6 };
   const per = new Map<string, any>();
   const P = (id: string) => { let x = per.get(id); if (!x) per.set(id, x = { wins: 0, majors: 0, finales: 0, titles: 0 }); return x; };
-  for (const x of wins) { const p = P(x.golfer_id); p.wins++; if (x.type === 'Signature' || x.type === 'Finale') p.majors++; if (x.type === 'Finale') p.finales++; }
+  for (const x of wins) { const p = P(x.golfer_id); p.wins++; if (x.type === 'Major' || x.type === 'Signature' || x.type === 'Finale') p.majors++; if (x.type === 'Finale') p.finales++; }
   for (const x of titles) P(x.golfer_id).titles++;
   const card = (g: any) => { const p = per.get(g.id) || { wins: 0, majors: 0, finales: 0, titles: 0 }, earn = st(g, 'earn') + st(g, 'qf_earn') + st(g, 'mp_earn');
     const why = [p.wins >= HOF.wins && `${p.wins} tour wins`, p.majors >= HOF.majors && `${p.majors} majors`, p.titles >= HOF.titles && `${p.titles} season titles`, earn >= HOF.earn && 'over $10M in prize money'].filter(Boolean);

@@ -747,3 +747,9 @@ b.neg{color:var(--bad)}
 .wd-chip{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line);border-radius:999px;padding:5px 10px;background:transparent;color:inherit;font:inherit;font-size:.82rem;cursor:pointer}
 .wd-chip .ap-sw{width:16px;height:16px}
 .wd-chip.on{border-color:var(--good);box-shadow:0 0 0 2px color-mix(in srgb,var(--good) 25%,transparent)}
+/* majors */
+.tag.major{background:#b8913a;border-color:#b8913a;color:#fff}
+.tag.fin{border-color:#b8913a;color:#b8913a}
+.item.major{border:2px solid #b8913a;background:linear-gradient(160deg,rgba(184,145,58,.12),transparent 60%)}
+.majbanner{border:2px solid #b8913a;border-radius:12px;padding:14px;background:linear-gradient(160deg,rgba(184,145,58,.14),transparent 65%)}
+.majbanner h2{margin-top:2px}
