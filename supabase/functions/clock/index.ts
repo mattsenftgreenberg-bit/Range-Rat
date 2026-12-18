@@ -1087,14 +1087,17 @@ async function buildRecords(w: any, done: string[]) {
   const HOF = { wins: 5, majors: 2, titles: 2, earn: 10e6 };
   const per = new Map<string, any>();
   const P = (id: string) => { let x = per.get(id); if (!x) per.set(id, x = { wins: 0, majors: 0, finales: 0, titles: 0 }); return x; };
-  for (const x of wins) { const p = P(x.golfer_id); p.wins++; if (x.type === 'Major' || x.type === 'Signature' || x.type === 'Finale') p.majors++; if (x.type === 'Finale') p.finales++; }
-  for (const x of titles) P(x.golfer_id).titles++;
-  const card = (g: any) => { const p = per.get(g.id) || { wins: 0, majors: 0, finales: 0, titles: 0 }, earn = st(g, 'earn') + st(g, 'qf_earn') + st(g, 'mp_earn');
-    const why = [p.wins >= HOF.wins && `${p.wins} tour wins`, p.majors >= HOF.majors && `${p.majors} majors`, p.titles >= HOF.titles && `${p.titles} season titles`, earn >= HOF.earn && 'over $10M in prize money'].filter(Boolean);
+  // only the Premier Tour counts toward the Hall of Fame (Matthew, Dec 17 2026)
+  for (const x of wins) { if (x.tour !== 'p1') continue; const p = P(x.golfer_id); p.wins++; if (x.type === 'Major' || x.type === 'Signature' || x.type === 'Finale') p.majors++; if (x.type === 'Finale') p.finales++; }
+  for (const x of titles) if (x.tour === 'p1') P(x.golfer_id).titles++;
+  const p1earn = new Map<string, number>((RD.p1earn || []).map((x: any) => [x.golfer_id, Number(x.v) || 0]));
+  const card = (g: any) => { const p = per.get(g.id) || { wins: 0, majors: 0, finales: 0, titles: 0 }, earn = p1earn.get(g.id) || 0;
+    const why = [p.wins >= HOF.wins && `${p.wins} Premier Tour wins`, p.majors >= HOF.majors && `${p.majors} Premier Tour majors`, p.titles >= HOF.titles && `${p.titles} Premier Tour titles`, earn >= HOF.earn && 'over $10M in Premier Tour prize money'].filter(Boolean);
     return { id: g.id, n: g.name, c: g.country, st: g.stable || null, w: p.wins, mj: p.majors, fi: p.finales, ti: p.titles, earn, aces: st(g, 'aces') + st(g, 'qf_aces'), t10: st(g, 'top10'), low: g.stats?.low ?? null, ev: st(g, 'ev'), age: g.retired ? (g.ret_age ?? null) : 14 + g.yr, why }; };
   const hall: any[] = [], watch: any[] = [];
   for (const g of gs) {
-    const c = card(g); if (!c.why.length) continue;
+    const c = card(g);
+    if (!c.why.length) { if (g.hof) { g.hof = null; await sb.from('golfers').update({ hof: null }).eq('id', g.id); } continue; }
     if (g.retired) {
       if (!g.hof) {
         g.hof = { at: new Date().toISOString(), season, why: c.why };
