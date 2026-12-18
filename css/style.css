@@ -733,3 +733,17 @@ b.neg{color:var(--bad)}
 .hof-chips{display:flex;flex-wrap:wrap;gap:6px}
 .hof-chip{border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:.8rem}
 .hof-why{margin:0}
+/* apparel */
+.ap-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.ap-item{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:8px;min-width:0}
+.ap-item.own{border-color:var(--good)}
+.ap-n{display:flex;flex-direction:column;min-width:0;flex:1}.ap-n b{font-size:.85rem;overflow-wrap:anywhere}
+.ap-ask{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex-basis:100%;justify-content:flex-end}.ap-ask>.small{flex-basis:100%;text-align:right}
+.ap-sw{flex:none;display:inline-block;width:22px;height:22px;border-radius:50%;border:2px solid rgba(0,0,0,.15);vertical-align:middle}
+.ap-sw.rb{background:conic-gradient(#ff3b30,#ffb02e,#f6e82f,#39d353,#2ea4ff,#a259ff,#ff3b30)}
+.wd-look{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-bottom:10px}
+.wd-row{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.wd-chips{display:flex;flex-wrap:wrap;gap:6px}
+.wd-chip{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line);border-radius:999px;padding:5px 10px;background:transparent;color:inherit;font:inherit;font-size:.82rem;cursor:pointer}
+.wd-chip .ap-sw{width:16px;height:16px}
+.wd-chip.on{border-color:var(--good);box-shadow:0 0 0 2px color-mix(in srgb,var(--good) 25%,transparent)}

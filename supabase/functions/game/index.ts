@@ -6,6 +6,7 @@ import {
   gradeOf, scoutReport, r500, aiAsk, aiWorth, RIVALS, etDate, rosterFull, rosterGroup, notifyWatchers, pushTo, takenNames, uniqueName, styleOf, relBump, SITE, TERMS_V,
 } from '../_shared/common.ts';
 import { badName, BAD_NAME_MSG } from '../_shared/badwords.ts';
+import { APPAREL, SLOTS } from '../_shared/apparel.ts';
 
 class Oops extends Error {}
 function no(m: string): never { throw new Oops(m); }
@@ -575,6 +576,27 @@ const A: Record<string, (c: any) => Promise<any>> = {
     const { data: ms } = await sb.from('managers').select('id');
     for (const m of (ms || []) as any[]) await addNews(m.id, [`Announcement: ${t}`], 'announce');
     return { msg: `Announced to ${(ms || []).length} managers.` };
+  },
+  // apparel: buy an item once with game cash, then dress any of your golfers in it
+  async buyApparel({ uid, me, b }) {
+    const it = APPAREL[String(b.item)]; if (!it) no('That item isn\u2019t in the shop.');
+    const own: string[] = Array.isArray(me.cosmetics?.own) ? me.cosmetics.own : [];
+    if (own.includes(b.item)) no('You already own that.');
+    await cash(uid, -it.price, 'apparel', `Pro shop: ${it.name}`);
+    const { data: m } = await sb.from('managers').select('cosmetics').eq('id', uid).single();
+    const cur = m?.cosmetics || {}, o2 = Array.isArray(cur.own) ? cur.own : [];
+    await sb.from('managers').update({ cosmetics: { ...cur, own: [...new Set([...o2, b.item])] } }).eq('id', uid);
+    return { msg: `${it.name} is yours. Put it on any of your golfers from his page.` };
+  },
+  async wearApparel({ uid, me, b }) {
+    const slot = String(b.slot); if (!(SLOTS as readonly string[]).includes(slot)) no('Pick something to wear.');
+    const { data: g } = await sb.from('golfers').select('id,name,manager_id,cos').eq('id', b.id).maybeSingle();
+    if (!g || g.manager_id !== uid) no('He isn\u2019t on your roster.');
+    const item = b.item ? String(b.item) : null;
+    if (item) { const it = APPAREL[item]; if (!it || it.slot !== slot) no('That doesn\u2019t go there.'); const own: string[] = Array.isArray(me.cosmetics?.own) ? me.cosmetics.own : []; if (!own.includes(item)) no('Buy it in the Store first.'); }
+    const cos = { ...(g.cos || {}) }; if (item) cos[slot] = item; else delete cos[slot];
+    await sb.from('golfers').update({ cos: Object.keys(cos).length ? cos : null }).eq('id', g.id);
+    return { cos };
   },
   async bugReport({ uid, me, b }) {
     const body = String(b.body ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, 2000);

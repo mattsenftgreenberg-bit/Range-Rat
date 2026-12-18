@@ -45,6 +45,26 @@ const evNow=()=>{const d=D.events.find(x=>x.id===ui.ev),s=ui.board&&ui.board.eve
 function phase(e){if(e.status==='final')return'final';const now=Date.now();if(now<deadline(e))return'open';if(now<Date.parse(e.starts_at))return'closed';return'live';}
 const entryOf=(e,g)=>D.entries.find(x=>x.event_id===e.id&&x.golfer_id===g.id);
 function inField(e,g){const x=entryOf(e,g);if(x)return x.status==='in';if(isQ(e)||isB(e))return false;return e.test||g.enter_rule==='all'||(g.enter_rule==='signature'&&['Signature','Finale'].includes(e.type));}
+/* ---------- apparel: bought once with game cash, worn by any of your golfers (mirror of _shared/apparel.ts) ---------- */
+const APPAREL={'tr:gold':{slot:'tr',name:'Gold tracer',c:'#f2c230',price:1000000},'tr:red':{slot:'tr',name:'Red tracer',c:'#ff3b30',price:500000},'tr:neon':{slot:'tr',name:'Neon green tracer',c:'#39ff14',price:500000},'tr:ice':{slot:'tr',name:'Ice blue tracer',c:'#7fe7ff',price:500000},'tr:pink':{slot:'tr',name:'Hot pink tracer',c:'#ff5fd2',price:500000},'tr:purple':{slot:'tr',name:'Purple tracer',c:'#a259ff',price:500000},'tr:rainbow':{slot:'tr',name:'Rainbow tracer',c:'rainbow',price:10000000},'sh:sunday':{slot:'sh',name:'Sunday Red shirt',c:'#b5121b',price:2000000},'sh:green':{slot:'sh',name:'Champion\u2019s Green shirt',c:'#0b5e3a',price:5000000},'sh:gold':{slot:'sh',name:'Gold shirt',c:'#c9a227',price:3000000},'sh:black':{slot:'sh',name:'Midnight shirt',c:'#15181c',price:1000000},'sh:white':{slot:'sh',name:'Tour White shirt',c:'#f4f4f2',price:1000000},'sh:navy':{slot:'sh',name:'Navy shirt',c:'#1c2a4a',price:1000000},'sh:pink':{slot:'sh',name:'Pink shirt',c:'#f19cbb',price:1000000},'sh:lilac':{slot:'sh',name:'Lilac shirt',c:'#b8a2e3',price:1000000},'pa:white':{slot:'pa',name:'White trousers',c:'#eeeeea',price:500000},'pa:black':{slot:'pa',name:'Black trousers',c:'#15171a',price:500000},'pa:navy':{slot:'pa',name:'Navy trousers',c:'#1f2a44',price:500000},'pa:khaki':{slot:'pa',name:'Khaki trousers',c:'#c9b68e',price:500000},'pa:red':{slot:'pa',name:'Loud red trousers',c:'#a3171b',price:1500000},'pa:check':{slot:'pa',name:'Kelly green trousers',c:'#2f8a3a',price:1500000},'cp:white':{slot:'cp',name:'White cap',c:'#f6f6f4',price:250000},'cp:black':{slot:'cp',name:'Black cap',c:'#16181b',price:250000},'cp:navy':{slot:'cp',name:'Navy cap',c:'#1f2a44',price:250000},'cp:red':{slot:'cp',name:'Red cap',c:'#c0262d',price:250000},'cp:gold':{slot:'cp',name:'Gold cap',c:'#d4a52a',price:1000000}};
+const ASLOT={tr:'Shot tracer',sh:'Shirt',pa:'Trousers',cp:'Cap'};
+// how a golfer looks: his own shirt colour unless he wears a bought one; tracer follows the shirt unless he has his own
+function lookOf(g){const cos=(g&&g.cos)||{},it=k=>k&&APPAREL[k],sh=it(cos.sh),tr=it(cos.tr),pa=it(cos.pa),cp=it(cos.cp),shirt=sh?sh.c:(COLORS[g&&g.color]||'#c2362a');
+  return {shirt,tracer:tr?tr.c:shirt,custom:!!tr,pants:pa&&pa.c,cap:cp&&cp.c};}
+const owned=()=>Array.isArray(D.me&&D.me.cosmetics&&D.me.cosmetics.own)?D.me.cosmetics.own:[];
+const swatch=c=>`<i class="ap-sw${c==='rainbow'?' rb':''}"${c==='rainbow'?'':` style="background:${c}"`}></i>`;
+function apparelHTML(){const own=new Set(owned()),ask=ui.apAsk;
+  const item=(k,it)=>`<div class="ap-item${own.has(k)?' own':''}">${swatch(it.c)}<span class="ap-n"><b>${esc(it.name)}</b><span class="muted small">${own.has(k)?'Owned':fmt$(it.price)}</span></span>${own.has(k)?'<span class="tag gbt">\u2713</span>':ask===k?`<span class="ap-ask"><span class="small">Buy for ${fmt$(it.price)}?</span><button class="btn xs primary" data-act="apBuy" data-v="${k}"${ui.busy||D.me.cash<it.price?' disabled':''}>Yes</button><button class="btn xs" data-act="apNo">No</button></span>`:`<button class="btn xs" data-act="apAsk" data-v="${k}"${D.me.cash<it.price?' disabled title="Not enough cash"':''}>Buy</button>`}</div>`;
+  return `<section class="sec"><h2>Apparel</h2><p class="muted small">Paid with game cash. Buy an item once, then dress any of your golfers in it from his page. Everyone watching an event sees what he wears.</p>${flash()}${ui.msg&&ui.apMsg?`<p class="hand">${esc(ui.msg)}</p>`:''}
+${['tr','sh','pa','cp'].map(sl=>`<h3 class="sth">${{tr:'Shot tracers',sh:'Shirts',pa:'Trousers',cp:'Caps'}[sl]}</h3><div class="ap-grid">${Object.entries(APPAREL).filter(([,it])=>it.slot===sl).map(([k,it])=>item(k,it)).join('')}</div>`).join('')}</section>`;}
+function wardrobeHTML(g){const own=owned(),cos=g.cos||{},L=lookOf(g);
+  const row=sl=>{const mine=own.filter(k=>APPAREL[k]&&APPAREL[k].slot===sl),cur=cos[sl]||'';
+    const dflt=sl==='tr'?'Matches his shirt':sl==='sh'?'His own colour':'Standard';
+    return `<div class="wd-row"><b>${ASLOT[sl]}</b><div class="wd-chips"><button class="wd-chip${!cur?' on':''}" data-act="apWear" data-v="${sl}|"${!cur?' aria-pressed="true"':''}>${dflt}</button>${mine.map(k=>`<button class="wd-chip${cur===k?' on':''}" data-act="apWear" data-v="${sl}|${k}">${swatch(APPAREL[k].c)}${esc(APPAREL[k].name)}</button>`).join('')}</div></div>`;};
+  return `<section class="sec"><h2>Wardrobe</h2><p class="muted small">What he wears on the course and the colour of his shot tracer. ${own.length?'':'Buy apparel in the <button class="linkbtn" data-act="go" data-v="store">Store</button>, then dress him here.'}</p>
+<div class="wd-look">${swatch(L.shirt)}<span class="small">Shirt</span>${L.pants?swatch(L.pants)+'<span class="small">Trousers</span>':''}${L.cap?swatch(L.cap)+'<span class="small">Cap</span>':''}${swatch(L.tracer)}<span class="small">Tracer</span></div>
+${own.length?['tr','sh','pa','cp'].map(row).join(''):''}</section>`;}
+const rainbowAt=(t,o=0)=>`hsl(${Math.round((t*360+o)%360)},95%,58%)`;
 /* What clubs and a caddy add on the course (the engine's numbers: +1.5 a club level to every shot in that area, +1.5 a caddy level to the mental skills he helps). */
 const CADDY_SK=['mental','momentum','attitude','clutch','iq'],GEARN={s:'wedges and putter',m:'irons',l:'driver and woods'};
 const areaOf=k=>'smlx'.split('').find(u=>SUB[u].includes(k));
@@ -82,7 +102,7 @@ async function act(action,args,after){
 }
 const EVCOLS='id,tour,season,week,name,ci,type,purse,fee,pm,starts_at,status,rounds_done,field,test,round_min,rounds';
 // your golfers, without 'hist' (every event each has played: most of the bytes); a golfer's history loads when his page opens
-const GCOLS='id,manager_id,stable,name,country,college,color,arch,tour,pool_season,career,yr,sk,eq,fatigue,conf,carry,sessions,trained,coach_id,enter_rule,orders,stats,seasons,trophies,best,s_pts,retired,ret_age,cr,ask,listed_at,created_at,updated_at,offers,val';
+const GCOLS='id,manager_id,stable,name,country,college,color,cos,arch,tour,pool_season,career,yr,sk,eq,fatigue,conf,carry,sessions,trained,coach_id,enter_rule,orders,stats,seasons,trophies,best,s_pts,retired,ret_age,cr,ask,listed_at,created_at,updated_at,offers,val';
 const QWIN=2*36e5; // quick events: the last two hours (your results go back further, from my_results)
 // light: the 30-second background refresh, which re-reads your golfers only every two minutes
 // The background refresh skips what the open page doesn't show: the news feed (only on News), the coach list
@@ -128,7 +148,7 @@ async function load(light){
 function nav(){
   const n=document.getElementById('nav');if(!n)return;
   if(!D.me||ui.view==='auth'){n.innerHTML='';return;}
-  const nOff=offNeeds(),tabs=[['stable',nOff?`Roster · ${nOff}`:'Roster'],['range','Range'],['events','Events'],['standings','Standings'],['market','Market'],['search','Search'],['records','Records'],...(S().store_on||D.me.is_admin?[['store','Store']]:[]),['books','Books'],['news','News'],['league','League'],['guide','How it works']].concat(D.me.is_admin?[['admin','Admin']]:[]);
+  const nOff=offNeeds(),tabs=[['stable',nOff?`Roster · ${nOff}`:'Roster'],['range','Range'],['events','Events'],['standings','Standings'],['market','Market'],['search','Search'],['records','Records'],['store','Store'],['books','Books'],['news','News'],['league','League'],['guide','How it works']].concat(D.me.is_admin?[['admin','Admin']]:[]);
   n.innerHTML=`<span class="cash${D.me.cash<0?' red':''}">${fmt$(D.me.cash)}</span>`+tabs.map(([v,l])=>`<button class="btn sm${ui.view===v||(v==='league'&&ui.view==='mgr')||(v==='events'&&ui.view==='board')||(v==='stable'&&ui.view==='golfer')||(v==='search'&&ui.view==='player'&&ui.from==='search')?' on':''}" data-act="go" data-v="${v}">${l}</button>`).join('')+`<button class="btn sm" data-act="signOut">Sign out</button>`;
 }
 function flash(){return `${ui.err?`<p class="under" role="alert">${esc(ui.err)}</p>`:''}`;}
@@ -194,7 +214,7 @@ golfer(){
  ${ups.length?`<div class="shop">${ups.map(e=>evItem(e,g)).join('')}</div>`:'<p class="muted">Nothing scheduled yet on his tour.</p>'}
  <p class="muted small">Entries close ${S().deadline_min} minutes before the start. Auto entries pay the fee when entries close.</p>
 </section>
-<section class="sec"><h2>Equipment and caddy</h2><p class="muted small">His clubs and caddy go with him if you sell him.</p><div class="shop">${'smlx'.split('').map(u=>{const l=(g.eq||{})[u]||0,N=u==='x'?CADL:EQL;return `<div class="item"><b>${u==='x'?'Caddy':EQN[u]}</b>${pips(l,3)}<span>Now: ${N[l]}.${l<3?` Next: ${N[l+1]}.`:''}${u==='x'?' Steadies the mental game: course management, nerve under pressure, composure and bouncing back.':''}</span>${l<3?`<button class="btn sm" data-act="gear" data-v="${u}" ${D.me.cash<EQC[l]||ui.busy?'disabled':''}>Upgrade for ${fmt$(EQC[l])}</button>`:'<span class="tag">Best available</span>'}</div>`;}).join('')}</div></section>
+<section class="sec"><h2>Equipment and caddy</h2><p class="muted small">His clubs and caddy go with him if you sell him.</p><div class="shop">${'smlx'.split('').map(u=>{const l=(g.eq||{})[u]||0,N=u==='x'?CADL:EQL;return `<div class="item"><b>${u==='x'?'Caddy':EQN[u]}</b>${pips(l,3)}<span>Now: ${N[l]}.${l<3?` Next: ${N[l+1]}.`:''}${u==='x'?' Steadies the mental game: course management, nerve under pressure, composure and bouncing back.':''}</span>${l<3?`<button class="btn sm" data-act="gear" data-v="${u}" ${D.me.cash<EQC[l]||ui.busy?'disabled':''}>Upgrade for ${fmt$(EQC[l])}</button>`:'<span class="tag">Best available</span>'}</div>`;}).join('')}</div></section>${wardrobeHTML(g)}
 <section class="sec"><h2>His career</h2>${careerHTML(g)}</section>
 <section class="sec"><h2>Transfer</h2>${sellHTML(g)}</section>
 ${g.yr>=S().coach_age_yr?`<section class="sec"><h2>Retire to coach</h2><p class="muted">He's old enough to hang up his spikes and coach. His lessons are free for your golfers, and other managers pay you to book him.</p>${ui.confirm==='retire'?`<div class="row" style="justify-content:flex-start"><button class="btn primary sm" data-act="retire">Yes, retire him</button><button class="btn sm" data-act="confirm" data-v="">Keep playing</button></div>`:'<button class="btn sm" data-act="confirm" data-v="retire">Retire him</button>'}</section>`:''}
@@ -567,12 +587,14 @@ const shotAt=(sh,f)=>{const q=shotCtl(sh),a=1-f;return [a*a*sh.from[0]+2*a*f*q[0
 // how high the ball is (in screen pixels) at flight fraction f
 const shotLift=(sh,f,Sc,H)=>sh.k==='putt'||sh.k==='drop'||sh.k==='pick'?0:Math.sin(Math.PI*f)*Math.min(H*(sh.k==='full'?.13:.05),dist(sh.from,sh.to)*Sc*(sh.k==='full'?.22:.12));
 // a tracer from the start of the shot to flight fraction f: an arc through the air. Bright and glowing while live, faint afterwards
-function drawTracer(c,X,Y,Sc,H,u,sh,f,col,live){if(sh.k==='drop'||sh.k==='pick'||f<=0)return;const n=Math.max(4,Math.round(28*f)),pts=[];
+function drawTracer(c,X,Y,Sc,H,u,sh,f,col,live,custom){if(sh.k==='drop'||sh.k==='pick'||f<=0)return;const n=Math.max(4,Math.round(28*f)),pts=[];
+  if(col==='rainbow'){for(let i=0;i<=n;i++){const g=f*i/n,p=shotAt(sh,g);pts.push([X(p[0]),Y(p[1])-shotLift(sh,g,Sc,H)]);}c.lineCap='round';c.lineWidth=live?Math.max(2.6,u*.34):Math.max(2,u*.26);c.save();if(live){c.shadowBlur=u*.9;}
+    for(let i=1;i<pts.length;i++){const hc=rainbowAt(i/pts.length,performance.now()/8);c.strokeStyle=live?hc:'rgba(16,32,26,.35)';if(live)c.shadowColor=hc;c.beginPath();c.moveTo(pts[i-1][0],pts[i-1][1]);c.lineTo(pts[i][0],pts[i][1]);c.stroke();}c.restore();return;}
   for(let i=0;i<=n;i++){const g=f*i/n,p=shotAt(sh,g);pts.push([X(p[0]),Y(p[1])-shotLift(sh,g,Sc,H)]);}
   c.lineCap='round';c.lineJoin='round';
   if(live){c.save();c.shadowColor=col;c.shadowBlur=u*.9;}
   c.beginPath();pts.forEach((q,i)=>i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]));
-  c.strokeStyle=live?'rgba(255,255,255,.9)':'rgba(16,32,26,.35)';c.lineWidth=live?Math.max(2.4,u*.3):Math.max(2,u*.26);c.stroke();
+  c.strokeStyle=live?(custom?col:'rgba(255,255,255,.9)'):'rgba(16,32,26,.35)';c.lineWidth=live?Math.max(2.4,u*.3):Math.max(2,u*.26);c.stroke();
   c.strokeStyle=col;c.globalAlpha=live?1:.7;c.lineWidth=live?Math.max(1.4,u*.16):Math.max(1.2,u*.14);c.stroke();c.globalAlpha=1;
   if(live)c.restore();}
 // ----- the swing: one timeline T from 0 (address) through the top (.58) to impact (.75) and the finish (1) -----
@@ -807,7 +829,7 @@ function g3PoseModel(T,k,sh,col,who,ms){const g=G3,M=g.M,T3=g.T3,P=g.P,n=k==='pu
   let t=T<=.58?K[0]+(K[1]-K[0])*T/.58:T<=.75?K[1]+(K[2]-K[1])*(T-.58)/.17:K[2]+(K[3]-K[2])*Math.min(1,(T-.75)/.25);
   // given the time since the swing began, play the capture at one steady speed (impact lands on the game's moment of impact)
   if(ms!=null){const sw=swingMs(sh)||1,rate=(K[2]-K[0])/sw;t=Math.min(K[3],K[0]+ms*rate);T=t<=K[2]?.75*(t-K[0])/(K[2]-K[0]):.75+.25*(t-K[2])/(K[3]-K[2]);}
-  M.root.rotation.set(0,c.ry,0);M.root.position.copy(cal.off);g3At(n,t);M.shirt.forEach(mt=>mt.color.set(col));const lk=g3Look(who);M.shorts.forEach(mt=>mt.color.set(lk.shorts));M.capM.color.set(lk.cap);M.U.skin.value.set(lk.skin).convertSRGBToLinear();M.U.hair.value.set(lk.hair).convertSRGBToLinear();
+  M.root.rotation.set(0,c.ry,0);M.root.position.copy(cal.off);g3At(n,t);M.shirt.forEach(mt=>mt.color.set(col));const lk=g3Look(who),wl=lookOf(who);M.shorts.forEach(mt=>mt.color.set(wl.pants||lk.shorts));M.capM.color.set(wl.cap||lk.cap);M.U.skin.value.set(lk.skin).convertSRGBToLinear();M.U.hair.value.set(lk.hair).convertSRGBToLinear();
   const grip=g3Grip(),qh=M.B('LeftHand').getWorldQuaternion(new T3.Quaternion()),ks=cal.keys;let dir,org;
   if(k==='putt'){// a putter rides with the hands like a pendulum, low to the ground
     org=cal.aim.clone().addScaledVector(grip.clone().sub(cal.grip),1.25);org.y=Math.min(.14,Math.max(cal.aim.y,cal.aim.y+(grip.y-cal.grip.y)*1.25));dir=org.clone().sub(grip).normalize();}
@@ -920,7 +942,7 @@ function drawHole3D(dt){const A=ui.anim,cv=document.getElementById('cv');if(!cv|
   if(c3.rd.domElement.width!==cw||c3.rd.domElement.height!==ch){c3.rd.setSize(cw,ch,false);c3.cam.aspect=cw/ch;c3.cam.updateProjectionMatrix();}
   const h=A.h,G=c3Hole(h);if(c3.cur!==G){if(c3.cur)c3.scene.remove(c3.cur);c3.scene.add(G);c3.cur=G;}
   const shots=A.cur.shots,si=Math.min(A.si,shots.length-1),sh=shots[si],moving=A.phase==='shot',P=moving?shotPhase(sh,A.t):{sw:1,f:1},e=1-Math.pow(1-P.f,1.8);
-  const wg=(D.golfers.find(g=>g.id===ui.watch)||(ui.board&&(ui.board.players||[]).find(p=>p.id===ui.watch))||{}),gcol=COLORS[wg.color]||'#c2362a';
+  const wg=(D.golfers.find(g=>g.id===ui.watch)||(ui.board&&(ui.board.players||[]).find(p=>p.id===ui.watch))||{}),LK=lookOf(wg),gcol=LK.shirt;
   const from=c3W(sh.from),to=c3W(sh.to),pinW=c3W(h.pin);let dir=to.clone().sub(from);dir.y=0;if(dir.lengthSq()<.01)dir=pinW.clone().sub(from).setY(0);if(dir.lengthSq()<.01)dir.set(0,0,-1);dir.normalize();
   // the golfer, standing to his ball, swinging
   const M=G3.M,swingShot=sh.k!=='drop'&&sh.k!=='pick',T=moving?swingT(P,true):1;let ballLocal=null;
@@ -930,7 +952,7 @@ function drawHole3D(dt){const A=ui.anim,cv=document.getElementById('cv');if(!cv|
   const flying=moving&&P.f>0,landed=!moving,bp=flying||landed?c3BallAt(sh,landed?1:e):from.clone().setY(ballLocal?ballLocal.y:0);bp.y+=.0215;
   const holedNow=sh.holed&&(landed||P.f>.92);c3.ball.visible=!holedNow;c3.ball.position.copy(bp);
   if(c3.tracer){c3.scene.remove(c3.tracer);c3.tracer.geometry.dispose();c3.tracer=null;}
-  c3.tracerMat.color.set(gcol);if((flying||A.phase==='wait')&&sh.k!=='putt'&&swingShot){c3.tracer=c3Tube(sh,flying?e:1,c3.tracerMat,.07);c3.scene.add(c3.tracer);}
+  c3.tracerMat.color.set(LK.tracer==='rainbow'?rainbowAt(0,performance.now()/6):LK.tracer);if((flying||A.phase==='wait')&&sh.k!=='putt'&&swingShot){c3.tracer=c3Tube(sh,flying?e:1,c3.tracerMat,.07);c3.scene.add(c3.tracer);}
   // earlier shots' tracers stay on the corner map only (in 3D they'd cut across the camera)
   const trailKey=A.cur.round*100+A.cur.hole+'|'+A.trail.length;
   // the camera: down the line for the swing, chasing the ball in the air, low behind the ball on and round the green
@@ -976,9 +998,9 @@ function drawMap(dt,cvx){
     c.strokeStyle=`rgba(227,180,32,${1-hw})`;c.beginPath();c.arc(px,py,u*(.3+hw*1.8),0,6.3);c.stroke();}
   c.strokeStyle='#10201a';c.lineWidth=Math.max(1.5,u*.14);c.beginPath();c.moveTo(px,py);c.lineTo(px,py-u*2.2);c.stroke();
   c.fillStyle='#e3b420';c.beginPath();c.moveTo(px,py-u*2.2);c.lineTo(px+u*1.3,py-u*1.75);c.lineTo(px,py-u*1.3);c.fill();
-  const wg=(D.golfers.find(g=>g.id===ui.watch)||(ui.board&&(ui.board.players||[]).find(p=>p.id===ui.watch))||{}),gcol=COLORS[wg.color]||'#c2362a';
-  for(const s of A.trail)drawTracer(c,X,Y,Sc,H,u,s,1,gcol,false);
-  if(moving){drawTracer(c,X,Y,Sc,H,u,sh,e,gcol,true);drawGolfer(c,X,Y,u,sh,swingT(P,true),gcol,P.f<.35?1:Math.max(0,1-(P.f-.35)/.3));}
+  const wg=(D.golfers.find(g=>g.id===ui.watch)||(ui.board&&(ui.board.players||[]).find(p=>p.id===ui.watch))||{}),LK=lookOf(wg),gcol=LK.shirt;
+  for(const s of A.trail)drawTracer(c,X,Y,Sc,H,u,s,1,LK.tracer,false);
+  if(moving){drawTracer(c,X,Y,Sc,H,u,sh,e,LK.tracer,true,LK.custom);drawGolfer(c,X,Y,u,sh,swingT(P,true),gcol,P.f<.35?1:Math.max(0,1-(P.f-.35)/.3));}
   A.panel={sh,P,live:moving,col:gcol,u,who:wg};
   if(sunk){if(hw<1){c.fillStyle=`rgba(255,255,255,${Math.min(1,2.2*(1-hw))})`;c.font=`700 ${Math.round(u*1.5)}px 'Barlow Condensed','Arial Narrow',sans-serif`;c.textAlign='center';
       c.strokeStyle=`rgba(16,32,26,${Math.min(1,2.2*(1-hw))})`;c.lineWidth=u*.3;const ty=Math.max(u*2,py-u*3.4-hw*u);c.strokeText('IN THE HOLE',px,ty);c.fillText('IN THE HOLE',px,ty);}
@@ -1553,8 +1575,7 @@ function storeHTML(){const st=S();if(!st.store_on)return '';
 <label class="chk"><input type="checkbox" id="st18" data-change="st18"${ui.st18?' checked':''}> I am 18 or older, or have a parent's or guardian's permission to buy.</label>
 <div class="storeg">${packs.map(([k,p,a])=>`<div class="sitem"><b class="money">${fmt$(a)}</b><span class="muted small">game cash</span><button class="btn sm primary" data-act="storeBuy" data-v="${k}"${ui.busy?' disabled':''}>${usd(p)}</button></div>`).join('')}
 ${bundle}<div class="sitem wide"><b>Club pack</b><span class="muted small">Takes one set of a golfer's clubs from ${EQL[0]} straight to ${EQL[2]}, two upgrades in one. The clubs stay with him if he's sold.</span>${club}</div></div>${flash()}</section>`;}
-function storePage(){const on=S().store_on;
-  return `<section class="intro"><p class="eyebrow">Pro shop</p><h1>Store</h1><p class="lede">Game cash for your bank and club packs for your golfers, paid by card through Stripe.</p></section>${ui.err||ui.msg?`<section class="sec">${flash()}${ui.msg?`<p class="hand">${esc(ui.msg)}</p>`:''}</section>`:''}${on?storeHTML():`<section class="sec"><p class="muted">The store is closed right now.${D.me.is_admin?' Turn on <b>Store open</b> in Admin to open it.':''}</p></section>`}`;}
+function storePage(){const on=S().store_on;return `<section class="intro"><p class="eyebrow">Pro shop</p><h1>Store</h1><p class="lede">Apparel for your golfers, paid with game cash${on?', plus game cash and club packs paid by card':''}.</p></section>${apparelHTML()}${on?storeHTML():''}`;}
 function booksHTML(){loadBooks();const B=ui.books;
   const intro=`<section class="intro"><p class="eyebrow">${esc(D.me.name)}</p><h1>Books</h1><p class="lede">Every dollar you've spent on your golfers and every dollar they've brought in, golfer by golfer, with the full ledger underneath.</p></section>`;
   if(!B)return intro+'<section class="sec"><p class="muted">Loading your books…</p></section>';
@@ -1849,6 +1870,10 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   if(a==='bugSend')return act('bugReport',{body:val('bugBody'),page:ui.bugFrom||'',device:`${navigator.userAgent} ${innerWidth}x${innerHeight}`.slice(0,200),v:(document.querySelector('script[src*="online.js"]')||{}).src?.split('v=')[1]||'',errors:ERRS.slice()},r=>{ui.msg=r&&r.msg||'Sent.';ERRS.length=0;});
   if(a==='abugs')return act('adminBugs',{},r=>{ui.bugs=r.bugs;});
   if(a==='go')return go(v);
+  if(a==='apAsk'){ui.apAsk=v;return keepScroll(render);}
+  if(a==='apNo'){ui.apAsk=null;return keepScroll(render);}
+  if(a==='apBuy'){ui.apAsk=null;ui.apMsg=1;return act('buyApparel',{item:v},async()=>{const {data}=await SB.from('managers').select('cosmetics,cash').eq('id',D.user.id).single();if(data){D.me.cosmetics=data.cosmetics;D.me.cash=data.cash;}});}
+  if(a==='apWear'){const [sl,k]=v.split('|'),g=D.golfers.find(x=>x.id===ui.sel);if(!g)return;return act('wearApparel',{id:g.id,slot:sl,item:k||null},r=>{g.cos=r&&r.cos&&Object.keys(r.cos).length?r.cos:null;});}
   if(a==='recMode'){ui.recMode=v;return render();}
   if(a==='recT'){ui.recT=v;ui.recOpen=null;return render();}
   if(a==='recOpen'){ui.recOpen=ui.recOpen===v?null:v;return keepScroll(render);}
