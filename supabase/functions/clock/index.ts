@@ -238,9 +238,9 @@ async function scheduleDouble(s: any, done: string[]) {
   const { data: have } = await sb.from('events').select('tour,starts_at').or('tour.like.da:*,tour.like.db:*,tour.like.dc:*').gte('starts_at', want[0]);
   const got = new Set((have || []).map((e: any) => e.tour + '|' + new Date(e.starts_at).toISOString()));
   const { data: w } = await sb.from('world').select('season').maybeSingle();
-  // one buy-in per level now: only the 'da:' events are scheduled
-  const rows = want.flatMap((at) => QT.map((lv) => ({ lv, at, k: 'da' }))).filter(({ lv, at, k }) => !got.has(k + ':' + lv + '|' + at)).map(({ lv, at, k }) => {
-    const t = fmtOn(at), fee = dxFee(s, lv);
+  // Double Up days keep their three buy-ins ('da:'/'db:'/'dc:'); every other format has one buy-in per level ('da:' only)
+  const rows = want.flatMap((at) => QT.flatMap((lv) => (fmtOn(at) === 'Double Up' ? DU.filter((k) => duOk(lv, k)) : ['da']).map((k) => ({ lv, at, k })))).filter(({ lv, at, k }) => !got.has(k + ':' + lv + '|' + at)).map(({ lv, at, k }) => {
+    const t = fmtOn(at), fee = t === 'Double Up' ? duFee(s, k) : dxFee(s, lv);
     return {
       tour: k + ':' + lv, season: w?.season || 1, week: 0, name: duName(fee, t), ci: t === 'Par 3 Challenge' ? PAR3_CI : Math.floor(Math.random() * BASE_COURSES), type: t,
       purse: 0, fee, pm: 0, starts_at: at, round_min: s.round_min, rounds: 2,
