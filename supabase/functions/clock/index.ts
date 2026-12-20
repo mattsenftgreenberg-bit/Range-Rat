@@ -1176,6 +1176,20 @@ async function buildRecords(w: any, done: string[]) {
   for (const kind of ['drive', 'ace', 'putt']) for (const t of ['all', ...TOURK]) {
     put(kind, t, (F || []).filter((x: any) => x.kind === kind && (t === 'all' || x.tour === t)).map((x: any) => ({ ...who(x.golfer_id), n: G.get(x.golfer_id)?.name || x.golfer, v: x.v, d: x.event, s: x.season })), -1);
   }
+  // ---- the four majors by name, from each golfer's trophy cabinet: champions, most titles, and the Grand Slam (all four) ----
+  const majOf = (g: any) => (g.trophies || []).filter((x: any) => x.t === 'p1' && (x.maj || MAJORS.includes(x.n)) && MAJORS.includes(x.n));
+  const MJ: any = {};
+  for (const nm of MAJORS) {
+    const champs = gs.flatMap((g) => majOf(g).filter((x: any) => x.n === nm).map((x: any) => ({ ...who(g.id), s: x.s })));
+    champs.sort((a, b) => b.s - a.s);
+    const most = [...champs.reduce((m, x) => m.set(x.id, (m.get(x.id) || 0) + 1), new Map<string, number>())].map(([id, v]) => ({ ...who(id), v })).sort((a, b) => b.v - a.v).slice(0, 10);
+    MJ[nm] = { champs: champs.slice(0, 40), most };
+  }
+  // the Grand Slam: won all four in a career; "s" is the season he completed it
+  const slam = gs.map((g) => { const ts = majOf(g); if (!MAJORS.every((nm) => ts.some((x: any) => x.n === nm))) return null;
+    const done4 = Math.max(...MAJORS.map((nm) => Math.min(...ts.filter((x: any) => x.n === nm).map((x: any) => x.s))));
+    return { ...who(g.id), s: done4, v: ts.length }; }).filter(Boolean).sort((a: any, b: any) => a.s - b.s);
+  const honours = (g: any) => { const m: Record<string, number> = {}; for (const x of majOf(g)) m[x.n] = (m[x.n] || 0) + 1; return { mjn: m, slam: MAJORS.every((nm) => m[nm]) }; };
   // ---- Hall of Fame: published bars; a retired golfer who reached any of them is inducted once ----
   const HOF = { wins: 5, majors: 2, titles: 2, earn: 10e6 };
   const per = new Map<string, any>();
@@ -1186,7 +1200,7 @@ async function buildRecords(w: any, done: string[]) {
   const p1earn = new Map<string, number>((RD.p1earn || []).map((x: any) => [x.golfer_id, Number(x.v) || 0]));
   const card = (g: any) => { const p = per.get(g.id) || { wins: 0, majors: 0, finales: 0, titles: 0 }, earn = p1earn.get(g.id) || 0;
     const why = [p.wins >= HOF.wins && `${p.wins} Premier Tour wins`, p.majors >= HOF.majors && `${p.majors} Premier Tour majors`, p.titles >= HOF.titles && `${p.titles} Premier Tour titles`, earn >= HOF.earn && 'over $10M in Premier Tour prize money'].filter(Boolean);
-    return { id: g.id, n: g.name, c: g.country, st: g.stable || null, w: p.wins, mj: p.majors, fi: p.finales, ti: p.titles, earn, aces: st(g, 'aces') + st(g, 'qf_aces'), t10: st(g, 'top10'), low: g.stats?.low ?? null, ev: st(g, 'ev'), age: g.retired ? (g.ret_age ?? null) : 14 + g.yr, why }; };
+    return { id: g.id, n: g.name, c: g.country, st: g.stable || null, w: p.wins, mj: p.majors, fi: p.finales, ti: p.titles, earn, aces: st(g, 'aces') + st(g, 'qf_aces'), t10: st(g, 'top10'), low: g.stats?.low ?? null, ev: st(g, 'ev'), age: g.retired ? (g.ret_age ?? null) : 14 + g.yr, why, ...honours(g) }; };
   const hall: any[] = [], watch: any[] = [];
   for (const g of gs) {
     const c = card(g);
@@ -1204,7 +1218,7 @@ async function buildRecords(w: any, done: string[]) {
   }
   hall.sort((a, b) => b.mj - a.mj || b.w - a.w || b.earn - a.earn);
   watch.sort((a, b) => b.mj - a.mj || b.w - a.w || b.earn - a.earn);
-  await sb.from('records_cache').upsert({ id: 1, data: { R, season, hall, watch: watch.slice(0, 20), bars: HOF }, at: new Date().toISOString() });
+  await sb.from('records_cache').upsert({ id: 1, data: { R, season, hall, watch: watch.slice(0, 20), bars: HOF, majors: MJ, slam }, at: new Date().toISOString() });
   done.push('records rebuilt');
 }
 

@@ -780,3 +780,5 @@ b.neg{color:var(--bad)}
 .honours{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}
 .hon{font-size:.82rem;padding:4px 10px;border-radius:999px;background:rgba(0,0,0,.06)}
 .hon.maj{background:var(--gold,#c9a227);color:#1a1a1a;font-weight:600}
+.hon.slam{background:#1a1a1a;color:var(--gold,#c9a227);font-weight:700;letter-spacing:.02em}
+.rec-card.slam{border:2px solid var(--gold,#c9a227);margin-bottom:12px}
