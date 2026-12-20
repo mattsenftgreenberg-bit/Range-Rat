@@ -453,17 +453,28 @@ function podiumHTML(b,e){const rows=boardRows(b,e).filter(r=>r.p.pos_n).sort((a,
  ${allOth.length?`<h3>Other managers</h3><div class="shop">${allOth.sort((a,c)=>(a.p.pos_n||999)-(c.p.pos_n||999)).map(line).join('')}</div>`:''}
 </section>`;}
 // A Double Up: no prize table, just the line.
-function duPayHTML(e){const t=dxFmt(e),f=e.fee,N=t==='Winner Take All'||t==='Skins'?20:FIELD,pot=e.purse||(t==='Winner Take All'||t==='Skins'?18*f:t==='Par 3 Challenge'?Math.round(.5*N*f/100)*100:t==='Shootout'?Math.round(.45*N*f/100)*100:0);
-  const sh=(k)=>{const a=PAYF.slice(0,k),tt=a.reduce((x,y)=>x+y,0);return a.map(x=>Math.round(pot*x/tt/100)*100);};
-  const tbl=k=>`<div class="scroll"><table class="tbl paytbl"><tbody>${sh(k).map((v,i)=>`<tr><td class="num">${i+1}</td><td class="num money">${fmt$(v)}</td></tr>`).join('')}</tbody></table></div>`;
-  const body=t==='Double Up'?`Finish in the top <b>${S().du_places||60}</b> of the ${N}-golfer field (ties at the line count) and you get <b class="money">${fmt$(2*f)}</b> back. Outside it, the entry is gone.`
-   :t==='Triple Up'?`Finish in the top third of the ${N}-golfer field (ties at the line count) and you get <b class="money">${fmt$(3*f)}</b> back. Outside it, the entry is gone.`
-   :t==='Winner Take All'?`A ${N}-golfer field. The winner takes the whole pot: <b class="money">${fmt$(pot)}</b>. Everyone else gets nothing.`
-   :t==='Skins'?`A ${N}-golfer field and a <b class="money">${fmt$(pot)}</b> pot, worth <b>${fmt$(Math.round(pot/36))}</b> a hole over the two rounds. The outright low score on a hole wins its skin; if two or more tie, nobody wins it and it carries to the next hole. Holes still carrying at the end go to the event's winner.`
-   :t==='Par 3 Challenge'?`Eighteen par 3s at Gull Rock. The top 15 split <b class="money">${fmt$(pot)}</b>. <b>Ace jackpot:</b> every hole in one by a manager's golfer pays <b class="money">${fmt$(10*f)}</b>.`
-   :`The bottom half of the ${N}-golfer field is cut after round 1. Survive and you get your <b>${fmt$(f)}</b> entry back; then the top 10 split <b class="money">${fmt$(pot)}</b>.`;
-  return `<section class="sec paysec"><h2>${esc(t)}</h2><p><b>${fmt$(f)}</b> to enter. ${body}</p>${t==='Par 3 Challenge'?tbl(15):t==='Shootout'?tbl(10):''}
- <p class="muted small">Two rounds, about ${Math.round(2*S().round_min)} minutes.${t==='Par 3 Challenge'?'':` Plus ${fmt$(S().ace_bonus)} for a hole in one.`} Each of your golfers pays his own entry. It doesn't tire your golfers or count toward their records.</p></section>`;}
+function duPayHTML(e){const t=dxFmt(e),f=e.fee,N=SMALLF(t)?20:FIELD,pot=e.purse||(SMALLF(t)?18*f:t==='Par 3 Challenge'?Math.round(.5*N*f/100)*100:t==='Shootout'?Math.round(.45*N*f/100)*100:0);
+  const ord=i=>{const n=i+1,x=['th','st','nd','rd'][n%10>3||[11,12,13].includes(n%100)?0:n%10];return n+x;};
+  const share=k=>{const a=PAYF.slice(0,k),tt=a.reduce((x,y)=>x+y,0);return a.map(x=>Math.round(pot*x/tt/100)*100);};
+  // rows: [from, to, prize text]
+  let rows=[],note='';
+  if(t==='Double Up'||t==='Triple Up'){const L=t==='Double Up'?(S().du_places||60):Math.round(N/3),m=t==='Double Up'?2:3;rows=[[0,L-1,fmt$(m*f)],[L,N-1,'Nothing']];note=`Ties at the line all get paid.`;}
+  else if(t==='Winner Take All'){rows=[[0,0,fmt$(pot)],[1,N-1,'Nothing']];note='A playoff decides a tie for first.';}
+  else if(t==='Par 3 Challenge'||t==='Shootout'){const k=t==='Par 3 Challenge'?15:10,p=share(k),back=t==='Shootout'?f:0,v=i=>fmt$(p[i]+back);
+    const g=ui.payAll?p.map((x,i)=>[i,i]):[[0,0],[1,1],[2,2],[3,3],[4,4],[5,5],[6,6],[7,7],[8,8],[9,9]].concat(k>10?[[10,14]]:[]);
+    rows=g.filter(([a])=>a<k).map(([a,b])=>[a,b,a===b?v(a):`${v(b)}\u2013${v(a)}`]);
+    if(t==='Shootout'){const c=Math.ceil(N/2);rows.push([k,c-1,`${fmt$(f)} (entry back)`],[c,N-1,'Cut after round 1: nothing']);note='Survive the first-round cut (top half and ties) and your entry comes back; the top 10 also split the pot. Tied golfers share the money for the places they cover.';}
+    else {rows.push([k,N-1,'Nothing']);note=`Tied golfers share the money for the places they cover. <b>Ace jackpot:</b> ${fmt$(10*f)} for every hole in one by a manager's golfer, on top of his prize.`;}}
+  if(t==='Skins'){const per=Math.round(pot/36);
+    return `<section class="sec paysec"><h2>Prize money</h2><p class="muted small">Skins: ${N} golfers, two rounds, 36 holes. Pot ${fmt$(pot)}.</p>
+ <div class="scroll"><table class="tbl"><thead><tr><th>Hole result</th><th class="num">Prize</th></tr></thead><tbody>
+ <tr><td>Win a hole outright</td><td class="num">${fmt$(per)}</td></tr><tr><td>Win it after 1 tied hole</td><td class="num">${fmt$(2*per)}</td></tr><tr><td>Win it after 2 tied holes</td><td class="num">${fmt$(3*per)}</td></tr><tr><td>Each extra tied hole</td><td class="num">+${fmt$(per)}</td></tr><tr><td>Holes still tied after the last</td><td class="num">To the winner</td></tr></tbody></table></div>
+ <p class="muted small">The lowest score on a hole, alone, wins that hole's skin. If two or more tie for low, nobody wins it and its money carries to the next hole. Entry costs ${fmt$(f)}. Plus ${fmt$(S().ace_bonus)} for a hole in one.</p></section>`;}
+  const tr=([a,b,v])=>`<tr><td>${a===b?ord(a):`${ord(a)}\u2013${ord(b)}`}</td><td class="num">${v}</td></tr>`;
+  const more=t==='Par 3 Challenge'||t==='Shootout';
+  return `<section class="sec paysec"><h2>Prize money</h2><p class="muted small">${esc(t)}: ${N}-golfer field, two rounds.${pot?` Pot ${fmt$(pot)}.`:''}</p>
+ <div class="scroll"><table class="tbl"><thead><tr><th>Finish</th><th class="num">Prize</th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>
+ <p class="muted small">${note} Entry costs ${fmt$(f)}.${t==='Par 3 Challenge'?'':` Plus ${fmt$(S().ace_bonus)} for a hole in one.`}${more?` <button class="linkbtn" data-act="payAll">${ui.payAll?'Show fewer places':'Show every place'}</button>`:''}</p></section>`;}
 // What each finishing place pays, so you know what you're playing for before you enter.
 function payoutHTML(e){if(isD(e))return duPayHTML(e);const q=isQ(e),n=ui.preview&&ui.preview.eid===e.id?ui.preview.rows.length:0;
   const purse=q?qfBase(e.tour.slice(3))+S().qf_add*n:e.purse,paid=q?Math.floor(FIELD/3):PAYF.length;
