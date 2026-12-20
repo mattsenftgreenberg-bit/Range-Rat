@@ -766,3 +766,13 @@ b.neg{color:var(--bad)}
 .wr-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0}
 .wr-sub{display:block;font-weight:400}.wr-tbl td{vertical-align:middle}
 .wr-tbl td,.wr-tbl th{white-space:normal}.wr-tbl td.num{white-space:nowrap}.wr-tbl{width:100%}
+/* daily special */
+.spbanner{border:2px solid var(--gold,#c9a227);border-radius:12px;background:rgba(201,162,39,.08);padding-inline:14px}
+.spbanner h2{margin:.1em 0 .2em;font-size:1.6rem}
+.spweek{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.spweek span{display:inline-flex;gap:6px;align-items:baseline;font-size:.8rem;padding:5px 9px;border-radius:999px;background:rgba(0,0,0,.05);white-space:nowrap}
+.spweek span b{font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;opacity:.75}
+.spweek span.on{background:var(--gold,#c9a227);color:#1a1a1a}
+.skcard li small{opacity:.7;margin-left:4px}
+.sklist li span{display:inline-block;min-width:4.2em;opacity:.7}
+.paytbl{max-width:260px}

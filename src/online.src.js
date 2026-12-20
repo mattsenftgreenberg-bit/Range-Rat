@@ -33,7 +33,16 @@ const mpBase=lv=>Math.round(S().mp_base*TOURS[lv==='col'?'col0':lv].purse/TOURS.
 const qLevel=g=>isCol(g.tour)?'col':g.tour,lvName=lv=>lv==='col'?'College':lv==='jr'?'Junior':(TOURS[lv]||{name:lv}).name;
 const canPlay=(e,g)=>isQ(e)||isB(e)?e.tour.slice(3)===qLevel(g):e.tour===g.tour;
 const duK=k=>fmt$(S()['du_fee_'+k]||{a:5000,b:25000,c:150000}[k]).replace(/,000$/,'K');
-const T=t=>t===QF?{name:'Quick-Fire Opens'}:t===DU?{name:'Double Up'}:/^d[abc]:/.test(String(t))?{name:`Double Up ${duK(t[1])} \u00b7 ${lvName(t.slice(3))}`}:t===MP?{name:'Match Play'}:t===TM?{name:'Team Match Play'}:String(t).startsWith('tm:')?{name:'Team Match Play · '+lvName(t.slice(3))}:String(t).startsWith('qf:')?{name:'Quick-Fire · '+lvName(t.slice(3))}:String(t).startsWith('mp:')?{name:'Match Play · '+lvName(t.slice(3))}:TOURS[t]||{name:t};
+/* the daily special: one format a day (New York time), fixed weekly schedule; mirrors DAILY_FMT in the clock */
+const DAILY_FMT=['Shootout','Double Up','Triple Up','Winner Take All','Par 3 Challenge','Double Up','Skins'],DAYN=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const etWd=(d=new Date())=>{const x=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short'}).format(d);return ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(x);};
+const fmtToday=()=>DAILY_FMT[etWd()];
+const dxFmt=e=>DAILY_FMT.includes(e&&e.type)?e.type:'Double Up';
+const SMALLF=t=>t==='Winner Take All'||t==='Skins';
+const dxFeeK=(k,t)=>{const f=S()['du_fee_'+k]||{a:5000,b:25000,c:150000}[k];return SMALLF(t)?Math.max(100,Math.round(f/5/100)*100):f;};
+const feeShortC=f=>f>=1000&&f%1000===0?fmt$(f).replace(/,000$/,'K'):fmt$(f);
+const DXDESC={'Double Up':'Finish in the top half and double your entry.','Triple Up':'Finish in the top third and triple your entry.','Winner Take All':'20-golfer fields, smaller buy-ins. The winner takes the whole pot.','Par 3 Challenge':'Eighteen par 3s at Gull Rock. The top 15 get paid, and every hole in one hits the ace jackpot.','Skins':'20-golfer fields, smaller buy-ins. Win a hole outright to take its skin; ties carry the pot to the next hole.','Shootout':'The bottom half is cut after round 1. Survive and get your entry back, then the top 10 split the pot.'};
+const T=t=>t===QF?{name:'Quick-Fire Opens'}:t===DU?{name:'Daily special'}:/^d[abc]:/.test(String(t))?{name:`Daily special \u00b7 ${lvName(t.slice(3))}`}:t===MP?{name:'Match Play'}:t===TM?{name:'Team Match Play'}:String(t).startsWith('tm:')?{name:'Team Match Play · '+lvName(t.slice(3))}:String(t).startsWith('qf:')?{name:'Quick-Fire · '+lvName(t.slice(3))}:String(t).startsWith('mp:')?{name:'Match Play · '+lvName(t.slice(3))}:TOURS[t]||{name:t};
 const nR=e=>(e&&e.rounds)||4;
 const etFmt=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const when=iso=>etFmt.format(new Date(iso))+' ET';
@@ -254,7 +263,7 @@ events(){
   const row=e=>`<div class="item${isMajor(e)?' major':''}"><b>${majTag(e)}${esc(e.name)}${e.test?' <span class="tag">Test</span>':''}</b><span>${T(e.tour).name}. ${COURSES[e.ci].name}. ${when(e.starts_at)}. Purse ${fmt$(e.purse)}${e.fee?`, entry ${fmt$(e.fee)}`:''}.</span><span>${e.status==='final'&&ui.res&&ui.res.by.get(e.id)?`Yours: ${ui.res.by.get(e.id).rows.map(x=>`${esc(x.golfer)} <b>${esc(x.cut?'MC':x.pos)}</b>`).join(', ')}.`:mineIn(e)}</span><button class="btn sm" data-act="board" data-v="${e.id}">${e.status==='final'?'Results':phase(e)==='open'?'Field':'Watch'}</button></div>`;
   return `<section class="intro"><p class="eyebrow">Season ${D.world?D.world.season:1}${D.world?`, through ${new Date(D.world.season_end+'T12:00:00Z').toLocaleDateString('en-US',{month:'long',day:'numeric'})}`:''}</p><h1>Events</h1><p class="lede">Every event starts on the clock and takes about ${Math.round(4*S().round_min)} minutes: four rounds, one hole every ${Math.round(S().round_min*60/18)} seconds. Everyone watches the same holes at the same time.</p></section>
 <section class="sec"><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="btn sm${t==='all'?' on':''}" data-act="tour" data-v="all">All tours</button>${tours.map(x=>`<button class="btn sm${t===x?' on':''}" data-act="tour" data-v="${x}">${T(x).name}</button>`).join('')}</div></section>
-${quickBoard(t)}
+${t==='all'||t===DU?specialBanner():''}${quickBoard(t)}
 ${t==='all'||t===QF||t===DU||t===TM?staminaStrip():''}
 ${live.length?`<section class="sec"><h2>On the course now</h2><div class="shop">${live.map(row).join('')}</div></section>`:''}
 ${majorsBanner()}
@@ -265,7 +274,7 @@ board(){const b=ui.board,e=evNow();
   if(!e)return '<section class="sec"><p class="muted">Loading the board…</p></section>';
   const back='<button class="btn sm" data-act="go" data-v="events">← Events</button>';
   const ph=phase(e);
-  const head=`<section class="intro"><p class="eyebrow">${isMajor(e)?'Major championship \u00b7 ':''}${T(e.tour).name}${e.test?' \u00b7 test event':''}</p><h1>${esc(e.name)}</h1><p class="lede">${COURSES[e.ci].name}: ${COURSES[e.ci].blurb} Starts ${when(e.starts_at)}. ${isT(e)?`Teams of ${(S().tm_size||2)===2?"two":S().tm_size}, best ball: each hole the team's lowest score counts. Nine holes a match, knockout. ${e.status==='open'?`Pot so far ${fmt$(e.fee*tmTeams(e).teams)}`:`Pot ${fmt$(e.purse)}`}.`:isM(e)?`Knockout match play, nine holes a match. ${e.status==='open'?`Pot so far ${fmt$((e.purse||0)+e.fee*((ui.preview&&ui.preview.eid===e.id)?ui.preview.rows.length:0))}`:`Pot ${fmt$(e.purse)}`}.`:isD(e)?`Two rounds, no cut, full field. Buy-in ${fmt$(e.fee)}: finish in the top ${S().du_places||60} and get ${fmt$(2*e.fee)} back.`:isQ(e)?`Two rounds, no cut. ${e.status==='open'?`Pot so far ${fmt$(qfBase(e.tour.slice(3))+S().qf_add*((ui.preview&&ui.preview.eid===e.id)?ui.preview.rows.length:0))}`:`Pot ${fmt$(e.purse)}`}.`:`Purse ${fmt$(e.purse)}.`}${!isQ(e)&&S().ace_bonus>0?` Any hole in one by a manager's golfer earns a ${fmt$(S().ace_bonus)} bonus.`:''}</p>${back}</section>`;
+  const head=`<section class="intro"><p class="eyebrow">${isMajor(e)?'Major championship \u00b7 ':''}${T(e.tour).name}${e.test?' \u00b7 test event':''}</p><h1>${esc(e.name)}</h1><p class="lede">${COURSES[e.ci].name}: ${COURSES[e.ci].blurb} Starts ${when(e.starts_at)}. ${isT(e)?`Teams of ${(S().tm_size||2)===2?"two":S().tm_size}, best ball: each hole the team's lowest score counts. Nine holes a match, knockout. ${e.status==='open'?`Pot so far ${fmt$(e.fee*tmTeams(e).teams)}`:`Pot ${fmt$(e.purse)}`}.`:isM(e)?`Knockout match play, nine holes a match. ${e.status==='open'?`Pot so far ${fmt$((e.purse||0)+e.fee*((ui.preview&&ui.preview.eid===e.id)?ui.preview.rows.length:0))}`:`Pot ${fmt$(e.purse)}`}.`:isD(e)?`Two rounds. Buy-in ${fmt$(e.fee)}. ${DXDESC[dxFmt(e)]}`:isQ(e)?`Two rounds, no cut. ${e.status==='open'?`Pot so far ${fmt$(qfBase(e.tour.slice(3))+S().qf_add*((ui.preview&&ui.preview.eid===e.id)?ui.preview.rows.length:0))}`:`Pot ${fmt$(e.purse)}`}.`:`Purse ${fmt$(e.purse)}.`}${!isQ(e)&&S().ace_bonus>0?` Any hole in one by a manager's golfer earns a ${fmt$(S().ace_bonus)} bonus.`:''}</p>${back}</section>`;
   if(isB(e)&&ph!=='open')return head+mpView(e);
   if(ph==='open'&&isT(e))return head+tmOpenHTML(e);
   if(ph==='open'){const gs=mine().filter(g=>canPlay(e,g)),todo=gs.filter(g=>!inField(e,g)),cost=(e.test?0:e.fee)*todo.length;
@@ -323,6 +332,10 @@ const gearLine=g=>{const b=gearBits(g);return `<span class="small gearl${b.lengt
 function gearSec(g){const e=g.eq||{};return `<section class="sec"><h2>Equipment and caddy</h2><p class="muted small">His clubs and caddy go with him if he's sold.</p><div class="gearg">${'smlx'.split('').map(u=>{const l=e[u]||0,N=u==='x'?CADL:EQL;return `<div><span class="muted small">${u==='x'?'Caddy':EQN[u]}</span><b>${N[l]}</b>${pips(l,3)}</div>`;}).join('')}</div></section>`;}
 function valueOfC(sk,yr){const o=ovr(sk),age=ageOf(yr),a=yr<=3?[.1,.14,.18][yr-1]:yr<=7?[.2,.3,.45,.7][yr-4]:age<=35?1.15-(age-22)/1.8*.02:age<=49?1-(age-35)/1.8*.07:Math.max(.04,.3-(age-50)*.03);return Math.max(1000,Math.round(50000*Math.pow(5,(o-64)/6)*a/500)*500);}
 function mineIn(e){const gs=mine().filter(g=>canPlay(e,g));if(!gs.length)return'';const inn=gs.filter(g=>inField(e,g));return inn.length?`Yours in: ${inn.map(g=>esc(g.name)).join(', ')}.`:'None of yours entered.';}
+// the daily special: today's format, big, and the week at a glance
+function specialBanner(){if(!S().du_on)return '';const d=etWd(),t=DAILY_FMT[d],ord=[1,2,3,4,5,6,0];
+  return `<section class="sec spbanner"><p class="eyebrow">Today's special \u00b7 ${DAYN[d]}</p><h2>${esc(t)}</h2><p>${DXDESC[t]} Buy-ins ${['a','b','c'].map(k=>feeShortC(dxFeeK(k,t))).join(' / ')}. Every ${S().qf_every_min} minutes, all day.</p>
+ <div class="spweek">${ord.map(i=>`<span class="${i===d?'on':''}"><b>${DAYN[i].slice(0,3)}</b>${esc(DAILY_FMT[i])}</span>`).join('')}</div></section>`;}
 function majorsBanner(){const now=Date.now(),ms=D.events.filter(e=>isMajor(e)&&e.status!=='final').sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at));
   const head=`<p class="eyebrow">Major championships</p><h2>Majors are every Wednesday</h2><p class="small">Every tour plays its major on <b>Wednesday night at Crown Point</b>, a course kept just for majors. Double the purse, more season points, and wins go in the record books and count toward the Hall of Fame.</p>`;
   if(!ms.length)return `<section class="sec majbanner">${head}<p class="muted small">This week's majors are done. The next ones are next Wednesday.</p></section>`;
@@ -358,33 +371,51 @@ function boardRows(b,e){const pars=COURSES[e.ci].holes.map(h=>h.par);
   return b.players.map(p=>{let tot=0,thru=0,rd=0,strokes=[];(p.scores||[]).forEach((r,i)=>{r.forEach((s,h)=>tot+=s-pars[h]);if(r.length){rd=i;thru=r.length;}strokes.push(r.reduce((a,c)=>a+c,0));});return{p,tot,thru,rd,strokes};});}
 const COLG='<colgroup><col style="width:2.7em"><col><col style="width:4.4em"><col style="width:2.9em"><col style="width:2.5em"></colgroup>';
 const COLG10='<colgroup><col style="width:2.4em"><col><col style="width:3.9em"><col style="width:3.3em"><col style="width:2.8em"><col style="width:2.3em"></colgroup>';
-function boardHTML(b,e){const rows=boardRows(b,e),fin=e.status==='final',cutDone=fin||(b.vis&&b.vis[1]===18);
+// the daily special's line on the live board: what the dashed line means, and the "Top N" column
+function dxBoard(e,n,b){const t=dxFmt(e),cutIn=b&&b.event&&b.event.cut_line!==null&&b.event.cut_line!==undefined;
+  if(t==='Double Up'){const L=S().du_places||60;return {L,col:'Top '+L,lab:'Double-up line',inT:'Doubling up',outT:`Outside the top ${L}`,note:`Dashed line: the double-up line. Top ${L} and ties get double their entry back.`};}
+  if(t==='Triple Up'){const L=Math.round(n/3);return {L,col:'Top '+L,lab:'Triple-up line',inT:'Tripling up',outT:`Outside the top ${L}`,note:`Dashed line: the triple-up line. Top ${L} and ties get three times their entry back.`};}
+  if(t==='Par 3 Challenge')return {L:15,col:'Top 15',lab:'Prize line',inT:'In the money',outT:'Outside the top 15',note:'Dashed line: the top 15 get paid.'};
+  if(t==='Shootout')return cutIn?{L:10,col:'Top 10',lab:'Prize line',inT:'In the money',outT:'Outside the top 10',note:'Dashed line: the top 10 split the pot.'}:{L:Math.ceil(n/2),col:'Survive',lab:'Projected cut',inT:'Inside the cut',outT:'Outside the cut',note:`Dashed line: the projected cut. The top ${Math.ceil(n/2)} and ties survive and get their entry back.`};
+  return {L:0,col:'Top 3',lab:'',note:''};}
+function boardHTML(b,e){const rows=boardRows(b,e),fin=e.status==='final',cutDone=fin||(b.vis&&b.vis[1]===18),dx=isD(e)?dxBoard(e,rows.length,b):null;
   const R=Math.max(0,...rows.map(r=>r.rd));
   rows.sort((a,c)=>fin?((a.p.pos_n||999)-(c.p.pos_n||999)):((a.p.cut?1:0)-(c.p.cut?1:0)||a.tot-c.tot||c.thru-a.thru));
   let pos=0;rows.forEach((r,i)=>{if(fin){r.pos=r.p.pos||'';return;}if(i===0||r.tot!==rows[i-1].tot||r.p.cut!==rows[i-1].p.cut)pos=i+1;r.pos=r.p.cut?'MC':(rows.filter(x=>!x.p.cut&&x.tot===r.tot).length>1?'T':'')+pos;});
-  if(!fin){const act=rows.filter(r=>!r.p.cut),list=act.map(r=>({r:ratingFor(r.p,e.ci),cur:r.tot,H:Math.max(0,(nR(e)-1-r.rd)*18+(18-r.thru))}));const P=placeProbs(list,1500,isD(e)?(S().du_places||60):10);act.forEach((r,i)=>{r.odds=oddsLabel(P.win[i]);r.t10=oddsLabel(P.top[i]);});}
-  const duL=isD(e)?(S().du_places||60):0,proj=duL?(!fin&&rows.length>duL?rows[duL-1].tot:null):!isQ(e)&&!cutDone&&rows.length>CUT?rows[CUT-1].tot:null,lastIn=proj===null?-1:rows.filter(r=>r.tot<=proj).length-1;
-  const cutTxt=proj!==null?(duL?`Double-up line ${fmtPar(proj)} (top ${duL})`:`Projected cut ${fmtPar(proj)}`):b.event&&b.event.cut_line!==null&&b.event.cut_line!==undefined?`Cut fell at ${fmtPar(b.event.cut_line)}`:'';
+  if(!fin){const act=rows.filter(r=>!r.p.cut),list=act.map(r=>({r:ratingFor(r.p,e.ci),cur:r.tot,H:Math.max(0,(nR(e)-1-r.rd)*18+(18-r.thru))}));const P=placeProbs(list,1500,dx?(dx.L||3):10);act.forEach((r,i)=>{r.odds=oddsLabel(P.win[i]);r.t10=oddsLabel(P.top[i]);});}
+  const duL=dx?dx.L:0,proj=duL?(!fin&&rows.length>duL?rows[duL-1].tot:null):!isQ(e)&&!cutDone&&rows.length>CUT?rows[CUT-1].tot:null,lastIn=proj===null?-1:rows.filter(r=>!r.p.cut&&r.tot<=proj).length-1;
+  const cutTxt=proj!==null?(duL?`${dx.lab} ${fmtPar(proj)}`:`Projected cut ${fmtPar(proj)}`):b.event&&b.event.cut_line!==null&&b.event.cut_line!==undefined?`Cut fell at ${fmtPar(b.event.cut_line)}`:'';
   ui.posMap=new Map(rows.map(r=>[r.p.id,r.p.cut?'Missed cut':`${r.pos} at ${fmtPar(r.tot)}`]));
   const live=!fin&&phase(e)==='live';
-  const row=(r,cl)=>{const i=rows.indexOf(r),chip=proj!==null&&!r.p.cut&&(r.p.managed)?(i>lastIn?`<span class="chip out">${duL?`Outside the top ${duL}`:'Outside the cut'}</span>`:`<span class="chip">${duL?'Doubling up':'Inside the cut'}</span>`):r.p.cut&&r.p.managed?'<span class="chip">Missed the cut</span>':'';
+  const row=(r,cl)=>{const i=rows.indexOf(r),chip=proj!==null&&!r.p.cut&&(r.p.managed)?(i>lastIn?`<span class="chip out">${duL?dx.outT:'Outside the cut'}</span>`:`<span class="chip">${duL?dx.inT:'Inside the cut'}</span>`):r.p.cut&&r.p.managed?'<span class="chip">Missed the cut</span>':'';
     const o0=r.p.odds0?oddsLabel(r.p.odds0):'';
     return `<tr class="${r.p.mine?'me':r.p.managed?'mine':''}${cl?' cutline':''}"><td class="num">${r.pos}</td><td class="nm">${flagHTML(r.p.country)}${esc(r.p.name)}${ageTag(r.p.yr,isQ(e)&&e.tour.slice(3)==='col'?'col0':e.tour)}${r.p.managed?`<small class="sch">${esc(r.p.stable||'')}</small>`:isCol(e.tour)?`<small class="sch">${esc(r.p.college||'')}</small>`:''}${chip}${r.p.managed?` <button class="btn xs" data-act="watch" data-v="${r.p.id}">${ui.watch===r.p.id?'Watching':'Watch'}</button>`:''}</td><td class="num odds">${fin?(r.p.pay?`${fmt$(r.p.pay)}${r.p.pts?`<small class="o0">${fmtPts(r.p.pts)} pts</small>`:''}`:''):`${r.odds||(r.p.cut?'':'–')}${o0?`<small class="o0">from ${o0}</small>`:''}`}</td>${fin?'':`<td class="num odds t10">${r.t10||(r.p.cut?'':'–')}</td>`}<td class="num${r.tot<0?' under':''}">${fmtPar(r.tot)}</td><td class="num">${fin?r.strokes.reduce((a,c)=>a+c,0)||'':r.thru===18&&r.rd===R?'F':r.thru||'–'}</td></tr>`;};
   const mineR=rows.filter(r=>r.p.mine),others=rows.filter(r=>r.p.managed&&!r.p.mine),full=ui.full,show=full?rows:rows.slice(0,10);
-  const head=`<tr><th class="num">Pos</th><th>Golfer</th><th class="num">${fin?'Won':'Win'}</th>${fin?'':`<th class="num">${isD(e)?'Top '+(S().du_places||60):'Top 10'}</th>`}<th class="num">Par</th><th class="num">${fin?'Tot':'Thru'}</th></tr>`,NC=fin?5:6;
+  const head=`<tr><th class="num">Pos</th><th>Golfer</th><th class="num">${fin?'Won':'Win'}</th>${fin?'':`<th class="num">${dx?dx.col:'Top 10'}</th>`}<th class="num">Par</th><th class="num">${fin?'Tot':'Thru'}</th></tr>`,NC=fin?5:6;
   return `<section class="board"><div class="row"><h2>${fin?'Final leaderboard':live?`Round ${R+1}${isQ(e)?' of '+nR(e):''}, live`:'Waiting for the first tee shot'}</h2><span class="chip cutchip">${cutTxt}</span></div>
  <table>${fin?COLG:COLG10}<thead>${head}</thead><tbody>
  ${mineR.length?`<tr class="sep"><td colspan="${NC}">Your golfer${mineR.length>1?'s':''}</td></tr>${mineR.map(r=>row(r)).join('')}`:''}
  ${others.length?`<tr class="sep"><td colspan="${NC}">Other managers’ golfers</td></tr>${others.map(r=>row(r)).join('')}`:''}
  <tr class="sep"><td colspan="${NC}">${full?'Full field':'Leaders'}</td></tr></tbody></table>
  <div class="${full?'bscroll':''}" id="bscroll"><table>${fin?COLG:COLG10}<tbody>${show.map(r=>row(r,rows.indexOf(r)===lastIn)).join('')}</tbody></table></div>
- <div class="row"><span class="muted small">${live?'Updates every few seconds.':proj!==null?'':''}${proj!==null?(isD(e)?` Dashed line: the double-up line. Top ${S().du_places||60} and ties get double their entry back.`:' Dashed line: the projected cut. Top '+CUT+' and ties play the weekend.'):''}</span><button class="btn sm" data-act="fullBoard">${full?'Show top 10':'Show all '+rows.length}</button></div></section>`;}
-function boxHTML(b,e){return (isQF(e)&&e.status!=='final'?qfLiveHTML(b,e):'')+(!isQF(e)?aceWatchHTML(tourAces(b),S().ace_bonus):'')+boardHTML(b,e);}
+ <div class="row"><span class="muted small">${live?'Updates every few seconds.':proj!==null?'':''}${proj!==null?(dx?' '+dx.note:' Dashed line: the projected cut. Top '+CUT+' and ties play the weekend.'):''}</span><button class="btn sm" data-act="fullBoard">${full?'Show top 10':'Show all '+rows.length}</button></div></section>`;}
+function boxHTML(b,e){const t=isD(e)?dxFmt(e):'';return (isQF(e)&&e.status!=='final'?qfLiveHTML(b,e):'')+(t==='Skins'?skinsHTML(b,e):'')+(!isQF(e)?aceWatchHTML(tourAces(b),t==='Par 3 Challenge'?10*e.fee:S().ace_bonus,t==='Par 3 Challenge'?'Ace jackpot':''):'')+boardHTML(b,e);}
+// Skins, worked out from the scorecards so far (the same rule the clock uses when it pays out)
+function skinsOf(P,pot){const per=pot/36,out=[];let carry=0,h=0;
+  for(;h<36;h++){const v=P.map(p=>{const x=((p.scores||[])[Math.floor(h/18)]||[])[h%18];return x==null?null:x;});if(v.some(x=>x==null))break;
+    const m=Math.min(...v),k=v.filter(x=>x===m).length;carry++;if(k===1){out.push({h,p:P[v.indexOf(m)],n:carry,v:Math.round(carry*per)});carry=0;}}
+  return {out,carry,per,done:h};}
+function skinsHTML(b,e){const P=b.players||[],pot=e.purse||18*e.fee,S0=skinsOf(P,pot),fin=e.status==='final';
+  const list=S0.out.slice(),w=P.find(p=>p.won)||P.find(p=>p.pos_n===1);if(fin&&S0.carry&&w)list.push({h:36,p:w,n:S0.carry,v:Math.round(S0.carry*S0.per)});
+  const by=new Map();list.forEach(k=>{const x=by.get(k.p)||{p:k.p,n:0,v:0};x.n+=k.n;x.v+=k.v;by.set(k.p,x);});const tbl=[...by.values()].sort((a,c)=>c.v-a.v);
+  const hn=h=>h>=36?'Leftover':`R${Math.floor(h/18)+1} #${h%18+1}`;
+  return `<section class="qflive"><div class="qfcard skcard"><h3>Skins</h3><p class="small">${fmt$(Math.round(S0.per))} a hole${!fin&&S0.carry?` \u00b7 <b>${S0.carry} hole${S0.carry>1?'s':''} carrying: ${fmt$(Math.round(S0.carry*S0.per))}</b>`:''}</p><ol>${tbl.length?tbl.map(x=>`<li class="${x.p.mine?'me':x.p.managed?'mine':''}">${flagHTML(x.p.country)}${esc(x.p.name||'')} <small>${x.n} skin${x.n>1?'s':''}</small><b>${fmt$(x.v)}</b></li>`).join(''):'<li class="muted">No skins won yet</li>'}</ol></div>
+ <div class="qfcard"><h3>Hole by hole</h3><ol class="sklist">${list.length?list.slice().reverse().slice(0,12).map(k=>`<li class="${k.p.mine?'me':''}"><span>${hn(k.h)}</span> ${esc(k.p.name||'')}<b>${k.n>1?k.n+' skins':''}</b></li>`).join(''):'<li class="muted">Every hole tied so far</li>'}</ol>${fin?'<p class="muted small">Holes still carrying after the last hole went to the winner.</p>':''}</div></section>`;}
 // Ace watch: every hole in one so far, gold when there's one; a new one flashes the first time it appears
 function tourAces(b){const out=[];(b.players||[]).forEach(p=>(p.scores||[]).forEach((rd,ri)=>rd.forEach((s,h)=>{if(s===1)out.push({p,key:p.id+':'+ri+':'+h,where:`R${ri+1} #${h+1}`});})));return out;}
-function aceCard(aces,bonus,title){ui.aceSeen=ui.aceSeen||new Set();const fresh=aces.some(a=>!ui.aceSeen.has(a.key));aces.forEach(a=>ui.aceSeen.add(a.key));
+function aceCard(aces,bonus,title){title=title||'Ace watch';ui.aceSeen=ui.aceSeen||new Set();const fresh=aces.some(a=>!ui.aceSeen.has(a.key));aces.forEach(a=>ui.aceSeen.add(a.key));
   return `<div class="qfcard acecard${aces.length?' hot':''}${fresh&&ui.aceInit?' flash':''}"><h3>${title||'Ace watch'}</h3><p class="small${aces.length?'':' muted'}">${bonus>0?`${fmt$(bonus)} for each hole in one by a manager's golfer`:'Holes in one'}</p><ol>${aces.length?aces.map(a=>`<li class="${a.p.mine?'me':''}">${flagHTML(a.p.country)}${esc(a.p.name)}${a.p.managed?` <small>(${esc(a.p.stable||'')})</small>`:''}<b>${a.where}</b></li>`).join(''):'<li class="muted">None yet</li>'}</ol></div>`;}
-function aceWatchHTML(aces,bonus){const h=`<section class="qflive acewatch">${aceCard(aces,bonus)}</section>`;ui.aceInit=true;return h;}
+function aceWatchHTML(aces,bonus,title){const h=`<section class="qflive acewatch">${aceCard(aces,bonus,title)}</section>`;ui.aceInit=true;return h;}
 /* Quick-Fire: the bonus races so far (only holes already played) */
 function qfLiveHTML(b,e){const P=b.players.filter(p=>p.managed),L=p=>p.live||{},aces=[];
   P.forEach(p=>(p.scores||[]).forEach((rd,ri)=>rd.forEach((s,h)=>{if(s===1)aces.push({p,ri,h});})));
@@ -422,8 +453,17 @@ function podiumHTML(b,e){const rows=boardRows(b,e).filter(r=>r.p.pos_n).sort((a,
  ${allOth.length?`<h3>Other managers</h3><div class="shop">${allOth.sort((a,c)=>(a.p.pos_n||999)-(c.p.pos_n||999)).map(line).join('')}</div>`:''}
 </section>`;}
 // A Double Up: no prize table, just the line.
-function duPayHTML(e){const L=S().du_places||60;return `<section class="sec paysec"><h2>Double up</h2><p><b>${fmt$(e.fee)}</b> to enter. Finish in the top <b>${L}</b> of the ${FIELD}-golfer field (ties at the line count) and you get <b class="money">${fmt$(2*e.fee)}</b> back. Outside the top ${L}, the entry is gone.</p>
- <p class="muted small">Two rounds, no cut, about ${Math.round(2*S().round_min)} minutes. Plus ${fmt$(S().ace_bonus)} for a hole in one. Each of your golfers pays his own entry. It doesn't tire your golfers or count toward their records.</p></section>`;}
+function duPayHTML(e){const t=dxFmt(e),f=e.fee,N=t==='Winner Take All'||t==='Skins'?20:FIELD,pot=e.purse||(t==='Winner Take All'||t==='Skins'?18*f:t==='Par 3 Challenge'?Math.round(.5*N*f/100)*100:t==='Shootout'?Math.round(.45*N*f/100)*100:0);
+  const sh=(k)=>{const a=PAYF.slice(0,k),tt=a.reduce((x,y)=>x+y,0);return a.map(x=>Math.round(pot*x/tt/100)*100);};
+  const tbl=k=>`<div class="scroll"><table class="tbl paytbl"><tbody>${sh(k).map((v,i)=>`<tr><td class="num">${i+1}</td><td class="num money">${fmt$(v)}</td></tr>`).join('')}</tbody></table></div>`;
+  const body=t==='Double Up'?`Finish in the top <b>${S().du_places||60}</b> of the ${N}-golfer field (ties at the line count) and you get <b class="money">${fmt$(2*f)}</b> back. Outside it, the entry is gone.`
+   :t==='Triple Up'?`Finish in the top third of the ${N}-golfer field (ties at the line count) and you get <b class="money">${fmt$(3*f)}</b> back. Outside it, the entry is gone.`
+   :t==='Winner Take All'?`A ${N}-golfer field. The winner takes the whole pot: <b class="money">${fmt$(pot)}</b>. Everyone else gets nothing.`
+   :t==='Skins'?`A ${N}-golfer field and a <b class="money">${fmt$(pot)}</b> pot, worth <b>${fmt$(Math.round(pot/36))}</b> a hole over the two rounds. The outright low score on a hole wins its skin; if two or more tie, nobody wins it and it carries to the next hole. Holes still carrying at the end go to the event's winner.`
+   :t==='Par 3 Challenge'?`Eighteen par 3s at Gull Rock. The top 15 split <b class="money">${fmt$(pot)}</b>. <b>Ace jackpot:</b> every hole in one by a manager's golfer pays <b class="money">${fmt$(10*f)}</b>.`
+   :`The bottom half of the ${N}-golfer field is cut after round 1. Survive and you get your <b>${fmt$(f)}</b> entry back; then the top 10 split <b class="money">${fmt$(pot)}</b>.`;
+  return `<section class="sec paysec"><h2>${esc(t)}</h2><p><b>${fmt$(f)}</b> to enter. ${body}</p>${t==='Par 3 Challenge'?tbl(15):t==='Shootout'?tbl(10):''}
+ <p class="muted small">Two rounds, about ${Math.round(2*S().round_min)} minutes.${t==='Par 3 Challenge'?'':` Plus ${fmt$(S().ace_bonus)} for a hole in one.`} Each of your golfers pays his own entry. It doesn't tire your golfers or count toward their records.</p></section>`;}
 // What each finishing place pays, so you know what you're playing for before you enter.
 function payoutHTML(e){if(isD(e))return duPayHTML(e);const q=isQ(e),n=ui.preview&&ui.preview.eid===e.id?ui.preview.rows.length:0;
   const purse=q?qfBase(e.tour.slice(3))+S().qf_add*n:e.purse,paid=q?Math.floor(FIELD/3):PAYF.length;
@@ -1045,7 +1085,7 @@ function guideHTML(){const s=S(),ev=Math.round(4*s.round_min),Z=Math.round(FIELD
  <div><b>Sunday</b><span>The Finale: bigger purse, more points. Then the season closes at midnight.</span></div>
  <div><b>~${ev} min</b><span>One event: four rounds, one hole every ${Math.round(s.round_min*60/18)} seconds, played live for everyone at once.</span></div>
 </div>
-<p>A full career is ${Y.last} seasons (age 15 to 59), about ten and a half months of real time. Every night at midnight New York time each golfer gets new range sessions and a fresh allowance of ${S().daily_events??5} quick events (Quick-Fire, Double Up and Team events; tour events don't count), and coaches open their diaries for the next day.</p></section>
+<p>A full career is ${Y.last} seasons (age 15 to 59), about ten and a half months of real time. Every night at midnight New York time each golfer gets new range sessions and a fresh allowance of ${S().daily_events??5} quick events (Quick-Fire, daily special and Team events; tour events don't count), and coaches open their diaries for the next day.</p></section>
 
 <section class="sec gsec"><h2>The life of a golfer</h2><p class="muted">One season is one year of his life, so he ages a year every week.</p>
 <div class="gline">
@@ -1184,9 +1224,9 @@ function coachBoard(g){const cur=g.coach_id&&D.coaches.find(x=>x.id===g.coach_id
 /* ---------- Match Play: the bracket ---------- */
 // Quick-Fire and Match Play side by side: one row per level, with the next event to enter and the one playing now
 function staminaStrip(){const act=mine();if(!act.length)return '';const cap=S().daily_events??5;
-  return `<section class="sec qstrip"><h2>Quick events left today</h2><p class="muted small">Each golfer can play ${cap} Quick-Fire, Double Up or Team events a day (New York time). Tour events don't count.</p><div class="qgrid">${act.slice().sort((a,b)=>qLeft(b)-qLeft(a)).map(g=>`<button class="qg${qLeft(g)?'':' out'}" data-act="golfer" data-v="${g.id}"><span>${flagHTML(g.country)}${esc(g.name)}</span>${qPill(g)}</button>`).join('')}</div></section>`;}
+  return `<section class="sec qstrip"><h2>Quick events left today</h2><p class="muted small">Each golfer can play ${cap} Quick-Fire, daily special or Team events a day (New York time). Tour events don't count.</p><div class="qgrid">${act.slice().sort((a,b)=>qLeft(b)-qLeft(a)).map(g=>`<button class="qg${qLeft(g)?'':' out'}" data-act="golfer" data-v="${g.id}"><span>${flagHTML(g.country)}${esc(g.name)}</span>${qPill(g)}</button>`).join('')}</div></section>`;}
 function quickBoard(t){const showQ=t==='all'||t===QF,showD=t==='all'||t===DU,showM=(t==='all'&&S().mp_on)||t===MP,showT=t==='all'||t===TM;if(!showQ&&!showD&&!showM&&!showT)return '';
-  const L=['jr','col','p3','p2','p1','c2','c1'],kinds=[showQ&&{k:'q',is:isQF,name:'Quick-Fire'},...(showD?['a','b','c'].map(x=>({k:'d'+x,du:1,is:e=>String(e.tour).startsWith('d'+x+':'),name:`Double Up ${duK(x)}`,short:duK(x)})):[]),showM&&{k:'m',is:isM,name:'Match Play'},showT&&{k:'t',is:isT,name:'Team'}].filter(Boolean);
+  const L=['jr','col','p3','p2','p1','c2','c1'],kinds=[showQ&&{k:'q',is:isQF,name:'Quick-Fire'},...(showD?['a','b','c'].map(x=>{const nx=D.events.find(e=>String(e.tour).startsWith('d'+x+':')&&phase(e)==='open'),t=nx?dxFmt(nx):fmtToday(),f=nx?nx.fee:dxFeeK(x,t);return {k:'d'+x,du:1,is:e=>String(e.tour).startsWith('d'+x+':'),name:`${t} ${feeShortC(f)}`,short:feeShortC(f),fmt:t};}):[]),showM&&{k:'m',is:isM,name:'Match Play'},showT&&{k:'t',is:isT,name:'Team'}].filter(Boolean);
   const nextOf=K=>{const q=D.events.filter(e=>K.is(e)&&phase(e)==='open')[0];return q?D.events.filter(e=>K.is(e)&&e.starts_at===q.starts_at):[];};
   const nowOf=K=>D.events.filter(e=>K.is(e)&&e.status!=='final'&&['live','closed'].includes(phase(e)));
   kinds.forEach(K=>{K.next=nextOf(K);K.now=nowOf(K);});if(!kinds.some(K=>K.next.length||K.now.length))return '';
@@ -1203,11 +1243,11 @@ function quickBoard(t){const showQ=t==='all'||t===QF,showD=t==='all'||t===DU,sho
   const head=K=>`<th>${K.name}</th>`,nx0=kinds.map(K=>K.next[0]).filter(Boolean).sort((a,b)=>a.starts_at<b.starts_at?-1:1)[0];
   return `<section class="sec qfban qboard"><div class="qhead"><h2>Quick events</h2><p class="eyebrow">Every ${S().qf_every_min} minutes, all day</p></div>
  ${nx0?`<p class="small qnext">Next round tees off at <b>${when(nx0.starts_at).replace(' ET','')}</b>; entries close in ${until(new Date(deadline(nx0)).toISOString())}.</p>`:''}
- ${tbl(kinds.filter(K=>!K.du),'')}${tbl(kinds.filter(K=>K.du),'Double Up: finish top '+(S().du_places||60)+', double your entry')}
+ ${tbl(kinds.filter(K=>!K.du),'')}${(()=>{const d=kinds.filter(K=>K.du),t=d[0]&&d[0].fmt;return tbl(d,t?`Today's special: ${t}`:'');})()}
  <p class="muted small">Enter takes you to the next one at that level; Live opens the one being played now (gold when one of yours is in it). "Others in" counts golfers other managers have entered; under Team, it's other managers' teams.</p>
  <details class="qhow"><summary>How they work</summary>
  ${showQ?`<p><b>Quick-Fire Open.</b> Two rounds, no cut, about ${Math.round(2*S().round_min)} minutes. ${fmt$(S().qf_fee)} to enter; each level's pot is scaled like the main tours (${fmt$(qfBase('col'))} for college) and grows ${fmt$(S().qf_add)} with every entry. The top third of the field get paid. ${fmt$(S().qf_bonus)} each for most greens hit, most up and downs (on the green from 40 yards or closer, then one putt) and the long drive, and ${fmt$(S().qf_ace)} for a hole in one. Only managers’ golfers can win the bonuses. It doesn't tire your golfers.</p>`:''}
- ${showD?`<p><b>Double Up.</b> Same two rounds and full ${FIELD}-golfer field as a Quick-Fire, at up to three buy-ins: ${['a','b','c'].map(duK).join(', ')}. Juniors play only the ${duK('a')} one and college players the ${duK('a')} and ${duK('b')} ones; pros can play all three. Finish in the top ${S().du_places||60} (ties included) and you get double your entry back; outside it, the entry is gone. ${fmt$(S().ace_bonus)} for a hole in one, like any tour event. They tee off with every Quick-Fire round.</p>`:''}
+ ${showD?`<p><b>The daily special.</b> A different format every day (New York time), teeing off with every Quick-Fire round at three buy-ins. Juniors play only the smallest buy-in and college players the two smaller ones; pros can play all three. Two rounds, about ${Math.round(2*S().round_min)} minutes.</p><ul class="small">${DAILY_FMT.map((t,i)=>[i,t]).slice(1).concat([[0,DAILY_FMT[0]]]).map(([i,t])=>`<li><b>${DAYN[i]}: ${t}.</b> ${DXDESC[t]}</li>`).join('')}</ul>`:''}
  ${showM?`<p><b>Match Play.</b> Head to head, nine holes a match, knockout until one golfer is left; a tie after nine goes to sudden death, and the beaten semifinalists play for third. Only managers' golfers play, and it only goes ahead if at least two rosters enter. Entry runs from ${fmt$(S().mp_fee_jr)} for juniors up to ${fmt$(S().mp_fee_p1)} on the Premier Tour. The pot is the entry fees, and most of it goes to the deep runs.</p>`:''}
  ${showT?`<p><b>Team Match Play.</b> Pairs: ${S().tm_size===2?'two':S().tm_size} of your golfers from one level play as a team, best ball: on each hole the team's lowest score counts. Nine holes a match, knockout between teams, computer regulars filling empty places. One fee per team, from ${fmt$(S().tm_fee_jr)} for juniors up to ${fmt$(S().tm_fee_p1)} on the Premier Tour. Enter as many teams as you like. If only your teams enter, each plays one match against a computer team and the house matches the fee: win and you double it.</p>`:''}
  </details></section>`;}
@@ -1503,7 +1543,7 @@ function recapPage(){const R=ui.rc||{};if(!ui.rcList||(ui.rs&&R[ui.rs]===undefin
     <div class="rc-pay"><b class="money ${g.inn-g.out<0?'neg':''}">${pm$(g.inn-g.out)}</b><span>for the season</span></div></div>
     ${m?`<div class="rstats"><div><b>${m.n}</b><span>Events</span></div><div><b>${m.made}</b><span>Cuts made</span></div><div><b>${m.wins}</b><span>Wins</span></div><div><b>${m.top10}</b><span>Top 10s</span></div><div><b>${m.best?ordS(m.best):'–'}</b><span>Best</span></div><div><b class="money">${fmt$(m.pay)}</b><span>Prize money</span></div></div>
     <p class="small">${m.won.length?`Won the ${m.won.map(esc).join(', the ')}.`:m.best?`Best finish: ${ordS(m.best)} at the ${esc(m.best_ev)}.`:''}${g.bonus?` Season bonus ${fmt$(g.bonus)}.`:''}</p>`:'<p class="small muted">No main tour events this season.</p>'}
-    ${q?`<p class="small muted">Quick events: ${q.n} played, ${q.wins} won, ${fmt$(q.pay)} in prizes${q.doubled?`, ${q.doubled} Double Up${q.doubled===1?'':'s'} doubled`:''}${q.aces?`, ${q.aces} hole${q.aces===1?'':'s'} in one`:''}.</p>`:''}
+    ${q?`<p class="small muted">Quick events: ${q.n} played, ${q.wins} won, ${fmt$(q.pay)} in prizes${q.doubled?`, ${q.doubled} Double/Triple Up${q.doubled===1?'':'s'} cashed`:''}${q.aces?`, ${q.aces} hole${q.aces===1?'':'s'} in one`:''}.</p>`:''}
     <p class="small muted">Money in ${fmt$(g.inn)} · out ${fmt$(g.out)}</p></div>`;};
   return `<section class="intro"><p class="eyebrow">${esc(D.me.name)}</p><h1>Season ${x.season} recap</h1><p class="lede">How your golfers did, and where your money came from and went.</p>${chips}</section>
 <section class="sec"><div class="lstats rc4"><div><b class="money ${x.net<0?'neg':''}">${pm$(x.net)}</b><span>Net for the season</span></div><div><b>${x.wins}</b><span>Main tour wins</span></div><div><b>${x.top10}</b><span>Top 10s</span></div><div><b>${x.titles}</b><span>Season titles</span></div></div></section>
@@ -1622,7 +1662,7 @@ async function loadRes(force){if(ui.resL||(!force&&ui.res&&Date.now()-ui.res.at<
   const {data,error}=await SB.rpc('my_results',{since:new Date(Date.now()-36*36e5).toISOString()});ui.resL=false;
   const by=new Map();for(const r of data||[]){if(!by.has(r.event_id))by.set(r.event_id,{id:r.event_id,name:r.name,tour:r.tour,at:r.starts_at,field:r.field,rows:[]});by.get(r.event_id).rows.push(r);}
   ui.res={at:Date.now(),err:error&&error.message,evs:[...by.values()],by};if(ui.view==='events')keepScroll(render);}
-const resKind=t=>/^qf:/.test(t)?'Quick-Fire':/^d[abc]:/.test(t)?'Double Up':/^tm:/.test(t)?'Team':/^mp:/.test(t)?'Match Play':'Tour';
+const resKind=t=>/^qf:/.test(t)?'Quick-Fire':/^d[abc]:/.test(t)?'Daily special':/^tm:/.test(t)?'Team':/^mp:/.test(t)?'Match Play':'Tour';
 function resWon(r){return Number(r.pay)||0;}
 function resLine(r){const out=r.cut?'Missed cut':r.pos||'?';const dub=/^d[abc]:/.test(r.tour);
   return `<tr class="${r.doubled||(!dub&&resWon(r))?'win':''}"><td><button class="linkbtn" data-act="golfer" data-v="${r.golfer_id}">${flagHTML(r.country)}${esc(r.golfer)}</button>${r.aces?' <span class="tag hot">Ace</span>':''}</td><td class="num"><b>${esc(out)}</b></td><td class="num">${r.ev_par==null?'':fmtPar(r.ev_par)}${r.rounds&&r.rounds.length?`<small class="muted"> ${r.rounds.join('-')}</small>`:''}</td><td class="num">${dub?(r.doubled?`<span class="pos">+${fmt$(resWon(r))}</span>`:`<span class="neg">−${fmt$(r.fee)}</span>`):resWon(r)?`<span class="pos">${fmt$(resWon(r))}</span>`:'<span class="muted">–</span>'}</td></tr>`;}
@@ -1639,7 +1679,7 @@ function resultsHTML(t){loadRes();const R=ui.res;if(!R)return '';if(R.err)return
   ${evs.length>lim?`<button class="btn sm" data-act="resMore">Show ${Math.min(10,evs.length-lim)} more</button>`:''}</section>`;}
 /* ---------- phone and desktop alerts (web push) ---------- */
 const VAPID_PUB='BGGLq5kN-J0Gpv8v_GJzKQs1I1lRBaMnZrGxs4UzCYhlthPXoWoIg-h16H610fGlPbHilqMLmmXRbTgjX9r-zZg'; // public by design
-const PUSHK=[['offers','Offers for your golfers and coaches, and sales'],['watch','A golfer on your watch list goes up for sale'],['results','Your golfers’ Quick-Fire and Double Up results'],['start','Your golfers’ main tour event is about to start'],['recap','Your season recap, Monday mornings'],['announce','Announcements from the commissioner']];
+const PUSHK=[['offers','Offers for your golfers and coaches, and sales'],['watch','A golfer on your watch list goes up for sale'],['results','Your golfers’ Quick-Fire and daily special results'],['start','Your golfers’ main tour event is about to start'],['recap','Your season recap, Monday mornings'],['announce','Announcements from the commissioner']];
 const PUSHDEF={offers:true,watch:true,results:false,start:true,recap:true,announce:true};
 const isIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
@@ -1717,7 +1757,7 @@ async function loadQToday(){const t0=Date.now(),{data}=await SB.from('entries').
 const qToday=id=>(D.qToday||{})[id]||0;
 const qLeft=g=>Math.max(0,(S().daily_events??5)-qToday(g.id));
 // a small "stamina" pill: quick events this golfer can still play today
-const qPill=g=>{if(!g||g.retired)return '';const n=qLeft(g),cap=S().daily_events??5;return `<span class="qpill${n?'':' out'}" title="Quick events (Quick-Fire, Double Up, Team) left today; tour events don't count">${pips(n,cap)}<b>${n}/${cap}</b> today</span>`;};
+const qPill=g=>{if(!g||g.retired)return '';const n=qLeft(g),cap=S().daily_events??5;return `<span class="qpill${n?'':' out'}" title="Quick events (Quick-Fire, daily special, Team) left today; tour events don't count">${pips(n,cap)}<b>${n}/${cap}</b> today</span>`;};
 /* ---------- offers between rosters, and giving a golfer away ---------- */
 async function loadOffers(){const uid=D.user.id;const [{data},{data:rel}]=await Promise.all([SB.from('offers').select('*,golfers(id,name,country,manager_id)').or(`from_mid.eq.${uid},to_mid.eq.${uid}`).gte('created_at',new Date(Date.now()-7*864e5).toISOString()).order('created_at',{ascending:false}).limit(150),SB.from('rival_rel').select('rival,mood,deals,cooldown_until').eq('manager_id',uid)]);D.offers=data||[];D.rel={};(rel||[]).forEach(x=>{D.rel[x.rival]=x;});}
 // rival rosters' styles (the same list the server uses): how they buy, sell and haggle
