@@ -1189,7 +1189,10 @@ async function buildRecords(w: any, done: string[]) {
   const slam = gs.map((g) => { const ts = majOf(g); if (!MAJORS.every((nm) => ts.some((x: any) => x.n === nm))) return null;
     const done4 = Math.max(...MAJORS.map((nm) => Math.min(...ts.filter((x: any) => x.n === nm).map((x: any) => x.s))));
     return { ...who(g.id), s: done4, v: ts.length }; }).filter(Boolean).sort((a: any, b: any) => a.s - b.s);
-  const honours = (g: any) => { const m: Record<string, number> = {}; for (const x of majOf(g)) m[x.n] = (m[x.n] || 0) + 1; return { mjn: m, slam: MAJORS.every((nm) => m[nm]) }; };
+  // the Premier Tour Finale counts as a major too (shown with the four named ones)
+  const honours = (g: any) => { const m: Record<string, number> = {}; for (const x of majOf(g)) m[x.n] = (m[x.n] || 0) + 1;
+    const fin = (g.trophies || []).filter((x: any) => x.t === 'p1' && (x.fin || /Finale$/.test(x.n))).length; if (fin) m['Premier Tour Finale'] = fin;
+    return { mjn: m, slam: MAJORS.every((nm) => m[nm]) }; };
   // ---- Hall of Fame: published bars; a retired golfer who reached any of them is inducted once ----
   const HOF = { wins: 5, majors: 2, titles: 2, earn: 10e6 };
   const per = new Map<string, any>();
