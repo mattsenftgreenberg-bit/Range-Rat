@@ -208,7 +208,11 @@ export const DAILY_FMT = ['Shootout', 'Double Up', 'Triple Up', 'Winner Take All
 const SMALL_FMT = (t: string) => t === 'Winner Take All' || t === 'Skins';
 const PAR3_CI = 4;
 const fmtOn = (at: string | Date) => DAILY_FMT[new Date(etDate(new Date(at)) + 'T12:00:00Z').getUTCDay()];
-const dxFee = (s: any, k: string, t: string) => (SMALL_FMT(t) ? Math.max(100, Math.round(duFee(s, k) / 5 / 100) * 100) : duFee(s, k));
+// one buy-in per level for every format: $1K for juniors up to $10K on the Premier Tour (settings dx_fee_<level>)
+const DX_FEE: Record<string, number> = { jr: 1000, col: 2000, p3: 3000, p2: 5000, p1: 10000, c2: 3000, c1: 5000 };
+const dxFee = (s: any, lv: string) => Number(s['dx_fee_' + lv] ?? DX_FEE[lv] ?? 5000);
+// flatter prize splits than the tour's, so a special never pays like a night's tour event
+const DX_SH: Record<number, number[]> = { 10: [20, 15, 12, 10, 9, 8, 7, 7, 6, 6], 15: [17, 12.5, 10, 8.5, 7.5, 6.5, 6, 5.5, 5, 4.5, 4, 3.5, 3.5, 3, 3] };
 const dxField = (t: string) => (SMALL_FMT(t) ? 20 : E.FIELD);
 const duName = (fee: number, t = 'Double Up') => `${t} ${feeShort(fee)}`;
 const isQ = (tour: string) => String(tour).startsWith('qf') || isD(tour);
@@ -234,8 +238,9 @@ async function scheduleDouble(s: any, done: string[]) {
   const { data: have } = await sb.from('events').select('tour,starts_at').or('tour.like.da:*,tour.like.db:*,tour.like.dc:*').gte('starts_at', want[0]);
   const got = new Set((have || []).map((e: any) => e.tour + '|' + new Date(e.starts_at).toISOString()));
   const { data: w } = await sb.from('world').select('season').maybeSingle();
-  const rows = want.flatMap((at) => QT.flatMap((lv) => DU.map((k) => ({ lv, at, k })))).filter(({ lv, at, k }) => duOk(lv, k) && !got.has(k + ':' + lv + '|' + at)).map(({ lv, at, k }) => {
-    const t = fmtOn(at), fee = dxFee(s, k, t);
+  // one buy-in per level now: only the 'da:' events are scheduled
+  const rows = want.flatMap((at) => QT.map((lv) => ({ lv, at, k: 'da' }))).filter(({ lv, at, k }) => !got.has(k + ':' + lv + '|' + at)).map(({ lv, at, k }) => {
+    const t = fmtOn(at), fee = dxFee(s, lv);
     return {
       tour: k + ':' + lv, season: w?.season || 1, week: 0, name: duName(fee, t), ci: t === 'Par 3 Challenge' ? PAR3_CI : Math.floor(Math.random() * BASE_COURSES), type: t,
       purse: 0, fee, pm: 0, starts_at: at, round_min: s.round_min, rounds: 2,
@@ -795,12 +800,12 @@ async function finalizeQuick(ev: any, s: any, done: string[]) {
 // The daily specials' prize money. The house keeps about a tenth: on average a golfer gets back about what he pays.
 //  Double Up: top `du_places` (and ties) get 2x the entry. Triple Up: the top third (and ties) get 3x.
 //  Winner Take All (20 golfers): the winner takes 18x the entry. Skins (20 golfers): 18x the entry split over the 36 holes.
-//  Par 3 Challenge: half the field's entries paid to the top 15, plus an ace jackpot of 10x the entry for every hole in one.
-//  Shootout: everyone who survives the first-round cut gets his entry back, and 45% of the field's entries goes to the top 10.
+//  Par 3 Challenge: 40% of the field's entries paid to the top 15, plus an ace jackpot of 10x the entry for every hole in one.
+//  Shootout: everyone who survives the first-round cut gets his entry back, and 30% of the field's entries goes to the top 10.
 // Only managers' golfers are paid; money a regular "wins" stays with the house.
 function dxPot(t: string, fee: number, field: number) {
   const r = (v: number) => Math.round(v / 100) * 100;
-  return t === 'Winner Take All' || t === 'Skins' ? r(18 * fee) : t === 'Par 3 Challenge' ? r(0.5 * field * fee) : t === 'Shootout' ? r(0.45 * field * fee) : 0;
+  return t === 'Winner Take All' || t === 'Skins' ? r(18 * fee) : t === 'Par 3 Challenge' ? r(0.4 * field * fee) : t === 'Shootout' ? r(0.3 * field * fee) : 0;
 }
 const dxPaid = (t: string) => (t === 'Par 3 Challenge' ? 15 : t === 'Shootout' ? 10 : 0);
 const XLINE = (t: string, s: any, n: number) => (t === 'Triple Up' ? Math.round(n / 3) : s.du_places || 60);
@@ -822,7 +827,7 @@ async function finalizeDouble(ev: any, s: any, done: string[]) {
   if (!claimed?.length) return;
   const t = ev.type === 'Double Up' || !DAILY_FMT.includes(ev.type) ? 'Double Up' : ev.type;
   const F = await loadField(ev), last = (ev.rounds || 2) - 1, line = XLINE(t, s, F.length), paidN = dxPaid(t);
-  const shares = paidN ? E.PAYF.slice(0, paidN) : [], tot = shares.reduce((a: number, b: number) => a + b, 0) || 1;
+  const shares = paidN ? DX_SH[paidN] : [], tot = shares.reduce((a: number, b: number) => a + b, 0) || 1;
   const eng: any = { ci: ev.ci, course: E.COURSES[ev.ci], round: last, last, noCut: true, hole: 0, wind: (ev.meta?.wind || []).at(-1) || { mph: 8, dir: 0 },
     payf: shares.map((x: number) => x / tot).concat(Array(F.length).fill(0)) };
   eng.players = F.map(({ ep, g }: any) => {

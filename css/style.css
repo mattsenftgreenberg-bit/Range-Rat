@@ -776,3 +776,4 @@ b.neg{color:var(--bad)}
 .skcard li small{opacity:.7;margin-left:4px}
 .sklist li span{display:inline-block;min-width:4.2em;opacity:.7}
 .paytbl{max-width:260px}
+.qtbl small.qfee{display:block;font-size:.68rem;font-weight:600;opacity:.7}

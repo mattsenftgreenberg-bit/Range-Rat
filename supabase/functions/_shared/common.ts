@@ -36,6 +36,8 @@ export const DEFAULTS: Record<string, any> = {
   ai_offer_chance: 0.04, offer_hours: 48, ai_lessons_mult: 1, ai_coach_offer_chance: 0.03,
   ai_lesson_cap: 6, ai_lesson_power: 0.5, ai_market_lessons: 40, ai_lesson_share: 0.75,
   du_on: true, du_fee_a: 5000, du_fee_b: 25000, du_fee_c: 150000, du_places: 60,
+  // the daily special's one buy-in per level (Dec 20 2026: replaced the three buy-ins)
+  dx_fee_jr: 1000, dx_fee_col: 2000, dx_fee_p3: 3000, dx_fee_p2: 5000, dx_fee_p1: 10000, dx_fee_c2: 3000, dx_fee_c1: 5000,
   mp_hole_mult: 1.9, tm_on: true, tm_fee_jr: 1000, tm_fee_col: 2000, tm_fee_p3: 4000, tm_fee_c2: 5000, tm_fee_p2: 8000, tm_fee_c1: 12000, tm_fee_p1: 20000, tm_hole_mult: 4.5, tm_size: 2,
   mp_on: true, mp_fee_jr: 250, mp_fee_col: 500, mp_fee_p3: 1000, mp_fee_c2: 1250, mp_fee_p2: 2000, mp_fee_c1: 3000, mp_fee_p1: 5000, mp_base: 0,
   qf_on: true, qf_every_min: 20, qf_fee: 200, qf_base: 20000, qf_add: 200, qf_bonus: 1000, qf_ace: 1000000,
