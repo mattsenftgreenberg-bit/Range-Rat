@@ -782,3 +782,4 @@ b.neg{color:var(--bad)}
 .hon.maj{background:var(--gold,#c9a227);color:#1a1a1a;font-weight:600}
 .hon.slam{background:#1a1a1a;color:var(--gold,#c9a227);font-weight:700;letter-spacing:.02em}
 .rec-card.slam{border:2px solid var(--gold,#c9a227);margin-bottom:12px}
+.rec-list.mj-champs,.rec-card.slam .rec-list{list-style:none;padding-left:0}
