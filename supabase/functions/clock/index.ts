@@ -909,7 +909,9 @@ async function hourly(s: any, done: string[]) {
   const { data: w } = await sb.from('world').select('*').maybeSingle();
   if (!w || w.meta?.setting_up || Date.now() - Date.parse(w.meta?.hourly_at || 0) < 3600e3) return;
   const regs = etDate() >= MARKET_FROM_REGULARS, firstRegs = regs && !w.meta?.mkt_regs;
-  await sb.from('world').update({ meta: { ...w.meta, hourly_at: new Date().toISOString(), ...(regs ? { mkt_regs: w.meta?.mkt_regs || new Date().toISOString() } : {}) } }).eq('id', 1);
+  await sb.from('world').update({ meta: { ...w.meta, hourly_at: new Date().toISOString(), gear_cu: true, ...(regs ? { mkt_regs: w.meta?.mkt_regs || new Date().toISOString() } : {}) } }).eq('id', 1);
+  // one-off catch-up when the club budgets went up: a few days' worth of upgrades at once
+  if (!w.meta?.gear_cu) { try { await rivalGear(done, 4); } catch (e) { console.error('gear catch-up failed', (e as any)?.message); } }
   const { data: rl } = await sb.from('golfers').select('id,listed_at,career,pool_season').is('manager_id', null).not('ask', 'is', null).eq('retired', false).order('listed_at');
   const have = rl || [], drop = firstRegs ? have : have.slice(0, Math.max(s.market_new, have.length - s.market_size + s.market_new));
   if (drop.length && !regs) await sb.from('golfers').update({ ask: null, listed_at: null, retired: true }).in('id', drop.map((g: any) => g.id));
@@ -1350,31 +1352,36 @@ async function rivalTraining(s: any, done: string[]) {
 // Once a day each rival roster upgrades a few of its golfers' clubs, by style: big spenders and win-now rosters
 // kit out their top-tour pros (and are the ones who go to prototypes), youth developers their young golfers,
 // bargain hunters hardly at all. Clubs stay with a golfer when he's sold, whoever buys him.
-const GEAR_BUDGET: Record<string, number> = { spender: 4, winnow: 3, youth: 2, steady: 2, shrewd: 2, impulsive: 2, bargain: 1 };
-async function rivalGear(done: string[]) {
+// upgrades per roster per day (raised Dec 20 2026: computer rosters were far behind managers on clubs)
+const GEAR_BUDGET: Record<string, number> = { spender: 14, winnow: 12, youth: 10, steady: 8, shrewd: 8, impulsive: 8, bargain: 4 };
+async function rivalGear(done: string[], mult = 1) {
   const all: any[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data } = await sb.from('golfers').select('id,stable,tour,yr,sk,eq').is('manager_id', null).eq('retired', false).in('stable', RIVALS).gte('yr', 4).range(from, from + 999);
+    const { data } = await sb.from('golfers').select('id,stable,tour,yr,sk,eq').is('manager_id', null).eq('retired', false).in('stable', RIVALS).range(from, from + 999);
     all.push(...(data || [])); if (!data || data.length < 1000) break;
   }
-  const tourW = (t: string) => (['p1', 'c1'].includes(t) ? 2 : ['p2', 'c2'].includes(t) ? 1 : t === 'p3' ? 0.5 : 0.3);
+  const tourW = (t: string) => (['p1', 'c1'].includes(t) ? 2 : ['p2', 'c2'].includes(t) ? 1 : t === 'p3' ? 0.5 : t === 'col0' ? 0.4 : 0.3);
   let n = 0;
+  const ups: { id: string; eq: any }[] = [];
   for (const rival of RIVALS) {
     const st = styleOf(rival), mine = all.filter((g) => g.stable === rival);
     const pick = mine.map((g) => ({ g, p: styleLikes(st, g) + tourW(g.tour) + E.ovr(g.sk) / 100 + Math.random() * 0.6 })).sort((a, b) => b.p - a.p);
-    let left = GEAR_BUDGET[st.k] ?? 2;
+    let left = Math.round((GEAR_BUDGET[st.k] ?? 8) * mult);
     for (const { g } of pick) {
       if (left <= 0) break;
       const eq = { ...(g.eq || {}) }, u = 'sml'.split('').sort((a, b) => (eq[a] || 0) - (eq[b] || 0))[0], lvl = eq[u] || 0;
       if (lvl >= 3) continue;
-      // the dearer the upgrade, the choosier they are; prototypes only from rosters that spend
-      const go = lvl === 0 ? 0.9 : lvl === 1 ? 0.45 : ['spender', 'winnow'].includes(st.k) && tourW(g.tour) >= 1 ? 0.25 : 0;
+      // the dearer the upgrade, the choosier they are: tour-level clubs for most, prototypes for pros on the top two tours
+      // (any roster but the bargain hunters), and juniors only from rosters that develop youth or spend big
+      if (g.tour === 'jr' && !['youth', 'spender'].includes(st.k)) continue;
+      const go = lvl === 0 ? 1 : lvl === 1 ? 0.8 : st.k !== 'bargain' && tourW(g.tour) >= 1 ? 0.6 : 0.1;
       if (Math.random() >= go) continue;
       eq[u] = lvl + 1;
-      await sb.from('golfers').update({ eq }).eq('id', g.id);
+      ups.push({ id: g.id, eq });
       n++; left--;
     }
   }
+  for (let i = 0; i < ups.length; i += 25) await Promise.all(ups.slice(i, i + 25).map((x) => sb.from('golfers').update({ eq: x.eq }).eq('id', x.id)));
   if (n) done.push(`rival clubs: ${n} upgrades`);
 }
 
