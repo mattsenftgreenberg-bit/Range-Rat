@@ -777,3 +777,6 @@ b.neg{color:var(--bad)}
 .sklist li span{display:inline-block;min-width:4.2em;opacity:.7}
 .paytbl{max-width:260px}
 .qtbl small.qfee{display:block;font-size:.68rem;font-weight:600;opacity:.7}
+.honours{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}
+.hon{font-size:.82rem;padding:4px 10px;border-radius:999px;background:rgba(0,0,0,.06)}
+.hon.maj{background:var(--gold,#c9a227);color:#1a1a1a;font-weight:600}

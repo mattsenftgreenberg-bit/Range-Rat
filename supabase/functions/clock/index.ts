@@ -141,9 +141,12 @@ async function ensureWorld(s: any, done: string[]) {
 // courses 0-2 are the everyday ones; the last course (Crown Point) is kept for the majors
 const BASE_COURSES = 3, MAJOR_CI = 3;
 // every tour's major: Wednesday night, on Crown Point, with a bigger purse and more points
-function majorOf(tour: string) {
+// The four majors (Premier Tour only, one each Wednesday, in turn by season): a golfer's wins are kept under these names
+export const MAJORS = ['The Crown Jewel', 'The National Open', 'The Links Championship', "The Players' Cup"];
+const majorName = (season: number) => MAJORS[((season - 1) % 4 + 4) % 4];
+function majorOf(tour: string, season: number) {
   const T = E.TOURS[tour], mult = 2;
-  return { name: `${T.name} Major`, ci: MAJOR_CI, type: 'Major', purse: Math.round(T.purse * mult / 1000) * 1000, fee: Math.round(T.fee * Math.pow(mult, 1.3) / 50) * 50, pm: 1.4 };
+  return { name: majorName(season), ci: MAJOR_CI, type: 'Major', purse: Math.round(T.purse * mult / 1000) * 1000, fee: Math.round(T.fee * Math.pow(mult, 1.3) / 50) * 50, pm: 1.4 };
 }
 // One event per tour every night of the season (weeknights only if `weekends` is off), 6 to 10pm New York time.
 // Fills any night a tour has no event yet, so it also tops up a season already under way. The last night is the Finale.
@@ -162,8 +165,8 @@ async function scheduleSeason(s: any, season: number, start: string, end: string
       if (got.has(tour + '|' + iso(dd.y, dd.m, dd.d))) return;
       const last = k === days.length - 1, wed = new Date(Date.UTC(dd.y, dd.m - 1, dd.d)).getUTCDay() === 3;
       let c: any = last ? E.calendar(tour, season).at(-1) : E.calendar(tour, season * 100 + Math.floor(k / 7))[k % 7];
-      // one major a week per tour, always on Wednesday; the old random "Signature" weeks become standard events
-      if (!last && wed) c = majorOf(tour);
+      // one major a week, Premier Tour only, always on Wednesday; the old random "Signature" weeks become standard events
+      if (!last && wed && tour === 'p1') c = majorOf(tour, season);
       else if (c.type === 'Signature') { const T = E.TOURS[tour]; c = { ...c, type: 'Standard', purse: T.purse, fee: T.fee, pm: 1 }; }
       const at = etInstant(dd.y, dd.m, dd.d, hours[(ti + k) % hours.length]);
       if (at.getTime() < cutoff) return;
@@ -740,7 +743,7 @@ async function finalize(ev: any, s: any, done: string[]) {
     const X = p.ep.extra || {}; for (const k of ['holes', 'gir', 'fw', 'fwc', 'putts', 'ud', 'udc', 'aces']) S[k] = (S[k] || 0) + (X[k] || 0);
     (p.ep.scores || []).forEach((sc: number[]) => { if (sc.length === 18) { const tp = sumA(sc) - sumA(pars); S.rounds++; S.par += tp; if (S.low === null || tp < S.low) S.low = tp; } });
     const trophies = g.trophies || [], ce = g.ce;
-    if (p.won) { S.wins++; S.top10++; trophies.push({ s: ev.season, n: ev.name, t: ev.tour }); addSkill(g, ce, 'clutch', 0.8); addSkill(g, ce, 'mental', 0.5); addSkill(g, ce, 'momentum', 0.5); g.conf = 2.5; }
+    if (p.won) { S.wins++; S.top10++; trophies.push({ s: ev.season, n: ev.name, t: ev.tour, ...(ev.type === 'Major' ? { maj: 1 } : ev.type === 'Finale' ? { fin: 1 } : {}) }); addSkill(g, ce, 'clutch', 0.8); addSkill(g, ce, 'mental', 0.5); addSkill(g, ce, 'momentum', 0.5); g.conf = 2.5; }
     else if (p.posN <= 10) { S.top10++; addSkill(g, ce, 'momentum', 0.4); addSkill(g, ce, 'mental', 0.2); g.conf = 1.5; }
     else if (p.cut) { addSkill(g, ce, 'mental', -0.3); addSkill(g, ce, 'momentum', -0.2); g.conf = -1.5; }
     else g.conf = p.posN <= 25 ? 0.5 : 0;
