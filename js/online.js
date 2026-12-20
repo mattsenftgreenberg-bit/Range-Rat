@@ -363,7 +363,7 @@ function mineIn(e){const gs=mine().filter(g=>canPlay(e,g));if(!gs.length)return'
 function specialBanner(){if(!S().du_on)return '';const d=etWd(),t=DAILY_FMT[d],ord=[1,2,3,4,5,6,0];
   return `<section class="sec spbanner"><p class="eyebrow">Today's special \u00b7 ${DAYN[d]}</p><h2>${esc(t)}</h2><p>${DXDESC[t]} ${t==='Double Up'?`Buy-ins ${['a','b','c'].map(duK).join(' / ')}.`:`Buy-in ${feeShortC(dxFeeL('jr'))} for juniors up to ${feeShortC(dxFeeL('p1'))} on the Premier Tour.`} Every ${S().qf_every_min} minutes, all day.</p>
  <div class="spweek">${ord.map(i=>`<span class="${i===d?'on':''}"><b>${DAYN[i].slice(0,3)}</b>${esc(DAILY_FMT[i])}</span>`).join('')}</div></section>`;}
-const MAJORS=['The Crown Jewel','The National Open','The Links Championship',"The Players' Cup"],majorFor=s=>MAJORS[((s-1)%4+4)%4];
+const MAJORS=['The Crown Jewel','The National Open','The Links Championship',"The Players' Cup"],majorFor=s=>MAJORS[((s-7)%4+4)%4];
 // a golfer's honours: majors by name ("2x The Crown Jewel champion"), Premier Tour Finales and season titles
 function honoursHTML(g){const tr=g.trophies||[],cnt={};const add=k=>cnt[k]=(cnt[k]||0)+1;
   tr.forEach(t=>{if(t.maj||(t.t==='p1'&&MAJORS.includes(t.n)))add(t.n);});const maj=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);
