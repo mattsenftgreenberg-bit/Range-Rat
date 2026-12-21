@@ -151,7 +151,7 @@ async function load(light){
     for(const id in D.qIn){const o=D.qIn[id];o.t=Object.values(o.c).reduce((a,n)=>a+Math.ceil(n/(S().tm_size||2)),0);}}
   D.world=w.data;D.coaches=co.data||[];D.market=mk.data||[];
   D.settings={...DEFAULTS};(st.data||[]).forEach(r=>D.settings[r.key]=r.value);
-  if(!D.me)ui.view='join';else{if(!isGuest())try{localStorage.setItem('rr_seen','1');}catch(e){}if(['join','pick','loading'].includes(ui.view))ui.view=firstOn()?(firstGet().step==='events'?'events':'first'):mine().length?'stable':'scout';}
+  if(!D.me)ui.view='join';else{if(!isGuest())try{localStorage.setItem('rr_seen','1');}catch(e){}if(['join','pick','loading'].includes(ui.view))ui.view=firstOn()?(firstGet().step==='events'?'events':'first'):mine().length?'stable':D.me.started===false&&!D.golfers.length?'pick':'scout';}
 }
 
 /* ---------- views ---------- */
