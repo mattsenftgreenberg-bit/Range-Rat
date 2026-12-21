@@ -366,6 +366,17 @@ function rollProspect(mu){
   }
   return{arch:a[0],sk,ce,grade,peak:Math.floor(R()*3),agg:clamp(gauss()*.6,-1,1)};
 }
+/* ---- a new manager's first golfer (online): four juniors from one number, so the page and the server see the same four.
+   Each leans a different way but all add up to the same overall, so there is no wrong pick and nothing to fish for. ---- */
+function starters(seed){
+  const r=mulberry32((seed>>>0)||1),kinds=[['Bomber','l'],['Iron player','m'],['Short-game artist','s'],['All-rounder',null]],used={};
+  return kinds.map(([arch,u0],i)=>{
+    const c=r()<.4?'US':CN[Math.floor(r()*CN.length)],N=NAMES[c];let name='';
+    for(let t=0;t<20;t++){name=N[0][Math.floor(r()*N[0].length)]+' '+N[1][Math.floor(r()*N[1].length)];if(!used[name.split(' ')[0]])break;}used[name.split(' ')[0]]=1;
+    const sk={};for(const u of'smlx')for(const k of SUB[u])sk[k]=50+(u===u0?9:u0&&u!=='x'?-1:0)+gaussR(r)*2.5;
+    const d=52-ovr(sk);for(const k of KEYS)sk[k]=Math.round(clamp(sk[k]+d,30,75)*10)/10;
+    return{arch,name,country:c,color:i,sk};});
+}
 /* ---- odds: a quick projection of everyone's finish from ratings, score so far and holes left ---- */
 function ratingFor(g,ci){const sk=g.sk,eq=g.eq||NOEQ;return ovr(sk)*.75+um(sk,FIT[ci])*.25+(g.conf||0)-(g.fatigue||0)*.07+(eq.s+eq.m+eq.l+(eq.x||0))*.5;}
 const ODDS={k:.0165,v:.52,f:.055};
@@ -383,4 +394,4 @@ function placeProbs(list,N,K){
 const LADDER=[[1,10],[1,5],[1,4],[1,3],[2,5],[1,2],[4,6],[4,5],[1,1],[6,5],[5,4],[6,4],[7,4],[2,1],[9,4],[5,2],[3,1],[7,2],[4,1],[9,2],[5,1],[6,1],[7,1],[8,1],[10,1],[12,1],[14,1],[16,1],[20,1],[25,1],[33,1],[40,1],[50,1],[66,1],[80,1],[100,1],[150,1],[200,1],[250,1],[500,1]];
 function oddsLabel(p){const o=(1-p)/Math.max(p,1e-6);let best=LADDER[0],bd=1e9;for(const l of LADDER){const d=Math.abs(Math.log(l[0]/l[1])-Math.log(Math.max(o,.01)));if(d<bd){bd=d;best=l;}}return best[0]===best[1]?'Evens':best[0]+'/'+best[1];}
 
-export { lieAt, dist, R, mulberry32, gaussR, gauss, hash, clamp, avg, sum, pick, HOLES, PTS, PAYF, SLOTS, UMB, SUB, SUBW, SUBN, KEYS, um, ovr, TOURS, isCol, UP, DOWN, CLASS, WEEKS, calendar, NAMES, CN, CONFS, COLLEGES, confOf, pool, COURSES, makeEvent, beginRound, simHole, endRound, finishEvent, initState, playHole, afterHole, windOf, rollProspect, ratingFor, winProbs, oddsLabel, FIELD, CUT };
+export { lieAt, dist, R, mulberry32, gaussR, gauss, hash, clamp, avg, sum, pick, HOLES, PTS, PAYF, SLOTS, UMB, SUB, SUBW, SUBN, KEYS, um, ovr, TOURS, isCol, UP, DOWN, CLASS, WEEKS, calendar, NAMES, CN, CONFS, COLLEGES, confOf, pool, COURSES, makeEvent, beginRound, simHole, endRound, finishEvent, initState, playHole, afterHole, windOf, rollProspect, starters, ratingFor, winProbs, oddsLabel, FIELD, CUT };

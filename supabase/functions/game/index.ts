@@ -40,7 +40,7 @@ Deno.serve(async (req) => {
     const fn = Object.prototype.hasOwnProperty.call(A, String(body.action)) ? (A as any)[body.action] : null;
     if (!fn) no('Unknown action.');
     let me: any = null;
-    if (body.action !== 'join') {
+    if (body.action !== 'join' && body.action !== 'starter') {
       const { data } = await sb.from('managers').select('*').eq('id', uid).maybeSingle();
       if (!data) no('Set up your roster first.');
       me = data;
@@ -142,6 +142,40 @@ const A: Record<string, (c: any) => Promise<any>> = {
     await newScout(uid, 3);
     return {};
   },
+  // A new manager's first golfer: opens the roster and signs the junior he tapped, in one step and free.
+  // The four on the page come from a number (E.starters); how good he can become is rolled here and stays secret.
+  async starter({ uid, b, s, guest }) {
+    const { data: had } = await sb.from('golfers').select('id,name').eq('manager_id', uid).limit(1);
+    if (had?.length) return { id: had[0].id, name: had[0].name };
+    const { data: me } = await sb.from('managers').select('id,name,started').eq('id', uid).maybeSingle();
+    if (me?.started) no('Your first golfer has already been signed. Scout a junior instead.');
+    const seed = Number(b.seed), i = Number(b.i);
+    if (!Number.isInteger(seed) || seed < 1 || seed > 4294967295 || !(i >= 0 && i <= 3) || !Number.isInteger(i)) no('Pick one of the four.');
+    const p = E.starters(seed)[i], taken = await takenNames(), first = p.name.split(' ')[0];
+    let name = p.name;
+    for (let t = 0; taken.has(name.toLowerCase()) && t < 60; t++) name = `${first} ${uniqueName(p.country, new Set()).split(' ').slice(1).join(' ')}`;
+    if (taken.has(name.toLowerCase())) name = uniqueName(p.country, taken);
+    const stable = me ? me.name : `${name.split(' ').slice(1).join(' ')} Golf`;
+    // `started` is the lock: one free golfer per roster, ever, however many times the button is tapped
+    if (me) {
+      const { data: took } = await sb.from('managers').update({ started: true, prospect: null }).eq('id', uid).eq('started', false).select('id');
+      if (!took?.length) no('He has already signed.');
+    } else {
+      const { error } = await sb.from('managers').insert({ id: uid, name: stable, started: true, guest: !!guest, cash: s.start_cash, news: [{ t: `Welcome to Range Rat. You have ${fmt$(s.start_cash)} to start, and ${name} is your first golfer.`, at: new Date().toISOString() }] });
+      if (error) no('Could not set up your roster. Try again.');
+    }
+    let r = E.rollProspect(); for (let t = 0; t < 300 && r.arch !== p.arch; t++) r = E.rollProspect();
+    const grade: Record<string, string> = {};
+    for (const k in r.ce) r.ce[k] = Math.max(r.ce[k], Math.min(99, Math.ceil(p.sk[k]) + 10));
+    for (const u of 'smlx') grade[u] = gradeOf(E.um(r.ce, u), Math.random);
+    // two range sessions on his first day: the lesson after his first event shows a general session and a drill
+    let id = '';
+    try { [id] = await insertGolfers([golferRow({ name, country: p.country, college: null, arch: p.arch, sk: p.sk, tour: 'jr', yr: 1 },
+      { manager_id: uid, stable, career: true, color: p.color, sessions: Math.max(2, s.sessions_per_day) })], [{ ce: r.ce, peak: r.peak, agg: r.agg, grade }]); }
+    catch (e) { await sb.from('managers').update({ started: false }).eq('id', uid); throw e; }
+    await newScout(uid, 3);
+    return { id, name, renamed: name !== p.name };
+  },
   async rename({ uid, b }) {
     const name = clean(b.name, 30); if (!name) no('Give the roster a name.');
     if (badName(name)) no(BAD_NAME_MSG);
@@ -183,7 +217,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (name && taken.has(name.toLowerCase())) no(`There's already a golfer called ${name}. Pick another name.`);
     if (!name) name = uniqueName(country, taken);
     if (cost && me.cash < cost) no(`Signing costs ${fmt$(cost)}. Not enough money in the bank.`);
-    const { data: took } = await sb.from('managers').update({ prospect: null }).eq('id', uid).not('prospect', 'is', null).select('id');
+    const { data: took } = await sb.from('managers').update({ prospect: null, started: true }).eq('id', uid).not('prospect', 'is', null).select('id');
     if (!took?.length) no('He has already signed.');
     try { if (cost) await cash(uid, -cost, 'recruit', `Signing fee: ${name}`, false); }
     catch (e) { await sb.from('managers').update({ prospect: scoutView(p) }).eq('id', uid); throw e; }

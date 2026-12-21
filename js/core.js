@@ -365,6 +365,17 @@ function rollProspect(mu){
   }
   return{arch:a[0],sk,ce,grade,peak:Math.floor(R()*3),agg:clamp(gauss()*.6,-1,1)};
 }
+/* ---- a new manager's first golfer (online): four juniors from one number, so the page and the server see the same four.
+   Each leans a different way but all add up to the same overall, so there is no wrong pick and nothing to fish for. ---- */
+function starters(seed){
+  const r=mulberry32((seed>>>0)||1),kinds=[['Bomber','l'],['Iron player','m'],['Short-game artist','s'],['All-rounder',null]],used={};
+  return kinds.map(([arch,u0],i)=>{
+    const c=r()<.4?'US':CN[Math.floor(r()*CN.length)],N=NAMES[c];let name='';
+    for(let t=0;t<20;t++){name=N[0][Math.floor(r()*N[0].length)]+' '+N[1][Math.floor(r()*N[1].length)];if(!used[name.split(' ')[0]])break;}used[name.split(' ')[0]]=1;
+    const sk={};for(const u of'smlx')for(const k of SUB[u])sk[k]=50+(u===u0?9:u0&&u!=='x'?-1:0)+gaussR(r)*2.5;
+    const d=52-ovr(sk);for(const k of KEYS)sk[k]=Math.round(clamp(sk[k]+d,30,75)*10)/10;
+    return{arch,name,country:c,color:i,sk};});
+}
 /* ---- odds: a quick projection of everyone's finish from ratings, score so far and holes left ---- */
 function ratingFor(g,ci){const sk=g.sk,eq=g.eq||NOEQ;return ovr(sk)*.75+um(sk,FIT[ci])*.25+(g.conf||0)-(g.fatigue||0)*.07+(eq.s+eq.m+eq.l+(eq.x||0))*.5;}
 const ODDS={k:.0165,v:.52,f:.055};

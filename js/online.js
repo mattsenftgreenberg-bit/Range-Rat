@@ -177,13 +177,14 @@ async function load(light){
     for(const id in D.qIn){const o=D.qIn[id];o.t=Object.values(o.c).reduce((a,n)=>a+Math.ceil(n/(S().tm_size||2)),0);}}
   D.world=w.data;D.coaches=co.data||[];D.market=mk.data||[];
   D.settings={...DEFAULTS};(st.data||[]).forEach(r=>D.settings[r.key]=r.value);
-  if(!D.me)ui.view='join';else if(ui.view==='join'||ui.view==='loading')ui.view=mine().length?'stable':'scout';
+  if(!D.me)ui.view='join';else{if(!isGuest())try{localStorage.setItem('rr_seen','1');}catch(e){}if(['join','pick','loading'].includes(ui.view))ui.view=firstOn()?(firstGet().step==='events'?'events':'first'):mine().length?'stable':'scout';}
 }
 
 /* ---------- views ---------- */
 function nav(){
   const n=document.getElementById('nav');if(!n)return;
-  if(!D.me||ui.view==='auth'){n.innerHTML='';return;}
+  if(ui.view==='pick'&&!D.user){n.innerHTML='<button class="btn sm" data-act="go" data-v="auth">Sign in</button>';return;}
+  if(!D.me||ui.view==='auth'||ui.view==='first'){n.innerHTML='';return;}
   const nOff=offNeeds(),tabs=[['stable',nOff?`Roster · ${nOff}`:'Roster'],['range','Range'],['events','Events'],['standings','Standings'],['market','Market'],['search','Search'],['records','Records'],['store','Store'],['books','Books'],['news','News'],['league','League'],['guide','How it works']].concat(D.me.is_admin?[['admin','Admin']]:[]);
   n.innerHTML=`<span class="cash${D.me.cash<0?' red':''}">${fmt$(D.me.cash)}</span>`+tabs.map(([v,l])=>`<button class="btn sm${ui.view===v||(v==='league'&&ui.view==='mgr')||(v==='events'&&ui.view==='board')||(v==='stable'&&ui.view==='golfer')||(v==='search'&&ui.view==='player'&&ui.from==='search')?' on':''}" data-act="go" data-v="${v}">${l}</button>`).join('')+`<button class="btn sm" data-act="signOut">Sign out</button>`;
 }
@@ -202,11 +203,9 @@ auth(){const a=ui.auth,m=a.mode;
  ${m==='up'?`<label class="chk"><input type="checkbox" id="tUp"> I\u2019m 13 or older and agree to the <button class="linkbtn" type="button" data-act="go" data-v="terms">Terms of Use</button>.</label>`:''}
  <div class="row" style="justify-content:flex-start"><button class="btn primary" type="submit" ${a.busy?'disabled':''}>${a.busy?'Working…':btn}</button></div>
  <div class="row" style="justify-content:flex-start">${m==='in'?'<button class="btn sm" type="button" data-act="authMode" data-v="up">Create an account</button><button class="btn sm" type="button" data-act="authMode" data-v="forgot">Forgot password</button>':m!=='newpass'?'<button class="btn sm" type="button" data-act="authMode" data-v="in">Back to sign in</button>':''}</div>
- ${m==='in'||m==='up'?`<div class="guestbox"><b>Just want to try it?</b><span class="muted small">Play straight away as a guest, no email needed. Save your progress with an email whenever you like.</span><button class="btn" type="button" data-act="guestPlay" ${a.busy?'disabled':''}>Play as guest</button></div>`:''}
+ ${m==='in'||m==='up'?`<div class="guestbox"><b>New here?</b><span class="muted small">Pick a golfer and play your first event right away, no email needed. Save your progress with an email whenever you like.</span><button class="btn" type="button" data-act="go" data-v="pick">Pick my first golfer</button></div>`:''}
  <p class="muted small"><button class="linkbtn" type="button" data-act="go" data-v="guide">How the game works</button> · Your old single-player career is still at <a href="solo/">the solo game</a>.</p>
 </form>`;},
-join:()=>`<section class="intro"><p class="eyebrow">Welcome to the shared world</p><h1>Name your roster</h1><p class="lede">Everyone starts fresh with ${fmt$(S().start_cash)}. Events run on weeknight evenings, 6 to 10pm New York time, and everyone's golfers play in the same fields.</p></section>
-<section class="sec stack"><label class="field" for="stName"><span>Roster name</span><input id="stName" type="text" maxlength="30" value="${esc(ui.pros.stable||'')}" placeholder="e.g. Back Nine Management"></label>${flash()}<div class="row" style="justify-content:flex-start"><button class="btn primary" data-act="join" ${ui.busy?'disabled':''}>Open the roster</button></div><p class="muted small"><button class="linkbtn" type="button" data-act="go" data-v="guide">How the game works</button> · Your old single-player career is still at <a href="solo/">the solo game</a>.</p></section>`,
 scout(){const p=D.me.prospect,full=!roomFor({tour:'jr',yr:1}),P=ui.pros;
   if(!p)return `<section class="intro"><h1>Scout a junior</h1><p class="lede">Signing a junior costs ${fmt$(S().recruit_cost)}. He starts at 15 on the Junior Tour.</p></section><section class="sec">${flash()}<button class="btn primary" data-act="scout" data-v="fresh" ${full||ui.busy?'disabled':''}>Send the scouts out</button>${full?`<p class="muted small">${fullMsg({tour:'jr',yr:1})}</p>`:''}</section>`;
   const g={sk:p.sk,sessions:0};
@@ -592,17 +591,17 @@ function syncAnim(){
 function beginHole(x,first){const A=ui.anim,e=D.events.find(q=>q.id===ui.ev)||ui.board.event,h=COURSES[e.ci].holes[x.hole];
   A.cur=x;A.h=h;A.si=0;A.t=0;A.w=0;A.trail=[];A.cam=null;A.phase=x.shots.length?'shot':'idle';A.cardR=x.round;
   if(first){A.feed=[];A.shown=hkey(x.round,x.hole)-1;}
-  feedA(`Round ${x.round+1}, hole ${x.hole+1}. Par ${h.par}, ${h.len} yards.`,'big');paintHUD();paintSide();}
+  feedA(`${ui.fplay?'Hole':`Round ${x.round+1}, hole`} ${x.hole+1}. Par ${h.par}, ${h.len} yards.`,'big');paintHUD();paintSide();}
 function feedA(text,cls){const A=ui.anim;A.feed.push({text,cls:cls||''});if(A.feed.length>6)A.feed.shift();paintFeed();}
 function paintFeed(){const el=document.getElementById('feed');if(!el||!ui.anim)return;const f=ui.anim.feed;el.innerHTML=f.map((x,i)=>`<p class="${x.cls}${i===f.length-1?' now':''}">${esc(x.text)}</p>`).join('');}
 function paintHUD(){const A=ui.anim,x=A&&A.cur;if(!x||!document.getElementById('hTitle'))return;
-  document.getElementById('hTitle').textContent=`R${x.round+1} · Hole ${x.hole+1}`;document.getElementById('hMeta').textContent=`Par ${A.h.par}, ${A.h.len} yards`;
+  document.getElementById('hTitle').textContent=ui.fplay?`Hole ${x.hole+1} of 3`:`R${x.round+1} · Hole ${x.hole+1}`;document.getElementById('hMeta').textContent=`Par ${A.h.par}, ${A.h.len} yards`;
   const w=ui.board&&ui.board.wind&&ui.board.wind[x.round];if(w){document.getElementById('windArrow').style.transform=`rotate(${w.dir}rad)`;document.getElementById('windTxt').textContent=`${Math.round(w.mph)} mph`;}}
-function wcardHTML(course,scores,R){const half=(a,label)=>{const hs=course.holes.slice(a,a+9),done=scores.length>=a+9,cur=ui.anim&&ui.anim.cur;
+function wcardHTML(course,scores,R){const half=(a,label)=>{const hs=course.holes.slice(a,a+9),done=scores.length>=Math.min(a+9,course.holes.length),cur=ui.anim&&ui.anim.cur;
     return `<div class="scroll"><table class="card"><tr><th>Hole</th>${hs.map((h,i)=>`<th>${a+i+1}</th>`).join('')}<th>${label}</th></tr>
     <tr><td>Par</td>${hs.map(h=>`<td>${h.par}</td>`).join('')}<td>${sum(hs.map(h=>h.par))}</td></tr>
     <tr><td>Score</td>${hs.map((h,i)=>{const s=scores[a+i];if(s===undefined)return'<td></td>';const d=s-h.par,on=cur&&cur.round===R&&cur.hole===a+i;return `<td class="${d<=-2?'eg':d===-1?'bd':d===1?'bg':d>=2?'db':''}" data-act="wHole" data-v="${R}-${a+i}" style="cursor:pointer${on?';outline:2px solid var(--flag)':''}"><s>${s}</s></td>`}).join('')}<td><b>${done?sum(scores.slice(a,a+9)):''}</b></td></tr></table></div>`};
-  return `<div class="cards">${half(0,'Out')}${half(9,'In')}</div>`;}
+  return `<div class="cards">${course.holes.length>9?half(0,'Out')+half(9,'In'):half(0,'Total')}</div>`;}
 function paintSide(){const A=ui.anim,el=document.getElementById('wcard');if(!A||!el)return;const e=D.events.find(q=>q.id===ui.ev)||ui.board.event,sc=watchScores();
   const rounds=sc.map((r,i)=>i).filter(i=>sc[i]&&sc[i].length),R=A.cardR!==null&&A.cardR!==undefined?A.cardR:rounds[rounds.length-1]||0;
   el.innerHTML=(rounds.length>1?`<div class="ctrl">${rounds.map(i=>`<button class="btn sm${i===R?' on':''}" data-act="wRound" data-v="${i}">R${i+1}: ${sum(sc[i])}</button>`).join('')}</div>`:'')+wcardHTML(COURSES[e.ci],A.live?(sc[R]||[]).filter((s,j)=>hkey(R,j)<=(A.shown??-1)):(sc[R]||[]),R);
@@ -615,20 +614,20 @@ function totThrough(r,h){const e=D.events.find(q=>q.id===ui.ev)||ui.board.event,
   sc.forEach((rd,i)=>{if(i>r)return;rd.forEach((s,j)=>{if(i<r||j<=h)t+=s-pars[j];});});return t;}
 function endHoleA(){const A=ui.anim,x=A.cur,sc=watchScores(),s=sc[x.round]&&sc[x.round][x.hole];
   if(s!==undefined){const d=s-A.h.par,t=totThrough(x.round,x.hole);feedA(`${SCORE_NAMES[d]||'A '+s}. He is ${t===0?'level par':fmtPar(t)}${x.round?' for the week':''} through ${x.hole+1}.`,'big');}
-  A.phase='post';A.w=0;A.shown=Math.max(A.shown??-1,hkey(x.round,x.hole));paintSide();}
+  A.phase='post';A.w=0;A.shown=Math.max(A.shown??-1,hkey(x.round,x.hole));paintSide();if(ui.fplay)fPaint();}
 function fitCanvas(){const cv=document.getElementById('cv');if(!cv)return;const dpr=Math.min(2,window.devicePixelRatio||1),r=cv.getBoundingClientRect();cv.width=Math.max(200,Math.round(r.width*dpr));cv.height=Math.max(250,Math.round(r.height*dpr));if(ui.anim)ui.anim.cam=null;}
 function camFor(A,green,cv){cv=cv||document.getElementById('cv');const W=cv.width,H=cv.height,h=A.h;
   if(green)return{x:h.green[0],y:h.green[1],s:Math.min(W,H)/110};const b=h.box;return{x:(b[0]+b[2])/2,y:(b[1]+b[3])/2,s:Math.min(W/(b[2]-b[0]),H/(b[3]-b[1]))};}
 let rafOn=false,lastTs=0;
 function startLoop(){fitCanvas();paintHUD();paintSide();if(!rafOn){rafOn=true;lastTs=performance.now();requestAnimationFrame(frame);}}
-function frame(ts){const A=ui.anim;if(ui.view!=='board'||!ui.watch||!A||!document.getElementById('cv')){rafOn=false;return;}
+function frame(ts){const A=ui.anim;if((ui.view!=='board'&&!(ui.fplay&&ui.view==='first'))||!ui.watch||!A||!document.getElementById('cv')){rafOn=false;return;}
   // live: if the feed has run two or more holes ahead, play a little faster until caught up
   let ahead=0;if(A.live!==false&&A.cur&&ui.feed){const k=hkey(A.cur.round,A.cur.hole);ahead=ui.feed.filter(x=>hkey(x.round,x.hole)>k).length;}
-  const dt=A.paused?0:Math.min(60,ts-lastTs)*A.speed*(ahead>=4?2:ahead>=2?1.5:1);lastTs=ts;ROLLH=A.h;
+  const dt=A.paused?0:Math.min(60,ts-lastTs)*A.speed*(ui.fplay?1:ahead>=4?2:ahead>=2?1.5:1);lastTs=ts;ROLLH=A.h;
   if(A.cur&&A.cur.shots.length){
     if(A.phase==='shot'){const sh=A.cur.shots[A.si];A.t+=dt/shotDur(sh);if(A.t>=1){A.t=1;feedA(sh.holed?holedFor(sh.text,(watchScores()[A.cur.round]||[])[A.cur.hole],A.h.par):sh.text);A.trail.push(sh);A.phase='wait';A.w=0;}}
     else if(A.phase==='wait'){A.w+=dt;if(A.w>(A.cur.shots[A.si].holed?1000:750)){A.si++;if(A.si>=A.cur.shots.length){A.si=A.cur.shots.length-1;endHoleA();}else{A.phase='shot';A.t=0;}}}
-    else if(A.phase==='post'){A.w+=dt;if(A.w>1700){A.phase='idle';if(A.live)syncAnim();}}
+    else if(A.phase==='post'){A.w+=dt;if(A.w>1700){A.phase='idle';if(A.live)syncAnim();if(ui.fplay&&A.phase==='idle')firstDone();}}
     A.panel=null;let d3=false;if(ui.w3d)try{d3=drawHole3D(dt);}catch(er){console.error('3D view off: '+(er&&er.message));C3={fail:true};}if(!d3)drawMap(dt);const cvp=document.getElementById('cv');if(A.panel&&cvp&&(A.phase==='shot'||A.phase==='wait')){const q=A.panel;drawShotPanels(cvp.getContext('2d'),cvp.width,cvp.height,q.u,q.sh,q.P,q.live,q.col,q.who,q.noSwing);}
   }
   requestAnimationFrame(frame);}
@@ -1572,7 +1571,7 @@ ${['jr','col0','p3','p2','p1','c2','c1'].map(t=>`<tr><td>${TOURS[t].name}</td><t
 <p>Pick a coach for any golfer on his Roster page. Booking is per session: if the coach is full that day, your golfer trains alone.</p></section>
 
 <section class="sec gsec"><h2>Money and the market</h2>
-<p>New rosters start with ${fmt$(s.start_cash)} and can hold up to ${s.max_jr??5} juniors and ${s.max_col??5} college golfers; pros and seniors are unlimited. Signing a junior costs ${fmt$(s.recruit_cost)}. Money comes from prize money, season bonuses, NIL deals, coaching fees and sales. It goes on signings, entry fees, lessons and equipment (${EQC.map(fmt$).join(', ')} for each upgrade). There are three sets of clubs (wedges and putter, irons, driver and woods), each worth 1.5 rating points per level on those shots, and a caddy: Beginner, Advanced or Expert, at the same prices. A caddy steadies the mental game, as if each level added 1.5 to course management, mental, clutch, attitude and momentum while he plays.</p>
+<p>New rosters start with ${fmt$(s.start_cash)} and a free first golfer, and can hold up to ${s.max_jr??5} juniors and ${s.max_col??5} college golfers; pros and seniors are unlimited. Signing a junior costs ${fmt$(s.recruit_cost)}. Money comes from prize money, season bonuses, NIL deals, coaching fees and sales. It goes on signings, entry fees, lessons and equipment (${EQC.map(fmt$).join(', ')} for each upgrade). There are three sets of clubs (wedges and putter, irons, driver and woods), each worth 1.5 rating points per level on those shots, and a caddy: Beginner, Advanced or Expert, at the same prices. A caddy steadies the mental game, as if each level added 1.5 to course management, mental, clutch, attitude and momentum while he plays.</p>
 <p>Anyone from college freshman up can be sold: list a golfer at your price for other managers and rival coaches, or take a quick sale at about 60% of his market value. Golfers you sell keep playing, so you'll meet them in the field.</p></section>
 <section class="sec gsec"><h2>The rival rosters</h2><p>Sixteen computer-run rosters own the tour regulars. Each has its own style, shops for what its roster is missing, and puts golfers up for sale that don't suit it: veterans, golfers having a poor season and, early in a season, golfers who were just relegated. Prices on unsold golfers come down over time.</p>
 <p>Deals take a few rounds. Make an offer and they may counter; offer again and they'll come down part of the way, until they say it's their last word. Push past that and they can walk away. When they bid for your golfers you can ask for more, and some will come up to meet you. They bid hardest after a big finish and at the start of a season, and some want an answer within two hours.</p>
@@ -2369,10 +2368,10 @@ ${seasons.length?`<h3>Seasons</h3><div class="scroll"><table class="tbl"><thead>
 
 /* ---------- render and events ---------- */
 function keepScroll(fn){const bs=document.getElementById('bscroll'),top=bs?bs.scrollTop:0,y=window.scrollY,cl=document.getElementById('cplist'),ctop=cl?cl.scrollTop:0;fn();const b2=document.getElementById('bscroll');if(b2&&top)b2.scrollTop=top;const c2=document.getElementById('cplist');if(c2&&ctop)c2.scrollTop=ctop;if(Math.abs(window.scrollY-y)>2)window.scrollTo(0,y);}
-function route(){const v=ui.view;if(['loading','auth','join'].includes(v))return '';
+function route(){const v=ui.view;if(['loading','auth','join','pick','first'].includes(v))return '';
   return '#'+(v==='board'&&ui.ev?'board/'+ui.ev+(ui.watch?'/'+ui.watch:''):(v==='golfer'||v==='range')&&ui.sel?v+'/'+ui.sel:v==='mgr'&&ui.mid?'mgr/'+ui.mid:v==='player'&&ui.pid?'player/'+ui.pid:v==='books'&&ui.bkg?'books/'+ui.bkg:v==='recap'&&ui.rs?'recap/'+ui.rs:(v==='standings'||v==='events')&&ui.tour?v+'/'+ui.tour:v);}
-function applyRoute(){const h=decodeURIComponent(location.hash.slice(1));if(!h||h.includes('=')||!D.me)return false;const [v,a,b]=h.split('/');
-  if(!V[v]||['loading','auth','join'].includes(v)||(v==='admin'&&!D.me.is_admin))return false;
+function applyRoute(){const h=decodeURIComponent(location.hash.slice(1));if(!h||h.includes('=')||!D.me||(firstOn()&&firstGet().step!=='events'))return false;const [v,a,b]=h.split('/');
+  if(!V[v]||['loading','auth','join','pick','first'].includes(v)||(v==='admin'&&!D.me.is_admin))return false;
   if(v==='coaches')ui.view='range';else if(v==='stable'&&a){ui.view='golfer';ui.sel=a;}else ui.view=v;if((v==='golfer'||v==='range')&&a)ui.sel=a;if(v==='mgr'){if(!a)return false;ui.mid=a;loadMgr(a);}if(v==='player'){if(!a)return false;ui.pid=a;ui.from='market';loadPlayer(a);}if(v==='books'){ui.bkg=a||null;}if(v==='recap'){ui.rs=a?+a:null;}if((v==='standings'||v==='events')&&a)ui.tour=a;
   if(v==='board'){if(!a)return false;ui.ev=a;ui.watch=b||null;ui.anim=null;ui.board=null;
     loadBoard().then(()=>{const e=evNow();if(e&&phase(e)==='open')return loadPreview(e).then(render);render();});}
@@ -2381,9 +2380,9 @@ let lastErrShown='';
 function render(){if(ui.err&&ui.err!==lastErrShown&&typeof errPush==='function')errPush(`shown on ${ui.view}: ${ui.err}`);lastErrShown=ui.err||'';nav();const v=document.getElementById('view');const f=V[ui.view]||V.loading;
   const r=route();if(r&&location.hash!==r)history.replaceState(null,'',r);
   const a=document.activeElement,id=a&&a.id,val=a&&a.value;keepScroll(()=>{if(D.user&&D.me&&['market','books'].includes(ui.view)&&tutOn())tutSet(t=>{(t.seen??={})[ui.view]=1;});
-    v.innerHTML=(D.user&&D.me?annBanner()+guestBar()+tutHTML():'')+f()+(D.user&&D.me&&ui.view!=='bug'?`<p class="bugfoot"><button class="linkbtn" data-act="bugOpen">Report a problem</button> \u00b7 By playing you agree to the <button class="linkbtn" data-act="go" data-v="terms">Terms of Use</button></p>`:'');});
+    v.innerHTML=(D.user&&D.me&&ui.view!=='first'?(firstOn()&&ui.view==='events'?firstEventsHTML():annBanner()+guestBar()+tutHTML()):'')+f()+(D.user&&D.me&&ui.view!=='bug'?`<p class="bugfoot"><button class="linkbtn" data-act="bugOpen">Report a problem</button> \u00b7 By playing you agree to the <button class="linkbtn" data-act="go" data-v="terms">Terms of Use</button></p>`:'');});
   if(id){const n=document.getElementById(id);if(n&&n!==a){n.focus();if(n.type==='text'&&val!==undefined)n.value=val;}}
-  if(ui.view==='board'&&ui.watch&&document.getElementById('cv'))startLoop();
+  if((ui.view==='board'||ui.fplay&&ui.view==='first')&&ui.watch&&document.getElementById('cv')){startLoop();if(ui.fplay)fPaint();}
   if(ui.view==='board'&&ui.mpw&&document.getElementById('mcv')){mFit();if(ui.ma&&ui.ma.key===ui.mpw){mHUD();mSide();mPaintFeed();}mpSync();}
   const af=document.getElementById('authForm');if(af)af.onsubmit=ev=>{ev.preventDefault();submitAuth();};}
 document.addEventListener('toggle',ev=>{const d=ev.target;if(d&&d.matches&&d.matches('details.resev')){(ui.resOpen??={})[d.dataset.rid]=d.open;}},true);
@@ -2408,7 +2407,15 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   if(a==='authMode'){ui.auth={...ui.auth,mode:v,msg:'',err:false};return render();}
   if(a==='signOut'){if(isGuest()&&!ui.soOk){ui.soAsk=true;return go('save');}return signOut();}
   if(a==='signOutAnyway'){ui.soOk=true;ui.soAsk=false;return signOut();}
-  if(a==='guestPlay')return guestPlay();
+  if(a==='fPick')return fPick(+v);
+  if(a==='fMore'){ui.pseed=null;ui.err='';render();window.scrollTo(0,0);return;}
+  if(a==='fTee')return fTee();
+  if(a==='fSkip')return firstDone();
+  if(a==='fTrain')return fTrain(v);
+  if(a==='fArea'){ui.fArea=v;return keepScroll(render);}
+  if(a==='fStep'){firstSet({step:v});if(v==='events'){ui.tour=null;return go('events');}ui.err='';ui.msg='';render();window.scrollTo(0,0);return;}
+  if(a==='fFin'){firstSet({step:'done'});ui.err='';render();window.scrollTo(0,0);return;}
+  if(a==='fQuit')return firstEnd();
   if(a==='tutOff'){tutSet(t=>{t.off=1;});return keepScroll(render);}
   if(a==='tutAll'){ui.tutOpen=!ui.tutOpen;return keepScroll(render);}
   if(a==='saveEmail')return saveEmail();
@@ -2473,7 +2480,6 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   if(a==='wLive'&&ui.anim){ui.anim.live=true;const F=(ui.feed||[]).slice().sort((p,q)=>hkey(p.round,p.hole)-hkey(q.round,q.hole)),l=F[F.length-1];if(l)beginHole(l);b.classList.add('on');return;}
   if(a==='wRound'&&ui.anim){ui.anim.cardR=+v;return paintSide();}
   if(a==='wHole'&&ui.anim){const [r,h]=v.split('-').map(Number),x=(ui.feed||[]).find(q=>q.round===r&&q.hole===h);if(x){ui.anim.live=false;const lb=document.querySelector('[data-act=wLive]');if(lb)lb.classList.remove('on');beginHole(x);}return;}
-  if(a==='join')return act('join',{name:val('stName')});
   if(a==='scout'){keepPros();return act('scout',{fresh:v==='fresh'});}
   if(a==='sign'){keepPros();const P=ui.pros;return act('sign',{name:P.name||'',country:P.country,color:P.color},r=>{ui.sel=r.id;ui.pros={name:'',country:'US',college:'',color:0};ui.view='golfer';});}
   const g=G();
@@ -2549,11 +2555,12 @@ function tutSteps(){const t=tutGet(),gs=(D.golfers||[]).filter(g=>!g.retired),g0
    {k:'sign',t:'Sign your first golfer',d:'Scout a 15-year-old junior and sign him. He\u2019s yours to develop.',done:gs.length>0,go:['go','scout'],b:'Scout juniors'},
    {k:'train',t:'Give him a range session',d:`Open his page and pick something to work on. Each golfer gets ${per} session${per===1?'':'s'} a day.`,done:!!t.train||gs.some(g=>(g.sessions??per)<per),go:g0?['golfer',g0.id]:['go','scout'],b:'Open his page'},
    {k:'enter',t:'Enter him in an event',d:'Events run on weeknight evenings. Quick-Fire events run all day and only cost $100.',done:(D.entries||[]).length>0,go:['go','events'],b:'See events'},
+   ...(t.auto?[{k:'name',t:'Name your roster',d:`You\u2019re playing as ${esc(D.me.name)}. Make it yours: the name shows on every leaderboard.`,done:D.me.name!==t.auto,go:['go','news'],b:'Choose a name'}]:[]),
    {k:'market',t:'Look around the Market',d:'Golfers and coaches for sale from other rosters. Tap a name to see his ratings.',done:!!v.market,go:['go','market'],b:'Open the Market'},
    {k:'books',t:'Check your Books',d:'Every dollar in and out: prize money, entry fees, lessons.',done:!!v.books,go:['go','books'],b:'Open the Books'}];
   if(isGuest()||needsPass())st.push({k:'save',t:'Save your progress',d:'Add an email so you never lose your roster, and unlock trading and the Store.',done:false,go:['go','save'],b:'Save my progress'});
   return st;}
-function tutOn(){if(!D.me||!D.user||ui.view==='terms'||ui.view==='join')return false;const t=tutGet();if(t.off)return false;
+function tutOn(){if(!D.me||!D.user||ui.view==='terms'||ui.view==='join'||firstOn())return false;const t=tutGet();if(t.off)return false;
   const age=Date.now()-new Date(D.me.created_at||0).getTime();return age<21*864e5;}
 const TIPS={scout:'Scouting shows you a junior. Like him? Sign him. Not sure? Scout again (rerolls are limited, so don\u2019t be too picky).',
  golfer:'This is your golfer\u2019s page: his ratings, clubs and training. Pick an area under Today on the range to give him a session. A coach makes each session count for more.',
@@ -2573,10 +2580,6 @@ function tutHTML(){if(!tutOn())return '';const st=tutSteps(),n=st.filter(x=>x.do
 /* ---------- guest accounts: play first, save with an email later ---------- */
 const isGuest=()=>!!(D.user&&D.user.is_anonymous);
 const needsPass=()=>!!(D.user&&!D.user.is_anonymous&&D.user.user_metadata&&D.user.user_metadata.guest&&!D.user.user_metadata.pw_set);
-async function guestPlay(){const a=ui.auth;if(a.busy)return;a.busy=true;a.msg='';render();
-  try{const r=await SB.auth.signInAnonymously({options:{data:{guest:true}}});if(r.error)throw r.error;}
-  catch(e){a.err=true;a.msg=/disabled|not enabled/i.test(e.message||'')?'Guest play is switched off right now. Create an account instead.':'Couldn\u2019t start a guest game: '+(e.message||'try again');}
-  a.busy=false;render();}
 async function saveEmail(){const email=val('svEmail').trim();const tk=document.getElementById('svTerms');if(!tk||!tk.checked){ui.err='Tick the box to agree to the Terms of Use.';return render();}try{localStorage.setItem('rr_terms_ok',TERMS_V);}catch(e){}if(!/^\S+@\S+\.\S+$/.test(email)){ui.err='Enter a valid email address.';return render();}
   ui.busy=true;ui.err='';render();
   try{const r=await SB.auth.updateUser({email},{emailRedirectTo:location.origin+location.pathname});if(r.error)throw r.error;ui.saveSent=email;}
@@ -2599,9 +2602,106 @@ function saveHTML(){const g=isGuest(),pend=g&&(ui.saveSent||D.user.new_email);
   else body=`<p class="hand">${esc(ui.msg||'Your account is saved. You can sign in with your email on any device.')}</p>`;
   return head+warn+`<section class="sec stack">${body}</section>`;}
 async function signOut(){try{await SB.auth.signOut();}catch(e){}D.user=null;D.me=null;ui.auth={mode:'in',email:'',msg:'Signed out.',err:false,busy:false};go('auth');}
+/* ---------- the first five minutes: pick a junior, play three holes, learn the range, then the real world ----------
+   A new visitor sees the four juniors before anything else: no form, no account. Tapping one opens a guest roster and signs him.
+   The Welcome Classic is played here in the browser with the game's own engine; it is an exhibition, so it pays nothing and
+   touches no records. The range sessions after it are real. Progress is kept per manager in localStorage. */
+const FT=()=>'rr_first_'+(D.user?D.user.id:'');
+function firstGet(){if(ui.fst&&ui.fst.u===FT())return ui.fst;let f={};try{f=JSON.parse(localStorage.getItem(FT())||'{}');}catch(e){}f.u=FT();return ui.fst=f;}
+function firstSet(o){const f=Object.assign(firstGet(),o);try{localStorage.setItem(FT(),JSON.stringify(f));}catch(e){}return f;}
+const firstOn=()=>!!(D.user&&D.me&&firstGet().step&&firstGet().step!=='done');
+const firstG=()=>D.golfers.find(g=>g.id===firstGet().id)||mine()[0];
+const fName=g=>esc(String(g.name).split(' ')[0]);
+// three gentle holes, one of each par, kept off the course list so nothing else shows or uses them
+COURSES.first=(()=>{const c={tree:46,fw:21,gr:13},rng=mulberry32(2024),holes=[{par:3,len:146,gs:2,dog:.2},{par:4,len:372,dog:.4,fs:1,gs:1},{par:5,len:498,dog:-.4,water:'left',fs:1,gs:1}].map(h=>buildHole(rng,h,c));
+  return {name:'Harbor Links',blurb:'Three holes: a par 3, a par 4 and a par 5.',rewards:'A bit of everything',holes,par:12,yards:sum(holes.map(h=>h.len))};})();
+const STYLE={'Bomber':['Hits it miles','Eats up par 5s.'],'Iron player':['Flags everything','Lots of birdie putts.'],'Short-game artist':['Magic hands','Holes his putts.'],'All-rounder':['No weak spots','Grows in any direction.']};
+const pickSeed=()=>ui.pseed||(ui.pseed=1+Math.floor(Math.random()*4294967290));
+// fetch the 3D code and the golfer early, so the first swing isn't waiting on a download
+function firstWarm(n=0){if(!ui.w3d)return;loadThree();if(window.THREE){try{if(g3Init()&&!G3.fail)g3LoadModel();}catch(e){}if(G3&&(G3.M||G3.fail))return;}if(n<60)setTimeout(()=>firstWarm(n+1),500);}
+function pickHTML(){if(!ui.warm){ui.warm=1;setTimeout(firstWarm,300);}
+  const L=starters(pickSeed()),b=ui.busy,bar=(l,v)=>`<span class="rl">${l}</span><span class="track"><i style="width:${v}%;background:${barC(v)}"></i></span><b>${Math.round(v)}</b>`;
+  return `<section class="intro fintro"><h1>Pick your first golfer</h1><p class="lede">He\u2019s 15. You manage him. He tees off right away.</p></section>
+${ui.err?`<p class="under" role="alert">${esc(ui.err)}</p>`:''}
+<section class="fpick">${L.map((p,i)=>{const [t,d]=STYLE[p.arch];return `<button class="rcard fcard" data-act="fPick" data-v="${i}" ${b?'disabled':''}><div class="rtop">${avatarO(p)}<div class="rwho"><b>${esc(p.name)}</b><span>${flagHTML(p.country)}${esc(COUNTRIES[p.country]||p.country)}</span></div></div><b class="fstyle">${p.arch}</b><p class="small muted">${t}. ${d}</p><div class="rbars">${bar('Short',um(p.sk,'s'))}${bar('Irons',um(p.sk,'m'))}${bar('Long',um(p.sk,'l'))}</div><span class="btn sm primary fgo">${b&&ui.pi===i?'Signing\u2026':'Pick him'}</span></button>`;}).join('')}</section>
+<div class="row fmore"><button class="btn sm" data-act="fMore" ${b?'disabled':''}>Show me four others</button>${D.user?'':'<button class="linkbtn" data-act="go" data-v="auth">Already playing? Sign in</button>'}</div>
+<p class="muted small fmore">Free to play, no sign-up needed. By playing you agree to the <button class="linkbtn" data-act="go" data-v="terms">Terms of Use</button>.</p>`;}
+async function fPick(i){if(ui.busy)return;ui.busy=true;ui.picking=true;ui.pi=i;ui.err='';render();
+  try{if(!D.user){const r=await SB.auth.signInAnonymously({options:{data:{guest:true}}});if(r.error)throw new Error(/disabled|not enabled/i.test(r.error.message||'')?'Guest play is switched off right now. Create an account to play.':r.error.message);D.user=r.data.user;}
+    const r=await call('starter',{seed:pickSeed(),i});firstSet({step:'enter',id:r.id,ren:!!r.renamed});await load();if(D.me)tutSet(t=>{t.auto=D.me.name;});ui.view='first';window.scrollTo(0,0);}
+  catch(e){ui.err=e.message||'That didn\u2019t go through. Try again.';if(D.user&&!D.me)ui.view='join';}
+  ui.busy=false;ui.picking=false;render();}
+/* the event: twelve juniors, three holes, worked out in one go and then shown hole by hole */
+const FSTEPS=[['enter','Play'],['range','Train'],['events','Compete']];
+function fHead(k){const at=FSTEPS.findIndex(x=>x[0]===k);return `<ol class="fsteps" aria-label="Getting started">${FSTEPS.map(([,l],i)=>`<li class="${i<at?'ok':i===at?'now':''}"${i===at?' aria-current="step"':''}><i>${i<at?'\u2713':i+1}</i>${l}</li>`).join('')}</ol>`;}
+function firstTee(){const g=firstG(),rng=Math.random,used={[g.name]:1},field=[{g:{sk:g.sk,eq:{...NOEQ,x:0,...(g.eq||{})},peak:1,agg:0,fatigue:0,conf:0,carry:0},mine:true}];
+  const info=[{id:g.id,name:g.name,country:g.country,color:g.color,cos:g.cos,yr:g.yr,mine:true,managed:true}];
+  while(field.length<12){const c=rng()<.4?'US':CN[Math.floor(rng()*CN.length)],N=NAMES[c],name=N[0][Math.floor(rng()*N[0].length)]+' '+N[1][Math.floor(rng()*N[1].length)];if(used[name])continue;used[name]=1;
+    field.push({g:{sk:makeSkills(rng,47),eq:{...NOEQ,x:0},peak:1,agg:clamp(gauss()*.6,-1,1),fatigue:0,conf:0,carry:0}});info.push({id:'f'+field.length,name,country:c,color:field.length%6,yr:1+Math.floor(rng()*2)});}
+  const ev=makeEvent('first',field);ev.last=9;ev.noCut=true;const feed=[];
+  for(ev.hole=0;ev.hole<3;ev.hole++){const out=simHole(ev),p=ev.players[0],r=out.get(p);feed.push({round:0,hole:ev.hole,run:p.st.run,mood:p.st.mood,shots:r.shots});}
+  ev.players.forEach((p,i)=>{info[i].scores=[p.st.scores.slice(0,3)];info[i].sk=p.g.sk;});
+  ui.ev=null;ui.board={event:{id:'first',first:true,ci:'first',tour:'jr',name:'Welcome Classic',type:'Exhibition',rounds:1,round_min:5,status:'locked',starts_at:new Date().toISOString()},players:info,wind:[ev.wind]};
+  ui.feed=feed;ui.watch=g.id;ui.fplay=true;
+  const A=ui.anim={gid:g.id,speed:1,paused:false,live:true,cur:null,phase:'idle',feed:[],trail:[],cam:null,cardR:null};beginHole(feed[0],true);A.w=0;}
+// standings after n holes, best first, ties sharing a place
+function fRows(n){const par=COURSES.first.holes.map(h=>h.par),R=ui.board.players.map(p=>({id:p.id,name:p.name,country:p.country,mine:!!p.mine,tp:p.scores[0].slice(0,n).reduce((a,s,i)=>a+s-par[i],0)})).sort((a,b)=>a.tp-b.tp||(b.mine-a.mine));
+  R.forEach(r=>{r.pos=1+R.filter(x=>x.tp<r.tp).length;r.tie=R.filter(x=>x.tp===r.tp).length>1;});return R;}
+const fPos=r=>(r.tie?'T':'')+r.pos;
+function fBoardHTML(n,all){if(!n)return '<p class="muted small">Twelve juniors, three holes. The leaderboard appears after the first hole.</p>';const R=fRows(n),L=all?R:R.filter((r,i)=>i<5||r.mine);
+  return `<table class="tbl fboard"><thead><tr><th class="num">#</th><th>${n<3?`After ${n} hole${n>1?'s':''}`:'Final'}</th><th class="num">To par</th></tr></thead><tbody>${L.map(r=>`<tr class="${r.mine?'me':''}"><td class="num">${fPos(r)}</td><td>${flagHTML(r.country)}${esc(r.name)}</td><td class="num"><b>${fmtPar(r.tp)}</b></td></tr>`).join('')}</tbody></table>`;}
+function fPaint(){const A=ui.anim,el=document.getElementById('fBoard');if(el&&A)el.innerHTML=fBoardHTML(Math.min(3,(A.shown??-1)+1));}
+// what cost him most, from the shots he actually hit: the lesson starts there
+function fNeed(feed,g){const c={s:0,m:0,l:0},par=COURSES.first.holes;feed.forEach((x,i)=>{const h=par[x.hole];let pt=0,ch=0;x.shots.forEach((s,j)=>{if(s.k==='putt')pt++;if(s.k==='chip')ch++;if(s.k==='full'){const l=lieAt(h,s.to),tee=j===0&&h.par>3,bad={water:2,trees:1.3,sand:.8,rough:.6}[l]||0;c[tee?'l':'m']+=bad;}});if(pt>2)c.s+=1.5*(pt-2);if(ch>1)c.s+=1.2*(ch-1);});
+  const u=Object.keys(c).sort((a,b)=>c[b]-c[a])[0];return c[u]>=1.2&&ui.board.players[0].scores[0].reduce((a,x)=>a+x,0)>12?{u,why:{s:'dropped shots around the green',m:'missed too many greens with his irons',l:'got in trouble off the tee'}[u]}:{u:'sml'.split('').sort((a,b)=>um(g.sk,a)-um(g.sk,b))[0],why:''};}
+function firstDone(){if(!ui.fplay)return;ui.fplay=false;const R=fRows(3),me=R.find(r=>r.mine),need=fNeed(ui.feed,firstG());
+  firstSet({step:'result',res:{pos:me.pos,tie:me.tie,tp:me.tp,sc:ui.board.players[0].scores[0],need,rows:R.map(r=>[fPos(r),r.name,r.country,r.tp,r.mine?1:0])}});ui.anim=null;ui.watch=null;ui.board=null;ui.feed=null;render();window.scrollTo(0,0);}
+function firstEnd(){ui.watch=null;ui.anim=null;ui.board=null;ui.feed=null;ui.fplay=false;firstSet({step:'done'});go('stable');}
+const F1={
+ enter(g){return `<section class="intro fintro"><h1>Meet ${esc(g.name)}</h1><p class="lede">He\u2019s 15, he\u2019s yours, and his first event is waiting.${firstGet().ren?' (There was already a golfer with his last name, so he goes by a new one.)':''}</p></section>
+<section class="sec fev"><div class="rtop">${avatarO(g)}<div class="rwho"><b>Welcome Classic</b><span>Junior exhibition at Harbor Links</span></div></div><div class="lstats"><div><b>3</b><span>Holes: par 3, 4, 5</span></div><div><b>12</b><span>Juniors</span></div><div><b>Free</b><span>To enter</span></div></div>
+<p>Your job is to pick his events and train him. He hits the shots.</p><button class="btn primary fbig" data-act="fTee" ${ui.fwait?'disabled':''}>${ui.fwait?'Walking to the first tee\u2026':`Enter ${fName(g)} and tee off`}</button></section>`;},
+ play(g){const A=ui.anim||{};return `<section class="round fround" id="watchBox"><div>
+  <div class="holebar"><span><b id="hTitle"></b></span><span id="hMeta"></span><span class="wind"><i id="windArrow">\u2191</i><span id="windTxt"></span></span></div>
+  <canvas id="cv" aria-label="${esc(g.name)} playing the hole"></canvas>
+  <div class="ctrl">${[1,2,4].map(s=>`<button class="btn sm${(A.speed||1)===s?' on':''}" data-act="wSpeed" data-v="${s}">${s}\u00d7</button>`).join('')}<span class="sp"></span><button class="btn sm" data-act="fSkip">Skip to the finish</button></div>
+ </div><div><div class="feed" id="feed" aria-live="polite"></div><div id="fBoard"></div><div id="wcard" class="fcardt"></div></div></section>`;},
+ result(g){const r=firstGet().res,par=COURSES.first.holes.map(h=>h.par),p=ordS(r.pos),n=fName(g);
+  const head=r.pos===1?(r.tie?`${n} shares the win!`:`${n} wins it!`):r.pos<=3?`${n} is on the podium`:r.pos<=6?`A solid debut for ${n}`:`${n} has work to do`;
+  return `<section class="intro fintro"><h1>${head}</h1><p class="lede">${r.tie?'Tied for ':''}${p} of 12 at ${fmtPar(r.tp)}. ${par.map((q,i)=>`${{'-3':'Albatross','-2':'Eagle','-1':'Birdie','0':'Par','1':'Bogey','2':'Double bogey'}[r.sc[i]-q]||'A '+r.sc[i]} on the par ${q}`).join(', ')}.</p></section>
+<section class="sec fev"><p><b>${r.need.why?`He ${r.need.why}.`:r.pos===1?'Winning gets harder from here.':'His scores will come down as his skills go up.'}</b> The range is where you fix that.</p><button class="btn primary fbig" data-act="fStep" data-v="range">Take him to the range</button></section>
+<section class="sec"><h2>Final leaderboard</h2><table class="tbl fboard"><tbody>${r.rows.map(x=>`<tr class="${x[4]?'me':''}"><td class="num">${x[0]}</td><td>${flagHTML(x[2])}${esc(x[1])}</td><td class="num"><b>${fmtPar(x[3])}</b></td></tr>`).join('')}</tbody></table></section>`;},
+ range(g){const f=firstGet(),need=(f.res&&f.res.need&&f.res.need.u)||'s',A=f.gen,B=f.dril,left=g.sessions>0;
+  const gains=(o,big)=>`<ul class="fgain">${Object.entries(o.d).sort((a,b)=>b[1]-a[1]).map(([k,d])=>`<li><span>${SUBN[k]}</span><b class="${big?'big':''}">+${d.toFixed(1)}</b></li>`).join('')}</ul>`;
+  const kinds=`<div class="fkinds"><div class="${A?'ok':'now'}"><b>${A?'\u2713 ':''}Whole area</b><span>Lifts every skill in it a little</span></div><div class="${B?'ok':A?'now':''}"><b>${B?'\u2713 ':''}Focused drill</b><span>One skill, a much bigger gain</span></div></div>`;
+  let body;
+  if(!A&&left)body=`<h2>Session 1: work on a whole area</h2><p>Pick one. Every skill inside it goes up a little.</p><div class="fopts">${'smlx'.split('').map(u=>`<button class="fopt${u===need?' rec':''}" data-act="fTrain" data-v="${u}" ${ui.busy?'disabled':''}><b>${UMB[u]}</b><span>${SUB[u].length} skills \u00b7 now ${Math.round(um(g.sk,u))}</span>${u===need?'<i>He needs this</i>':''}</button>`).join('')}</div>`;
+  else if(!B&&left){const ua=ui.fArea||(A&&A.w)||need;body=`${A?`<div class="fres"><b>${UMB[A.w]}: every skill moved a little</b>${gains(A)}</div>`:''}<h2>Session 2: drill one skill</h2><p>Now put the whole session into a single skill and watch the difference.</p><div class="row ftabs">${'smlx'.split('').map(u=>`<button class="btn sm${u===ua?' on':''}" data-act="fArea" data-v="${u}">${UMB[u]}</button>`).join('')}</div><div class="fopts">${SUB[ua].slice().sort((a,b)=>g.sk[a]-g.sk[b]).map((k,i)=>`<button class="fopt${i===0?' rec':''}" data-act="fTrain" data-v="${k}" ${ui.busy?'disabled':''}><b>${SUBN[k]}</b><span>${SUBD[k]} \u00b7 now ${Math.round(g.sk[k])}</span>${i===0?'<i>His weakest here</i>':''}</button>`).join('')}</div>`;}
+  else{const mA=A?Math.max(...Object.values(A.d)):0,mB=B?Math.max(...Object.values(B.d)):0;
+    body=`<h2>That\u2019s how he gets better</h2><div class="fcmp">${A?`<div><span>Whole area</span><b>${UMB[A.w]}</b>${gains(A)}</div>`:''}${B?`<div><span>Focused drill</span><b>${UMB[areaOf(B.w)]}</b>${gains(B,1)}</div>`:''}</div>${A&&B&&mB>mA?`<p>The drill moved one skill about <b>${Math.max(2,Math.round(mB/Math.max(.05,mA)))} times</b> as far. The whole-area session touched ${Object.keys(A.d).length} skills at once. Mix them however you like.</p>`:''}
+<ul class="fnotes"><li>From tomorrow he gets <b>${S().sessions_per_day} session${S().sessions_per_day>1?'s':''} a day</b>. New ones arrive at midnight New York time.</li><li>A <b>coach</b> makes each session count for more. Book one on the Range page when you can afford the lesson fees.</li></ul><button class="btn primary fbig" data-act="fStep" data-v="events">Now the real thing</button>`;}
+  return `<section class="intro fintro"><h1>The range</h1><p class="lede">${A||B?`${fName(g)}\u2019s first day of practice.`:`${fName(g)} has two free sessions today, so try one of each kind.`}</p></section>${kinds}${ui.err?`<p class="under" role="alert">${esc(ui.err)}</p>`:''}<section class="sec fev">${body}</section>`;}
+};
+function firstHTML(){const f=firstGet(),g=firstG();if(!g){firstSet({step:'done'});return V.scout();}
+  if(f.step==='events'){firstSet({step:'done'});return V.stable();}
+  const k=ui.fplay?'play':F1[f.step]?f.step:'enter';return `${fHead(k==='play'||k==='result'?'enter':k)}${F1[k](g)}<p class="fskip"><button class="linkbtn" data-act="fQuit">Skip the introduction</button></p>`;}
+async function fTee(){if(ui.fwait||ui.fplay)return;ui.fwait=true;render();firstWarm();
+  for(let i=0;i<24&&ui.w3d&&!(G3&&(G3.M||G3.fail));i++)await new Promise(r=>setTimeout(r,250));
+  ui.fwait=false;if(ui.view!=='first')return;firstTee();render();window.scrollTo(0,0);}
+async function fTrain(what){const g=firstG(),b={...g.sk},gen=!!SUB[what];await act('train',{id:g.id,what});if(ui.err)return;const a=firstG().sk,d={};for(const k of KEYS){const x=Math.round((a[k]-b[k])*100)/100;if(x>=.05)d[k]=x;}
+  if(!Object.keys(d).length)d[gen?SUB[what][0]:what]=0;firstSet(gen?{gen:{w:what,d}}:{dril:{w:what,d}});ui.msg='';ui.fArea=null;render();window.scrollTo(0,0);}
+/* the last step sits on top of the real Events page: what's on today, with him one tap from being in it */
+function firstEventsHTML(){const g=firstG();if(!g)return '';const n=fName(g),op=e=>phase(e)==='open'&&canPlay(e,g),mineE=D.events.filter(e=>isQF(e)&&canPlay(e,g)&&inField(e,g)&&e.status!=='final'),q=mineE[0]||D.events.find(e=>isQF(e)&&op(e)),d=D.events.find(e=>isD(e)&&op(e)&&inField(e,g))||D.events.find(e=>isD(e)&&op(e)),t=D.events.find(e=>e.tour===g.tour&&phase(e)==='open'&&!e.test);
+  const btn=(e,l)=>inField(e,g)?`<span class="tag hot">He\u2019s in</span><button class="btn sm" data-act="board" data-v="${e.id}">${phase(e)==='open'?'See the field':'Watch'}</button>`:`<button class="btn sm${isQF(e)?' primary':''}" data-act="enter" data-v="${e.id}" data-g="${g.id}" ${ui.busy?'disabled':''}>${l}</button>`;
+  return `<section class="tut fworld">${fHead('events')}<h2>This is the real world</h2><p>Everyone plays in these events at the same time: other managers, their golfers and yours. Results, money and records count from here.</p>
+<div class="fway"><b>Quick-Fire</b><span>A short event every ${S().qf_every_min} minutes, all day. The best way to earn early on.${q?` Next one ${phase(q)==='open'?`closes in ${until(new Date(deadline(q)).toISOString())}`:'is under way'}. Entry ${fmt$(q.fee)}.`:' The next one opens shortly.'}</span><div class="row">${q?btn(q,`Enter ${n}`):''}</div></div>
+<div class="fway"><b>Daily special: ${fmtToday()}</b><span>${DXDESC[fmtToday()]||'A different format every day.'}${d?` Entry ${fmt$(d.fee)}, so save it until you have some cash.`:''}</span><div class="row">${d?btn(d,`Enter for ${fmt$(d.fee)}`):''}</div></div>
+<div class="fway"><b>Junior Tour, weeknights</b><span>${t?`${inField(t,g)?`${n} is already entered in the ${esc(t.name)}`:esc(t.name)}, ${when(t.starts_at)}. Juniors play free.`:`${n} is entered automatically. Juniors play free.`}</span></div>
+${ui.err?`<p class="under" role="alert">${esc(ui.err)}</p>`:''}<div class="row"><button class="btn${mineE.length?' primary':''} sm" data-act="fFin">${mineE.length?'Done, let me play':'Got it, I\u2019ll look around'}</button></div></section>`;}
+V.pick=V.join=pickHTML;V.first=firstHTML;
 async function start(){
   const {data:{session}}=await SB.auth.getSession();D.user=session?session.user:null;
-  if(!D.user){ui.view='auth';return render();}
+  if(!D.user){let seen=false;try{seen=localStorage.getItem('rr_seen')==='1';}catch(e){}ui.view=seen?'auth':'pick';return render();}
   try{await load();applyRoute();}catch(e){ui.err="Couldn't load the world. Refresh to try again.";}
   render();
 }
@@ -2609,16 +2709,17 @@ if(SB){
   SB.auth.onAuthStateChange((event,session)=>{
     if(event==='PASSWORD_RECOVERY'){ui.auth.mode='newpass';ui.view='auth';render();return;}
     const u=session?session.user:null;if(u&&D.user&&D.user.id===u.id&&(event==='USER_UPDATED'||event==='TOKEN_REFRESHED'||event==='SIGNED_IN')){D.user=u;render();return;}
+    if(ui.picking){if(u)D.user=u;return;}
     if(u&&(!D.user||D.user.id!==u.id)&&ui.auth.mode!=='newpass'){D.user=u;ui.view='loading';render();load().then(()=>{applyRoute();render();}).catch(()=>{});}
   });
   start();
   // keep things fresh: the world every 30 seconds, an open board every 5. Both pause in a hidden tab, and after
   // 10 minutes without a tap, click, key or scroll (30 for a leaderboard being watched); the page catches up on return.
   let lastAct=Date.now();const idleFor=m=>Date.now()-lastAct>m*60e3;
-  const wake=()=>{const was=idleFor(10);lastAct=Date.now();if(was&&D.user&&D.me&&!ui.busy)load(true).then(()=>{if(ui.view!=='board')keepScroll(render);}).catch(()=>{});};
+  const wake=()=>{const was=idleFor(10);lastAct=Date.now();if(was&&D.user&&D.me&&!ui.busy&&ui.view!=='first')load(true).then(()=>{if(ui.view!=='board')keepScroll(render);}).catch(()=>{});};
   ['pointerdown','keydown','wheel','touchstart','scroll'].forEach(t=>addEventListener(t,wake,{passive:true,capture:true}));
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){lastAct=Date.now()-10*60e3-1;wake();}});
-  setInterval(()=>{if(D.user&&D.me&&!ui.busy&&!['auth','join','scout','admin','news'].includes(ui.view)&&!document.hidden&&!idleFor(10)){const a=document.activeElement;if(a&&/INPUT|SELECT/.test(a.tagName))return;load(true).then(()=>{if(ui.view!=='board')render();}).catch(()=>{});}},30000);
+  setInterval(()=>{if(D.user&&D.me&&!ui.busy&&!['auth','join','pick','first','scout','admin','news'].includes(ui.view)&&!document.hidden&&!idleFor(10)){const a=document.activeElement;if(a&&/INPUT|SELECT/.test(a.tagName))return;load(true).then(()=>{if(ui.view!=='board')render();}).catch(()=>{});}},30000);
   setInterval(()=>{if(ui.view!=='board'||document.hidden||idleFor(30))return;const e=evNow();
     if(e&&isB(e)&&phase(e)!=='open'){loadMp().then(mpPoll);return;}
     if(e&&phase(e)==='open'){(Date.now()%15000<5000?loadPreview(e):Promise.resolve()).then(()=>{const a=document.activeElement;if(!(a&&a.tagName==='SELECT'))keepScroll(render);});return;}
