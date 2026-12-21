@@ -12,3 +12,4 @@
 - Database changes go through a new file in `supabase/migrations/` and are applied to Supabase project `mqqshohxbwzrgtonresb`. Run the security advisor after each one.
 - The Supabase publishable key in `js/config.js` is public by design. Never commit a secret or service-role key.
 - Test with Playwright against a local server before pushing; check phone width (390px) for horizontal overflow.
+- 3D hole view (online): `c3*` functions in `src/online.src.js`, on three.js r128 (WebGL2). The land's relief is scenery only; the game plays on the flat map and everything is lifted onto the ground by `c3H`. Tree shadows are painted once per hole; only the golfer and flag cast live shadows. `c3Pace` lowers detail on slow phones, and any error falls back to the map. Colours must go through `c3Lin`.
