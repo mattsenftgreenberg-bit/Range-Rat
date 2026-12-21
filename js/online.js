@@ -1076,21 +1076,38 @@ function proAt(K,t,i0){let i=0;while(i<K.length-2&&t>K[i+1][0])i++;const a=K[Mat
 // a longer putt gets a longer stroke: everything is measured from the pose at the ball
 const proLen=(K,t,i0,m)=>{const v=proAt(K,t,i0);if(m===1)return v;const z=proAt(K,0,i0);return v.map((x,i)=>z[i]+(x-z[i])*m);};
 const PROB=['Hips','Spine','Spine1','Spine2','Neck','Head'].concat(...['Left','Right'].map(s=>['Shoulder','Arm','ForeArm','Hand','UpLeg','Leg','Foot','ToeBase'].map(b=>s+b)));
-function g3Pro(t,S,R,M,m=1){const T3=G3.T3,V=(x,y,z)=>new T3.Vector3(x,y,z),D=Math.PI/180,rs=M.rest,QX=(x)=>new T3.Quaternion().setFromAxisAngle(V(1,0,0),x*D),QY=x=>new T3.Quaternion().setFromAxisAngle(V(0,1,0),x*D),QZ=x=>new T3.Quaternion().setFromAxisAngle(V(0,0,1),x*D);
+/* every golfer has a swing of his own, fixed by who he is: how quick he is back and through, a pause at the top, how far he turns
+   and hinges, how upright he swings, how wide he stands, and whether he holds off the finish with an iron. Looks only. Older men
+   turn less and swing more easily. At the ball it all comes back to the same place, so contact is never affected. */
+const PROST={};
+function proStyle(who){const id=String(who&&who.id||''),yr=+(who&&who.yr)||0,key=id+'|'+yr;if(PROST[key])return PROST[key];let h=2166136261;for(let i=0;i<id.length;i++)h=Math.imul(h^id.charCodeAt(i),16777619);
+  const r=()=>{h=Math.imul(h^(h>>>15),2246822507);h=Math.imul(h^(h>>>13),3266489909);h^=h>>>16;return (h>>>0)/4294967296;},wide=()=>{const v=r()*2-1;return Math.sign(v)*Math.pow(Math.abs(v),.5);};// leans toward the ends of the range, so the differences show
+  const old=yr?c3Smooth(40,60,ageOf(yr)):0,q=wide(),len=wide(),st={back:1+.19*q-.07*old,down:1+.05*q+.03*wide()-.05*old,pause:r()<.28?.05+.09*r():0,turn:(len>0?10:23)*len-6*old,hinge:(len>0?14:40)*(len*.75+wide()*.25)-6*old,plane:8*wide(),stance:1+.13*wide(),hold:r()<.3,putt:1+.16*wide(),easy:q};
+  if(!id)Object.assign(st,{back:1,down:1,pause:0,turn:0,hinge:0,plane:0,stance:1,hold:false,putt:1});return PROST[key]=st;}
+// his own timing: real seconds from impact in, the matching moment of the motion out. Impact is always at 0
+function proTime(t,S,st,kind,room){const [t0,tp]=S.tm||[-1.13,-.3];if(t>=0){if(!st.hold||!/^(iron|wedge)$/.test(kind))return t;const a=.13,L=.115;return t<a?t:a+L*(1-Math.exp(-(t-a)/L));}
+  const putt=kind==='putt',dn=putt?1+(st.down-1)*.5:st.down,D=-tp/dn;if(t>-D)return t*dn;const span=tp-t0,ps=putt?0:Math.min(st.pause,Math.max(0,room-D-span/1.25)),bk=Math.max(putt?st.putt:st.back,span/Math.max(.05,room-D-ps));
+  return t>-D-ps?tp:tp+(t+D+ps)*bk;}
+function g3Pro(t,S,R,M,m=1,st=null,kind=''){const T3=G3.T3,V=(x,y,z)=>new T3.Vector3(x,y,z),D=Math.PI/180,rs=M.rest,QX=(x)=>new T3.Quaternion().setFromAxisAngle(V(1,0,0),x*D),QY=x=>new T3.Quaternion().setFromAxisAngle(V(0,1,0),x*D),QZ=x=>new T3.Quaternion().setFromAxisAngle(V(0,0,1),x*D);
   
   const W={},par={},set=(n,q)=>{const b=M.B(n),w=q.clone().multiply(rs[n].q),p=par[n]||b.parent.getWorldQuaternion(new T3.Quaternion());b.quaternion.copy(p.clone().invert().multiply(w));W[n]=w;return w;},pos=n=>M.B(n).getWorldPosition(V(0,0,0));
   const chain=(n,q,p)=>{par[n]=W[p];set(n,q);},turn=(y,b,l)=>QX(b).multiply(QZ(l)).multiply(QY(y)),basis=(d,f)=>{const a=d.clone().normalize(),c=a.clone().cross(f).normalize(),e=c.clone().cross(a);return new T3.Quaternion().setFromRotationMatrix(new T3.Matrix4().makeBasis(a,e,c));};
-  const [hx,hy,hz,py,pb,pl,cy,cb,cl,ny,nb,nl]=proLen(S.body,t,undefined,m),qp=turn(py,pb,pl),qc=turn(cy,cb,cl),qh=turn(ny,nb,nl);
+  // his own length of swing: nothing at address or impact, most at the top
+  const [s0,tp]=S.tm||[-1.13,-.3],full=/^(driver|wood|iron|wedge)$/.test(kind),sw=st&&kind!=='putt'?c3Smooth(s0+.12,tp-.04,t)*(1-c3Smooth(tp+.03,-.055,t))*(full?1:.45):0,xT=sw?st.turn*sw:0,xH=sw?st.hinge*sw*(kind==='driver'||kind==='wood'||st.hinge<0?1:1.3):0,xP=sw?st.plane*sw:0;
+  const bv=proLen(S.body,t,undefined,m);if(xT){bv[6]-=xT;bv[3]-=xT*.35;}const [hx,hy,hz,py,pb,pl,cy,cb,cl,ny,nb,nl]=bv,qp=turn(py,pb,pl),qc=turn(cy,cb,cl),qh=turn(ny,nb,nl);
   // hips, spine and head
   const H=M.B('Hips');H.position.copy(H.parent.worldToLocal(V(hx,hy,hz)));set('Hips',qp);[['Spine',.2,'Hips'],['Spine1',.6,'Spine'],['Spine2',1,'Spine1']].forEach(([n,k,p])=>chain(n,qp.clone().slerp(qc,k),p));chain('Neck',qc.clone().slerp(qh,.45),'Spine2');chain('Head',qh,'Neck');M.root.updateMatrixWorld(true);
   // two joints between a and c: returns the turn for each bone, the middle joint pushed toward `pole`
   const two=(a,c,l1,l2,pole,rd1,rd2,rp)=>{const ac=c.clone().sub(a),d=Math.min(ac.length(),(l1+l2)*.9995),u=ac.normalize(),x=(l1*l1-l2*l2+d*d)/(2*d),h=Math.sqrt(Math.max(0,l1*l1-x*x)),p=pole.clone().addScaledVector(u,-pole.dot(u)).normalize(),m=a.clone().addScaledVector(u,x).addScaledVector(p,h),e=a.clone().addScaledVector(u,d),d1=m.clone().sub(a),d2=e.clone().sub(m);return {q1:basis(d1,p).multiply(basis(rd1,rp).invert()),q2:basis(d2,p).multiply(basis(rd2,rp).invert()),end:e,d2:d2.normalize(),p};};
   // legs: the feet stay where they were put; the trail foot rolls up onto its toe
-  const [lift,tf,lf]=proAt(S.feet,t);for(const sd of ['Left','Right']){const k=sd==='Left'?1:-1,r=n=>rs[sd+n].p,out=sd==='Left'?18+lf:-6+tf,yq=QY(out),toe=V(k*S.stance,0,0).add(r('ToeBase').clone().sub(r('Foot')).applyQuaternion(yq)).add(V(0,r('Foot').y-.02,-.075)),fq=yq.clone().multiply(QX(sd==='Right'?Math.max(0,lift):0));
+  const [lift,tf,lf]=proAt(S.feet,t);for(const sd of ['Left','Right']){const k=sd==='Left'?1:-1,r=n=>rs[sd+n].p,out=sd==='Left'?18+lf:-6+tf,yq=QY(out),toe=V(k*S.stance*(st&&kind!=='putt'?st.stance:1),0,0).add(r('ToeBase').clone().sub(r('Foot')).applyQuaternion(yq)).add(V(0,r('Foot').y-.02,-.075)),fq=yq.clone().multiply(QX(sd==='Right'?Math.max(0,lift):0));
     if(sd==='Right'){toe.x+=.035*c3Smooth(10,70,lift);toe.z+=.0*lift;}const ank=toe.clone().add(r('Foot').clone().sub(r('ToeBase')).applyQuaternion(fq)),a=pos(sd+'UpLeg'),l1=r('UpLeg').distanceTo(r('Leg')),l2=r('Leg').distanceTo(r('Foot')),fw=V(0,0,1).applyQuaternion(yq.clone().slerp(QY(py),.4)).add(V(sd==='Left'?.10:.05,0,0)),o=two(a,ank,l1,l2,fw,r('Leg').clone().sub(r('UpLeg')),r('Foot').clone().sub(r('Leg')),V(0,0,1));
     chain(sd+'UpLeg',o.q1,'Hips');chain(sd+'Leg',o.q2,sd+'UpLeg');chain(sd+'Foot',fq,sd+'Leg');chain(sd+'ToeBase',sd==='Right'?yq:fq,sd+'Foot');}
   // the club
   const grip=V(...proLen(S.club,t,1,m)),dir=V(...proLen(S.club,t,2,m)).normalize(),face=V(...proLen(S.club,t,3,m));face.addScaledVector(dir,-face.dot(dir)).normalize();
+  if(sw){// arms, hands and club go round with the chest, then the wrists hinge a little more or less
+    const pv=pos('Spine2'),ax=V(0,1,0).applyQuaternion(QX(cb).multiply(QZ(cl))),q=new T3.Quaternion().setFromAxisAngle(V(1,0,0),-xP*D).multiply(new T3.Quaternion().setFromAxisAngle(ax,-xT*D));grip.sub(pv).applyQuaternion(q).add(pv);dir.applyQuaternion(q);face.applyQuaternion(q);
+    const d1=V(...proAt(S.club,tp-.2,2)),d2=V(...proAt(S.club,tp,2)),hq2=new T3.Quaternion().setFromAxisAngle(d1.cross(d2).normalize(),xH*D);dir.applyQuaternion(hq2);face.applyQuaternion(hq2);}
   // shoulders ride with the chest and reach a little; then arms and hands onto the grip
   const gp={Left:grip.clone().addScaledVector(dir,-.048),Right:grip.clone().addScaledVector(dir,.03)},hq={},wr={};
   const seat=(sd,roll)=>{const k=sd==='Left'?-1:1,gr=PROG[sd],ra=V(-k*Math.sin(gr[0]),0,Math.cos(gr[0])),pn=face.clone().multiplyScalar(sd==='Left'?-1:1).applyAxisAngle(dir,gr[1]+roll);hq[sd]=basis(dir,pn).multiply(basis(ra,V(0,-1,0)).invert());wr[sd]=gp[sd].clone().sub(M.palm[sd].at.clone().applyQuaternion(rs[sd+'Hand'].q).applyQuaternion(hq[sd]));};seat('Left',0);seat('Right',0);
@@ -1101,7 +1118,7 @@ function g3Pro(t,S,R,M,m=1){const T3=G3.T3,V=(x,y,z)=>new T3.Vector3(x,y,z),D=Ma
     // the hand settles round the grip toward the forearm, so neither wrist is forced
     seat(sd,0);const f=V(k,0,0).applyQuaternion(hq[sd]);f.addScaledVector(dir,-f.dot(dir)).normalize();
     for(let j=0;j<4;j++){const e=o.d2.clone();e.addScaledVector(dir,-e.dot(dir));const y=f.clone().cross(e).dot(dir),x=f.dot(e),z=PROL*y/Math.sqrt(x*x+y*y+.02);roll+=(z-roll)*.7;seat(sd,roll);o=arm();}
-    M.proErr[sd]=+o.end.distanceTo(wr[sd]).toFixed(3);
+    M.proErr[sd]=+o.end.distanceTo(wr[sd]).toFixed(3);if(sw&&sd==='Left'){const e=o.end.clone().sub(wr.Left);grip.add(e);gp.Right.add(e);seat('Right',0);M.proErr.Left=0;}
     chain(sd+'Arm',o.q1,sd+'Shoulder');
     // the forearm turns with the hand, as it does in life, so the wrist only has to hinge
     const rel=hq[sd].clone().multiply(o.q2.clone().invert()),pr=o.d2,tw=new T3.Quaternion(pr.x*(rel.x*pr.x+rel.y*pr.y+rel.z*pr.z),pr.y*(rel.x*pr.x+rel.y*pr.y+rel.z*pr.z),pr.z*(rel.x*pr.x+rel.y*pr.y+rel.z*pr.z),rel.w).normalize();if(tw.w<0){tw.x*=-1;tw.y*=-1;tw.z*=-1;tw.w*=-1;}
@@ -1123,9 +1140,9 @@ function g3PoseModel(T,k,sh,col,who,ms){const g=G3,M=g.M,T3=g.T3,P=g.P;
   const type=k==='putt'?'putter':k==='chip'?'wedge':/^Driver/i.test(sh.text||'')?'driver':isWood(sh)?'wood':/wedge|^PW|^SW|^LW|^GW/i.test(sh.text||'')?'wedge':'iron';
   M.clubs=M.clubs||{};const club=M.clubs[type]||(M.clubs[type]=g3Club(type));
   Object.values(M.clubs).forEach(x=>{x.visible=x===club;});P.shaft.visible=P.clubHead.visible=false;
-  const S=PRO[proKind(sh,k,type)],m=k==='putt'?proAmp(sh):1;{
-    const sw=swingMs(sh)/1000,tm=S.tm||[-1.13,-.3,.6],tt=ms!=null?ms/1000-sw:T<=.58?tm[0]+(tm[1]-tm[0])*T/.58:T<=.75?tm[1]*(1-(T-.58)/.17):(T-.75)/.25*tm[2];
-    M.root.rotation.set(0,0,0);M.root.position.set(0,0,0);M.root.updateMatrixWorld(true);if(ms!=null)T=tt<0?.74:.75+.25*Math.min(1,tt/tm[2]);const R=G3CLUB[type].L-.09,o=g3Pro(tt,S,R,M,m),im=proAt(S.club,0,1),id=proAt(S.club,0,2),il=Math.hypot(...id);
+  const kind=proKind(sh,k,type),S=PRO[kind],m=k==='putt'?proAmp(sh):1,st=proStyle(who);{
+    const sw=swingMs(sh)/1000,tm=S.tm||[-1.13,-.3,.6],tt=ms!=null?proTime(ms/1000-sw,S,st,kind,sw-.01):T<=.58?tm[0]+(tm[1]-tm[0])*T/.58:T<=.75?tm[1]*(1-(T-.58)/.17):(T-.75)/.25*tm[2];
+    M.root.rotation.set(0,0,0);M.root.position.set(0,0,0);M.root.updateMatrixWorld(true);if(ms!=null)T=ms/1000<sw?.74:.75+.25*Math.min(1,tt/tm[2]);const R=G3CLUB[type].L-.09,o=g3Pro(tt,S,R,M,m,st,kind),im=proAt(S.club,0,1),id=proAt(S.club,0,2),il=Math.hypot(...id);
     M.shirt.forEach(mt=>mt.color.copy(c3Lin(col)));g3Tint(who);const Y=o.dir.clone().negate(),X=o.face,Z=X.clone().cross(Y);club.quaternion.setFromRotationMatrix(new T3.Matrix4().makeBasis(X,Y,Z));club.position.copy(o.grip).addScaledVector(o.dir,R);
     const ball=new T3.Vector3(im[0]+id[0]/il*R+(type==='driver'?.052:type==='putter'?.031:.045),type==='driver'?.05:.0215,im[2]+id[2]/il*R+(type==='driver'?0:type==='putter'?.012:.030));return g3PoseEnd(T,k,type,ball,rp,rq,{ball});}}
 // render the 3D swing into a panel; returns false if 3D isn't available (the flat drawing is used instead)
