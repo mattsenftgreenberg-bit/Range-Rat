@@ -976,7 +976,7 @@ function g3Dress(m,U,shirt,shorts){const T3=G3.T3,V=(x,y,z)=>new T3.Vector3(x,y,
     const bt=new T3.Mesh(new T3.SphereGeometry(.008,10,8),std('#ffffff'));bt.material=capM.clone();bt.material.vertexColors=false;bt.position.y=ry;bt.scale.y=.5;cap.add(bt);capM.userData.btn=bt.material;cap.position.set(0,1.693,.01);cap.rotation.x=-.12;cap.scale.set(.985,.94,.97);m.add(cap);cap.updateMatrixWorld(true);get('Head').attach(cap);}
   // --- the hands: closed round a grip about as thick as a thumb ---
   const fing=[],palm={};for(const sd of ['Left','Right']){const k=sd==='Left'?-1:1,ax=V(0,0,k);const H=get(sd+'Hand'),iq=H.getWorldQuaternion(new T3.Quaternion()).invert(),hp=H.getWorldPosition(V(0,0,0)),k1=get(sd+'HandMiddle1').getWorldPosition(V(0,0,0));palm[sd]={axis:V(-k*Math.sin(.38),0,Math.cos(.38)).applyQuaternion(iq).normalize(),at:k1.sub(hp).add(V(-k*.011,-.0235,0)).applyQuaternion(iq)};}
-  return {capM,fing,palm};}
+  const rest={};PROB.forEach(n=>{const b=get(n);rest[n]={q:b.getWorldQuaternion(new T3.Quaternion()),p:b.getWorldPosition(V(0,0,0))};});return {capM,fing,palm,rest};}
 function g3LoadModel(){const g=G3;if(!g||g.fail||g.M||g.mLoading)return;const T3=g.T3;
   if(!T3.GLTFLoader){if(!g.ldr){g.ldr=1;const s=document.createElement('script');s.src='vendor/GLTFLoader-r128.js';s.onload=()=>g3LoadModel();s.onerror=()=>{g.mLoading=true;};document.head.appendChild(s);}return;}
   g.mLoading=true;const L=new T3.GLTFLoader(),get=f=>new Promise((ok,no)=>L.load('models/'+f+'.glb',ok,undefined,no));
@@ -985,8 +985,8 @@ function g3LoadModel(){const g=G3;if(!g||g.fail||g.M||g.mLoading)return;const T3
     const D3=g3Dress(m,U,shirt,shorts),capM=D3.capM;
     const mix=new T3.AnimationMixer(m),clips={};
     Object.keys(G3M).forEach((n,i)=>{const a=mix.clipAction(an[i].animations[0]);a.play();a.enabled=false;clips[n]=a;});
-    g.M={root,rig,m,mix,clips,shirt,shorts,capM,U,fing:D3.fing,palm:D3.palm,B:n=>m.getObjectByName('mixamorig'+n),cal:{}};}).catch(()=>{});}
-function g3At(n,t){const M=G3.M;
+    g.M={root,rig,m,mix,clips,shirt,shorts,capM,U,fing:D3.fing,palm:D3.palm,rest:D3.rest,B:n=>m.getObjectByName('mixamorig'+n),cal:{}};}).catch(()=>{});}
+function g3At(n,t){const M=G3.M;if(M.proOn){M.proOn.forEach(([b,q,p])=>{b.quaternion.copy(q);b.position.copy(p);});M.proOn=null;}
   // undo last frame's arm adjustments first: the mixer only rewrites a bone when its animated value changes, so they would otherwise pile up
   if(M.ik){M.ik.forEach(([b,q])=>b.quaternion.copy(q));M.ik=null;}M.gk={Putt:.015,Chip:.035,Drive:.055}[n];Object.keys(M.clips).forEach(x=>{M.clips[x].enabled=x===n;});M.clips[n].time=t;M.mix.update(0);M.fing.forEach(([b,q])=>b.quaternion.copy(q));M.root.updateMatrixWorld(true);}
 // the grip: between the two hands, a little along the fingers
@@ -1020,16 +1020,81 @@ function g3Hold(sd,pt,dir){const M=G3.M,T3=G3.T3,H=M.B(sd+'Hand'),pl=M.palm[sd];
   for(let it=0;it<8;it++)for(const bn of it<4?['ForeArm','Arm','Shoulder']:['ForeArm','Arm']){const b=M.B(sd+bn),bp=b.getWorldPosition(new T3.Vector3()),v1=H.getWorldPosition(new T3.Vector3()).sub(bp).normalize(),v2=wr.clone().sub(bp).normalize();if(v1.dot(v2)>.999995)continue;
     const q=new T3.Quaternion().setFromUnitVectors(v1,v2);if(bn==='Shoulder')q.slerp(new T3.Quaternion(),.6);const wq=b.getWorldQuaternion(new T3.Quaternion()),pq=b.parent.getWorldQuaternion(new T3.Quaternion());b.quaternion.copy(pq.invert().multiply(q.multiply(wq)));b.updateMatrixWorld(true);}
   H.quaternion.copy(H.parent.getWorldQuaternion(new T3.Quaternion()).invert().multiply(Q));H.updateMatrixWorld(true);return H.getWorldPosition(new T3.Vector3()).sub(wr);}
+/* ---------- the swing, built rather than recorded ----------
+   Every joint is placed from golf positions: where the hips and chest have turned to, where the hands are, which way the shaft
+   and clubface point. The timing and the path of the hands and club were measured from a real driver swing filmed at 30 frames
+   a second (backswing 25 frames, downswing 9). x is toward the target, y up, z toward the ball; angles in degrees; time in
+   seconds from impact. Turn: minus is away from the target. */
+const PROL=.65,PROG={Left:[.42,-.7],Right:[.38,0]}; // how each hand sits: the grip's slant across the palm, and how far the hand is turned round it
+const PRO={driver:{
+  // time, hands [x,y,z], shaft direction (grip to head), clubface direction
+  club:[[-1.20,[-0.079,0.731,0.291],[.075,-.66,.75],[1,0,0]],[-1.13,[-0.079,0.731,0.291],[.075,-.66,.75],[1,0,0]],[-.97,[-0.181,0.747,0.281],[-.22,-.655,.72],[.97,0,.25]],[-.87,[-0.283,0.781,0.248],[-.60,-.60,.53],[.78,-.1,.62]],[-.80,[-0.449,0.87,0.198],[-.96,-.22,.10],[.1,-.1,1]],[-.767,[-0.482,0.897,0.176],[-.98,.08,-.18],[-.15,-.1,1]],[-.70,[-0.54,1.066,0.099],[-.55,.60,-.58],[-.55,.2,.80]],[-.60,[-0.542,1.301,-0.025],[-.12,.80,-.59],[-.55,.45,.70]],
+    [-.50,[-0.413,1.527,-0.131],[.32,.86,-.38],[-.45,.45,.75]],[-.433,[-0.272,1.603,-0.141],[.80,.58,-.10],[-.30,.50,.80]],[-.367,[-0.161,1.61,-0.109],[.97,.12,.17],[-.10,.65,.75]],[-.30,[-0.123,1.599,-0.084],[.95,-.10,.27],[.02,.70,.70]],[-.20,[-0.196,1.554,-0.08],[.95,.18,.18],[-.15,.65,.74]],[-.167,[-0.305,1.489,-0.075],[.83,.54,-.06],[-.32,.55,.78]],[-.133,[-0.443,1.341,-0.008],[.28,.86,-.42],[-.50,.45,.74]],[-.10,[-0.452,1.118,0.13],[-.18,.76,-.62],[-.55,.35,.76]],
+    [-.067,[-0.319,0.932,0.273],[-.62,.38,-.68],[-.45,.1,.88]],[-.033,[-0.098,0.803,0.377],[-.88,-.42,.10],[.25,-.1,.96]],[0,[0.046,0.796,0.366],[-.005,-.70,.71],[1,0,0]],[.033,[0.154,0.82,0.333],[.62,-.54,.56],[.72,.1,-.70]],[.067,[0.354,0.911,0.352],[.96,-.08,.22],[.15,.2,-.97]],[.10,[.565,1.17,.255],[.90,.38,-.12],[-.25,.35,-.90]],[.133,[.54,1.45,.15],[.55,.72,-.42],[-.50,.15,-.85]],[.20,[0.33,1.68,0.02],[-.02,.90,-.44],[-.75,-.2,-.62]],[.267,[0.17,1.74,0.02],[-.62,.60,-.28],[-.55,-.60,-.55]],
+    [.35,[0.09,1.7,0],[-.88,-.06,.12],[-.05,-.75,-.65]],[.45,[0.07,1.65,-0.02],[-.76,-.52,.32],[.15,-.75,-.62]],[.60,[0.07,1.61,-0.03],[-.72,-.58,.34],[.15,-.72,-.65]],[1.6,[0.08,1.56,-0.02],[-.70,-.60,.36],[.15,-.72,-.65]]],
+  // time, hips [x,y,z] turn, bend, lean | chest turn, bend, lean | head turn, bend, lean
+  body:[[-1.20,0,.862,-.075,0,20,1,2,38,9,0,38,5],[-1.13,0,.862,-.075,0,20,1,2,38,9,0,38,5],[-.87,-.012,.861,-.07,-9,20,1,-28,37,6,-3,38,4],[-.70,-.018,.859,-.06,-24,19,0,-62,34,1,-9,36,2],[-.50,-.015,.857,-.05,-38,18,-1,-86,33,-1,-15,36,1],[-.36,.0,.855,-.045,-43,18,-1,-95,33,-1,-18,36,2],[-.28,.018,.853,-.045,-38,19,0,-95,33,1,-19,36,4],[-.20,.045,.850,-.045,-22,19,2,-84,34,5,-19,36,7],[-.133,.065,.856,-.045,0,18,4,-58,34,9,-17,36,10],[-.067,.080,.872,-.045,24,14,5,-24,36,16,-13,38,14],[0,.092,.888,-.035,40,9,5,10,36,20,-8,38,16],
+    [.067,.10,.894,-.02,53,7,4,38,34,17,-2,38,16],[.133,.108,.898,-.005,66,6,3,62,32,12,8,36,13],[.20,.115,.902,.01,77,5,2,82,28,12,30,31,11],[.30,.125,.905,.02,87,4,1,103,21,7,60,21,7],[.45,.13,.905,.025,93,3,1,118,14,4,82,10,3],[.60,.132,.905,.025,94,2,0,120,11,3,86,7,2],[1.6,.132,.905,.025,92,2,0,114,9,2,86,5,1]],
+  // time, trail heel lift, trail foot turn, lead foot turn
+  feet:[[-1.2,0,0,0],[-.2,0,0,0],[-.10,3,2,0],[-.033,10,5,0],[0,15,8,0],[.067,25,16,0],[.133,36,28,2],[.25,54,48,6],[.45,72,66,10],[.7,76,70,10],[1.6,76,70,10]],
+  stance:.235,ballX:.115}};
+// a smooth curve through keys at uneven times
+function proAt(K,t,i0){let i=0;while(i<K.length-2&&t>K[i+1][0])i++;const a=K[Math.max(0,i-1)],b=K[i],c=K[i+1],d=K[Math.min(K.length-1,i+2)],h=c[0]-b[0]||1,u=Math.max(0,Math.min(1,(t-b[0])/h)),u2=u*u,u3=u2*u,f=(A,B,C,D2)=>{const m1=a===b?0:((C-B)/h*(b[0]-a[0])+(B-A)/(b[0]-a[0])*h)/(c[0]-a[0]),m2=d===c?0:((D2-C)/(d[0]-c[0])*h+(C-B)/h*(d[0]-c[0]))/(d[0]-b[0]);return (2*u3-3*u2+1)*B+(u3-2*u2+u)*h*m1+(-2*u3+3*u2)*C+(u3-u2)*h*m2;};
+  return i0===undefined?b.slice(1).map((_,j)=>f(a[j+1],b[j+1],c[j+1],d[j+1])):b[i0].map((_,j)=>f(a[i0][j],b[i0][j],c[i0][j],d[i0][j]));}
+const PROB=['Hips','Spine','Spine1','Spine2','Neck','Head'].concat(...['Left','Right'].map(s=>['Shoulder','Arm','ForeArm','Hand','UpLeg','Leg','Foot','ToeBase'].map(b=>s+b)));
+function g3Pro(t,S,R,M){const T3=G3.T3,V=(x,y,z)=>new T3.Vector3(x,y,z),D=Math.PI/180,rs=M.rest,QX=(x)=>new T3.Quaternion().setFromAxisAngle(V(1,0,0),x*D),QY=x=>new T3.Quaternion().setFromAxisAngle(V(0,1,0),x*D),QZ=x=>new T3.Quaternion().setFromAxisAngle(V(0,0,1),x*D);
+  if(!M.proOn){M.proOn=PROB.map(n=>[M.B(n),M.B(n).quaternion.clone(),M.B(n).position.clone()]);}
+  const W={},par={},set=(n,q)=>{const b=M.B(n),w=q.clone().multiply(rs[n].q),p=par[n]||b.parent.getWorldQuaternion(new T3.Quaternion());b.quaternion.copy(p.clone().invert().multiply(w));W[n]=w;return w;},pos=n=>M.B(n).getWorldPosition(V(0,0,0));
+  const chain=(n,q,p)=>{par[n]=W[p];set(n,q);},turn=(y,b,l)=>QX(b).multiply(QZ(l)).multiply(QY(y)),basis=(d,f)=>{const a=d.clone().normalize(),c=a.clone().cross(f).normalize(),e=c.clone().cross(a);return new T3.Quaternion().setFromRotationMatrix(new T3.Matrix4().makeBasis(a,e,c));};
+  const [hx,hy,hz,py,pb,pl,cy,cb,cl,ny,nb,nl]=proAt(S.body,t),qp=turn(py,pb,pl),qc=turn(cy,cb,cl),qh=turn(ny,nb,nl);
+  // hips, spine and head
+  const H=M.B('Hips');H.position.copy(H.parent.worldToLocal(V(hx,hy,hz)));set('Hips',qp);[['Spine',.2,'Hips'],['Spine1',.6,'Spine'],['Spine2',1,'Spine1']].forEach(([n,k,p])=>chain(n,qp.clone().slerp(qc,k),p));chain('Neck',qc.clone().slerp(qh,.45),'Spine2');chain('Head',qh,'Neck');M.root.updateMatrixWorld(true);
+  // two joints between a and c: returns the turn for each bone, the middle joint pushed toward `pole`
+  const two=(a,c,l1,l2,pole,rd1,rd2,rp)=>{const ac=c.clone().sub(a),d=Math.min(ac.length(),(l1+l2)*.9995),u=ac.normalize(),x=(l1*l1-l2*l2+d*d)/(2*d),h=Math.sqrt(Math.max(0,l1*l1-x*x)),p=pole.clone().addScaledVector(u,-pole.dot(u)).normalize(),m=a.clone().addScaledVector(u,x).addScaledVector(p,h),e=a.clone().addScaledVector(u,d),d1=m.clone().sub(a),d2=e.clone().sub(m);return {q1:basis(d1,p).multiply(basis(rd1,rp).invert()),q2:basis(d2,p).multiply(basis(rd2,rp).invert()),end:e,d2:d2.normalize(),p};};
+  // legs: the feet stay where they were put; the trail foot rolls up onto its toe
+  const [lift,tf,lf]=proAt(S.feet,t);for(const sd of ['Left','Right']){const k=sd==='Left'?1:-1,r=n=>rs[sd+n].p,out=sd==='Left'?18+lf:-6+tf,yq=QY(out),toe=V(k*S.stance,0,0).add(r('ToeBase').clone().sub(r('Foot')).applyQuaternion(yq)).add(V(0,r('Foot').y-.02,-.075)),fq=yq.clone().multiply(QX(sd==='Right'?Math.max(0,lift):0));
+    if(sd==='Right'){toe.x+=.035*c3Smooth(10,70,lift);toe.z+=.0*lift;}const ank=toe.clone().add(r('Foot').clone().sub(r('ToeBase')).applyQuaternion(fq)),a=pos(sd+'UpLeg'),l1=r('UpLeg').distanceTo(r('Leg')),l2=r('Leg').distanceTo(r('Foot')),fw=V(0,0,1).applyQuaternion(yq.clone().slerp(QY(py),.4)).add(V(sd==='Left'?.10:.05,0,0)),o=two(a,ank,l1,l2,fw,r('Leg').clone().sub(r('UpLeg')),r('Foot').clone().sub(r('Leg')),V(0,0,1));
+    chain(sd+'UpLeg',o.q1,'Hips');chain(sd+'Leg',o.q2,sd+'UpLeg');chain(sd+'Foot',fq,sd+'Leg');chain(sd+'ToeBase',sd==='Right'?yq:fq,sd+'Foot');}
+  // the club
+  const grip=V(...proAt(S.club,t,1)),dir=V(...proAt(S.club,t,2)).normalize(),face=V(...proAt(S.club,t,3));face.addScaledVector(dir,-face.dot(dir)).normalize();
+  // shoulders ride with the chest and reach a little; then arms and hands onto the grip
+  const gp={Left:grip.clone().addScaledVector(dir,-.048),Right:grip.clone().addScaledVector(dir,.03)},hq={},wr={};
+  const seat=(sd,roll)=>{const k=sd==='Left'?-1:1,gr=PROG[sd],ra=V(-k*Math.sin(gr[0]),0,Math.cos(gr[0])),pn=face.clone().multiplyScalar(sd==='Left'?-1:1).applyAxisAngle(dir,gr[1]+roll);hq[sd]=basis(dir,pn).multiply(basis(ra,V(0,-1,0)).invert());wr[sd]=gp[sd].clone().sub(M.palm[sd].at.clone().applyQuaternion(rs[sd+'Hand'].q).applyQuaternion(hq[sd]));};seat('Left',0);seat('Right',0);
+  const lens=['Left','Right'].map(sd=>[rs[sd+'Arm'].p.distanceTo(rs[sd+'ForeArm'].p),rs[sd+'ForeArm'].p.distanceTo(rs[sd+'Hand'].p)]);M.proErr={};
+  ['Left','Right'].forEach((sd,i)=>{const k=sd==='Left'?1:-1;let qs=qc.clone();chain(sd+'Shoulder',qs,'Spine2');M.B(sd+'Shoulder').updateMatrixWorld(true);const sh=pos(sd+'Shoulder');let a=pos(sd+'Arm');const L=lens[i][0]+lens[i][1],need=a.distanceTo(wr[sd])-L*.985;
+    if(need>0||1){const w=wr[sd].clone().sub(sh).normalize(),v=a.clone().sub(sh).normalize(),q=new T3.Quaternion().setFromUnitVectors(v,w),g=Math.max(sd==='Left'?.10*(1-c3Smooth(-.03,.05,t)):.10,Math.min(sd==='Left'?.42:.42+.22*c3Smooth(-.04,.04,t),.10+need*3.2));qs=new T3.Quaternion().slerp(q,g).multiply(qc);chain(sd+'Shoulder',qs,'Spine2');M.B(sd+'Shoulder').updateMatrixWorld(true);a=pos(sd+'Arm');}
+    const thr=c3Smooth(.05,.4,t),pole=(sd==='Left'?V(.55-.5*thr,-.8,-.35):V(-.25,-1,-.25)).applyQuaternion(qc).normalize(),arm=()=>two(a,wr[sd],lens[i][0],lens[i][1],pole,rs[sd+'ForeArm'].p.clone().sub(rs[sd+'Arm'].p),rs[sd+'Hand'].p.clone().sub(rs[sd+'ForeArm'].p),V(0,0,-1));let o=arm(),roll=0;
+    // the hand settles round the grip toward the forearm, so neither wrist is forced
+    seat(sd,0);const f=V(k,0,0).applyQuaternion(hq[sd]);f.addScaledVector(dir,-f.dot(dir)).normalize();
+    for(let j=0;j<4;j++){const e=o.d2.clone();e.addScaledVector(dir,-e.dot(dir));const y=f.clone().cross(e).dot(dir),x=f.dot(e),z=PROL*y/Math.sqrt(x*x+y*y+.02);roll+=(z-roll)*.7;seat(sd,roll);o=arm();}
+    M.proErr[sd]=+o.end.distanceTo(wr[sd]).toFixed(3);M.proV=M.proV||{};M.proV[sd]=o.end.clone().sub(wr[sd]).toArray();M.proX=M.proX||{};M.proX[sd]=wr[sd].clone().sub(a).normalize().multiplyScalar((lens[i][0]+lens[i][1])*.9965-wr[sd].distanceTo(a)).toArray();
+    chain(sd+'Arm',o.q1,sd+'Shoulder');
+    // the forearm turns with the hand, as it does in life, so the wrist only has to hinge
+    const rel=hq[sd].clone().multiply(o.q2.clone().invert()),pr=o.d2,tw=new T3.Quaternion(pr.x*(rel.x*pr.x+rel.y*pr.y+rel.z*pr.z),pr.y*(rel.x*pr.x+rel.y*pr.y+rel.z*pr.z),pr.z*(rel.x*pr.x+rel.y*pr.y+rel.z*pr.z),rel.w).normalize();if(tw.w<0){tw.x*=-1;tw.y*=-1;tw.z*=-1;tw.w*=-1;}
+    chain(sd+'ForeArm',new T3.Quaternion().slerp(tw,.7).multiply(o.q2),sd+'Arm');chain(sd+'Hand',hq[sd],sd+'ForeArm');});
+  M.root.updateMatrixWorld(true);return {grip,dir,face,R};}
+function g3Tint(who){const M=G3.M;const lk=g3Look(who),wl=lookOf(who);M.shorts.forEach(mt=>mt.color.copy(c3Lin(wl.pants||lk.shorts)));M.capM.color.copy(c3Lin(wl.cap||lk.cap));M.capM.userData.btn.color.copy(M.capM.color);{const v=M.U.skin.value.set(lk.skin).convertSRGBToLinear(),t=c3Smooth(.06,.5,v.r*.21+v.g*.72+v.b*.07);v.r*=1-.27*t;v.g*=1-.42*t;v.b*=1-.53*t;}M.U.hair.value.set(lk.hair).convertSRGBToLinear();}
+// the tee, the ball leaving, and the rig put back where it stands
+function g3PoseEnd(T,k,type,ball,rp,rq,cal){const M=G3.M,T3=G3.T3,P=G3.P;
+  if(!M.tee){M.tee=new T3.Mesh(new T3.CylinderGeometry(.004,.0015,.045,8),new T3.MeshStandardMaterial({color:'#f3f0e6',roughness:.6}));M.tee.castShadow=true;M.rig.add(M.tee);}
+  M.tee.visible=type==='driver';M.tee.position.set(ball.x,.0175,ball.z);
+  const b=ball;if(T<.75){P.ballM.position.copy(b);P.ballM.visible=true;}else{const q=Math.min(1,(T-.75)/.12);P.ballM.position.set(b.x+q*(k==='putt'?.8:3),b.y+q*(k==='putt'?0:k==='full'?2.2:.8),b.z-q*1.5);P.ballM.visible=q<1;}
+  M.rig.position.copy(rp);M.rig.quaternion.copy(rq);M.rig.updateMatrixWorld(true);return cal;}
 function g3PoseModel(T,k,sh,col,who,ms){const g=G3,M=g.M,T3=g.T3,P=g.P,n=k==='putt'?'Putt':k==='chip'?'Chip':'Drive',c=G3M[n],K=c.k;
   // everything is worked out with the rig at the origin (the swing camera's frame), then the rig is put back where it stands
   const rp=M.rig.position.clone(),rq=M.rig.quaternion.clone();M.rig.position.set(0,0,0);M.rig.quaternion.identity();M.rig.updateMatrixWorld(true);
   const type=k==='putt'?'putter':k==='chip'?'wedge':/^Driver/i.test(sh.text||'')?'driver':isWood(sh)?'wood':/wedge|^PW|^SW|^LW|^GW/i.test(sh.text||'')?'wedge':'iron';
   const key=n+type,cal=M.cal[key]||(M.cal[key]=g3Cal(n,type));M.clubs=M.clubs||{};const club=M.clubs[type]||(M.clubs[type]=g3Club(type));
   Object.values(M.clubs).forEach(x=>{x.visible=x===club;});P.shaft.visible=P.clubHead.visible=false;
+  const S=PRO[type];if(S){// the built swing: no recording involved
+    const sw=swingMs(sh)/1000,tt=ms!=null?ms/1000-sw:T<=.58?-1.13+.83*T/.58:T<=.75?-.3+.3*(T-.58)/.17:(T-.75)/.25*.6;if(M.ik){M.ik.forEach(([b,q])=>b.quaternion.copy(q));M.ik=null;}
+    M.root.rotation.set(0,0,0);M.root.position.set(0,0,0);M.root.updateMatrixWorld(true);const R=G3CLUB[type].L-.09,o=g3Pro(tt,S,R,M),im=proAt(S.club,0,1),id=proAt(S.club,0,2),il=Math.hypot(...id);
+    M.shirt.forEach(mt=>mt.color.copy(c3Lin(col)));g3Tint(who);const Y=o.dir.clone().negate(),X=o.face,Z=X.clone().cross(Y);club.quaternion.setFromRotationMatrix(new T3.Matrix4().makeBasis(X,Y,Z));club.position.copy(o.grip).addScaledVector(o.dir,R);
+    const ball=new T3.Vector3(im[0]+id[0]/il*R+.03,type==='driver'?.05:.0215,im[2]+id[2]/il*R+.055);return g3PoseEnd(T,k,type,ball,rp,rq,{ball});}
   let t=T<=.58?K[0]+(K[1]-K[0])*T/.58:T<=.75?K[1]+(K[2]-K[1])*(T-.58)/.17:K[2]+(K[3]-K[2])*Math.min(1,(T-.75)/.25);
   // given the time since the swing began, play the capture at one steady speed (impact lands on the game's moment of impact)
   if(ms!=null){const sw=swingMs(sh)||1,rate=(K[2]-K[0])/sw;t=Math.min(K[3],K[0]+ms*rate);T=t<=K[2]?.75*(t-K[0])/(K[2]-K[0]):.75+.25*(t-K[2])/(K[3]-K[2]);}
-  M.root.rotation.set(0,c.ry,0);M.root.position.copy(cal.off);g3At(n,t);M.shirt.forEach(mt=>mt.color.copy(c3Lin(col)));const lk=g3Look(who),wl=lookOf(who);M.shorts.forEach(mt=>mt.color.copy(c3Lin(wl.pants||lk.shorts)));M.capM.color.copy(c3Lin(wl.cap||lk.cap));M.capM.userData.btn.color.copy(M.capM.color);{const v=M.U.skin.value.set(lk.skin).convertSRGBToLinear(),t=c3Smooth(.06,.5,v.r*.21+v.g*.72+v.b*.07);v.r*=1-.27*t;v.g*=1-.42*t;v.b*=1-.53*t;}M.U.hair.value.set(lk.hair).convertSRGBToLinear();
+  M.root.rotation.set(0,c.ry,0);M.root.position.copy(cal.off);g3At(n,t);M.shirt.forEach(mt=>mt.color.copy(c3Lin(col)));g3Tint(who);
   const grip=g3Grip(),qh=M.B('LeftHand').getWorldQuaternion(new T3.Quaternion()),ks=cal.keys;let dir,org;
   if(k==='putt'){// a putter rides with the hands like a pendulum, low to the ground
     org=cal.aim.clone().addScaledVector(grip.clone().sub(cal.grip),1.25);org.y=Math.min(.14,Math.max(cal.aim.y,cal.aim.y+(grip.y-cal.grip.y)*1.25));dir=org.clone().sub(grip).normalize();}
@@ -1043,10 +1108,7 @@ function g3PoseModel(T,k,sh,col,who,ms){const g=G3,M=g.M,T3=g.T3,P=g.P,n=k==='pu
   // hands onto the grip: lead hand above, trail hand just below it
   // where his arms can't quite reach the club in mid-swing, the club comes to his hands (never at address or impact, when it must meet the ball)
   {const er=g3Hold('Left',grip.clone().addScaledVector(dir,-.048),dir);er.multiplyScalar(k==='putt'?0:1-sq);grip.add(er);club.position.add(er);}g3Hold('Right',grip.clone().addScaledVector(dir,.03),dir);M.root.updateMatrixWorld(true);
-  if(!M.tee){M.tee=new T3.Mesh(new T3.CylinderGeometry(.004,.0015,.045,8),new T3.MeshStandardMaterial({color:'#f3f0e6',roughness:.6}));M.tee.castShadow=true;M.rig.add(M.tee);}
-  M.tee.visible=type==='driver';M.tee.position.set(cal.ball.x,.0175,cal.ball.z);
-  const b=cal.ball;if(T<.75){P.ballM.position.copy(b);P.ballM.visible=true;}else{const q=Math.min(1,(T-.75)/.12);P.ballM.position.set(b.x+q*(k==='putt'?.8:3),b.y+q*(k==='putt'?0:k==='full'?2.2:.8),b.z-q*1.5);P.ballM.visible=q<1;}
-  M.rig.position.copy(rp);M.rig.quaternion.copy(rq);M.rig.updateMatrixWorld(true);return cal;}
+  return g3PoseEnd(T,k,type,cal.ball,rp,rq,cal);}
 // render the 3D swing into a panel; returns false if 3D isn't available (the flat drawing is used instead)
 function drawSwing3D(c,x,y,w,h,u,sh,T,col,who,ms){loadThree();const g=g3Init();if(!g||g.fail)return false;
   g3LoadModel();const real=!!g.M;Object.keys(g.P).forEach(n=>{if(!/^(shaft|clubHead|ballM)$/.test(n))g.P[n].visible=!real;});
