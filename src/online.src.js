@@ -847,14 +847,9 @@ function g3Pose(T,k,wood,col){const {T3,P,mat}=G3,V=(x,y,z)=>new T3.Vector3(x,y,
   // the ball: at address, then off toward the target after impact
   if(T<.75)P.ballM.position.copy(ballP);else{const q=Math.min(1,(T-.75)/.12);P.ballM.position.set(ballP.x+q*(putt?.8:3),ballP.y+q*(putt?0:k==='full'?2.2:.8),ballP.z-q*1.5);P.ballM.visible=q<1;}
   if(T<.75)P.ballM.visible=true;}
-// the motion-captured golfer (a Mixamo character and swings): loaded once, the first time someone watches; the mannequin stands in until then.
-// Each swing is mapped onto the game's swing timeline by four moments in the capture: address, top, impact and finish (seconds).
-// keys: moments in each capture with where the shaft points then ('ball' = at the ball; otherwise a direction, target = +x, toward the ball = +z)
-const G3M={Drive:{f:'drive',k:[6.6,8.0,8.39,9.2],ry:-Math.PI/2,keys:[[6.6,'ball'],[7.4,[-1,.15,.12]],[8.0,[1,.05,-.25]],[8.39,'ball'],[8.62,[.55,.8,.12]],[9.2,[-.6,-.55,-.55]]]},
-  Chip:{f:'chip',k:[.45,1.1,1.42,1.9],ry:Math.PI/2,keys:[[.45,'ball'],[.85,[-1,.2,.12]],[1.1,[-.35,.93,-.1]],[1.42,'ball'],[1.6,[.7,.6,.2]],[1.9,[.15,.95,-.25]]]},
-  Putt:{f:'putt',k:[.45,1.0,1.28,1.55],ry:Math.PI/2,keys:[]}};
+// the golfer (a Mixamo character, redressed): loaded once, the first time someone watches; the mannequin stands in until then.
 // real-looking clubs, built in the club's own frame: the hosel at the origin, the shaft up +y to the butt, the face looking along +x, the toe out along +z
-const G3CLUB={driver:{L:1.14,lie:45},wood:{L:1.07,lie:48},iron:{L:.96,lie:56},wedge:{L:.9,lie:59},putter:{L:.86,lie:70}};
+const G3CLUB={driver:{L:1.14,lie:45},wood:{L:1.07,lie:48},iron:{L:.96,lie:56},wedge:{L:.9,lie:59},putter:{L:.86,lie:69}};
 /* a driver or wood head, shaped like one: a near-flat face with a little bulge, a domed crown that falls away to a rounded back,
    a flatter sole, and a neck that runs into the shaft. Face toward +x, toe toward +z, sole on y=0. */
 function g3Wood(k,add,M,hd){const T3=G3.T3,nu=112,nv=56,P=[],ix=[[],[],[]],pw=(v,e)=>Math.sign(v)*Math.pow(Math.abs(v),e),R=[];
@@ -881,15 +876,21 @@ function g3Iron(wg,add,M,hd){const T3=G3.T3,h=wg?1.10:1,lt=Math.tan((wg?52:31)*M
   const mk=(p,m)=>{const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(p,3));g.computeVertexNormals();m.side=T3.DoubleSide;return add(g,m,hd);};
   const body=mk(P,M('#c3c8cd',{roughness:.24,metalness:.55}));body.geometry.computeVertexNormals();mk(front,M('#b2b7bc',{roughness:.5,metalness:.45}));mk(back,M('#41464c',{roughness:.5,metalness:.3}));
   for(let i=0;i<8;i++){const y=(.009+i*.0042)*h;const g=add(new T3.BoxGeometry(.0006,.0009,Math.min(.050,.034+i*.0026)),M('#5c6167',{roughness:.8,metalness:.1}),hd,[fx(y)+.0087,y,.029]);g.rotation.z=Math.atan(lt*.92);}}
+/* a blade putter: a flat face, a flange behind with a sight line, rounded bumpers at heel and toe, and a neck near the heel */
+function g3Putter(add,M,hd){const T3=G3.T3,mt=()=>M('#a9b0b7',{roughness:.3,metalness:.5}),dk=()=>M('#2a2e33',{roughness:.5,metalness:.3}),z=.018;
+  add(new T3.BoxGeometry(.010,.0235,.104),mt(),hd,[.004,.0145,z]);add(new T3.BoxGeometry(.001,.017,.070),dk(),hd,[.0093,.0145,z]);
+  add(new T3.BoxGeometry(.021,.0075,.060),mt(),hd,[-.0112,.0065,z]);for(const e of [-1,1]){const b=add(new T3.CylinderGeometry(.0125,.0125,.013,18),mt(),hd,[-.0085,.0092,z+e*.0385]);b.scale.set(1.05,1,1.02);}
+  add(new T3.BoxGeometry(.0205,.0006,.0024),M('#ffffff',{roughness:.6,metalness:0}),hd,[-.0112,.0106,z]);add(new T3.BoxGeometry(.0085,.0006,.0022),M('#ffffff',{roughness:.6,metalness:0}),hd,[.004,.0266,z]);
+  add(new T3.CylinderGeometry(.0068,.0078,.030,12),mt(),hd.parent,[0,.040,0]);}
 function g3Club(type){const T3=G3.T3,c=G3CLUB[type],L=c.L,gp=new T3.Group(),M=(col,o)=>new T3.MeshStandardMaterial(Object.assign({color:c3Lin(col),roughness:.35,metalness:.85},o||{}));
   const add=(geo,m,par,pos)=>{const x=new T3.Mesh(geo,m);x.castShadow=true;if(pos)x.position.set(...pos);(par||gp).add(x);return x;};
   const steel=M('#c9ced3',{roughness:.3,metalness:.4}),chrome=M('#d7dce0',{roughness:.28,metalness:.35}),dark=M('#23272c',{roughness:.25,metalness:.25}),grip=M('#1a1a1a',{roughness:.9,metalness:0});
   add(new T3.CylinderGeometry(.0095,.006,L-.33,10),type==='driver'||type==='wood'?M('#2a2d33',{roughness:.4,metalness:.3}):steel,gp,[0,.07+(L-.33)/2,0]);
   add(new T3.CylinderGeometry(.0145,.0115,.26,14),grip,gp,[0,L-.13,0]);
   if(type==='driver'||type==='wood')add(new T3.CylinderGeometry(.0098,.0088,.06,12),dark,gp,[0,.06,0]);else{add(new T3.CylinderGeometry(.0088,.0092,.066,14),chrome,gp,[0,.043,0]);add(new T3.CylinderGeometry(.0078,.0092,.018,14),M('#111',{roughness:.4,metalness:0}),gp,[0,.085,0]);}
-  const hd=new T3.Group();hd.rotation.x=(90-c.lie)*Math.PI/180;hd.scale.setScalar(type==='driver'||type==='wood'?1.12:type==='putter'?1.3:1.18);gp.add(hd);
+  const hd=new T3.Group();hd.rotation.x=(90-c.lie)*Math.PI/180;hd.scale.setScalar(type==='driver'||type==='wood'?1.12:1.18);gp.add(hd);
   if(type==='driver'||type==='wood')g3Wood(type==='driver'?1:.76,add,M,hd);
-  else if(type==='putter'){add(new T3.BoxGeometry(.028,.024,.11),M('#b9bfc5',{roughness:.3,metalness:.35}),hd,[-.014,.013,.05]);add(new T3.BoxGeometry(.03,.002,.004),M('#111',{metalness:0}),hd,[-.014,.026,.05]);}
+  else if(type==='putter')g3Putter(add,M,hd);
   else g3Iron(type==='wedge',add,M,hd);
   gp.visible=false;G3.M.rig.add(gp);return gp;}
 /* The model came dressed for football: shiny long-sleeved jersey, shorts, boots. This tailors golf clothes onto the same skeleton,
@@ -971,32 +972,15 @@ function g3Dress(m,U,shirt,shorts){const T3=G3.T3,V=(x,y,z)=>new T3.Vector3(x,y,
     const n=(R+1)*(A+1);for(let l=0;l<2;l++)for(let i=0;i<R;i++)for(let j=0;j<A;j++){const a=l*n+i*(A+1)+j,b=a+A+1;l?bi.push(a,b,a+1,a+1,b,b+1):bi.push(a,a+1,b,a+1,b+1,b);}for(let j=0;j<A;j++){const a=R*(A+1)+j,b=a+n;bi.push(a,a+1,b,a+1,b+1,b);}mk(bp,bc,bi);
     const bt=new T3.Mesh(new T3.SphereGeometry(.008,10,8),std('#ffffff'));bt.material=capM.clone();bt.material.vertexColors=false;bt.position.y=ry;bt.scale.y=.5;cap.add(bt);capM.userData.btn=bt.material;cap.position.set(0,1.693,.01);cap.rotation.x=-.12;cap.scale.set(.985,.94,.97);m.add(cap);cap.updateMatrixWorld(true);get('Head').attach(cap);}
   // --- the hands: closed round a grip about as thick as a thumb ---
-  const fing=[],palm={};for(const sd of ['Left','Right']){const k=sd==='Left'?-1:1,ax=V(0,0,k);const H=get(sd+'Hand'),iq=H.getWorldQuaternion(new T3.Quaternion()).invert(),hp=H.getWorldPosition(V(0,0,0)),k1=get(sd+'HandMiddle1').getWorldPosition(V(0,0,0));palm[sd]={axis:V(-k*Math.sin(.38),0,Math.cos(.38)).applyQuaternion(iq).normalize(),at:k1.sub(hp).add(V(-k*.011,-.0235,0)).applyQuaternion(iq)};}
-  const rest={};PROB.forEach(n=>{const b=get(n);rest[n]={q:b.getWorldQuaternion(new T3.Quaternion()),p:b.getWorldPosition(V(0,0,0))};});return {capM,fing,palm,rest};}
+  const palm={};for(const sd of ['Left','Right']){const k=sd==='Left'?-1:1,ax=V(0,0,k);const H=get(sd+'Hand'),iq=H.getWorldQuaternion(new T3.Quaternion()).invert(),hp=H.getWorldPosition(V(0,0,0)),k1=get(sd+'HandMiddle1').getWorldPosition(V(0,0,0));palm[sd]={axis:V(-k*Math.sin(.38),0,Math.cos(.38)).applyQuaternion(iq).normalize(),at:k1.sub(hp).add(V(-k*.011,-.0235,0)).applyQuaternion(iq)};}
+  const rest={};PROB.forEach(n=>{const b=get(n);rest[n]={q:b.getWorldQuaternion(new T3.Quaternion()),p:b.getWorldPosition(V(0,0,0))};});return {capM,palm,rest};}
 function g3LoadModel(){const g=G3;if(!g||g.fail||g.M||g.mLoading)return;const T3=g.T3;
   if(!T3.GLTFLoader){if(!g.ldr){g.ldr=1;const s=document.createElement('script');s.src='vendor/GLTFLoader-r128.js';s.onload=()=>g3LoadModel();s.onerror=()=>{g.mLoading=true;};document.head.appendChild(s);}return;}
   g.mLoading=true;const L=new T3.GLTFLoader(),get=f=>new Promise((ok,no)=>L.load('models/'+f+'.glb',ok,undefined,no));
-  Promise.all([get('golfer'),...Object.values(G3M).map(c=>get(c.f))]).then(([gl,...an])=>{
+  get('golfer').then(gl=>{
     const root=new T3.Group(),m=gl.scene,rig=new T3.Group();root.add(m);root.visible=false;rig.add(root);g.scene.add(rig);const shirt=[],shorts=[],U={skin:{value:new T3.Color()},hair:{value:new T3.Color()}};
     const D3=g3Dress(m,U,shirt,shorts),capM=D3.capM;
-    const mix=new T3.AnimationMixer(m),clips={};
-    Object.keys(G3M).forEach((n,i)=>{const a=mix.clipAction(an[i].animations[0]);a.play();a.enabled=false;clips[n]=a;});
-    g.M={root,rig,m,mix,clips,shirt,shorts,capM,U,fing:D3.fing,palm:D3.palm,rest:D3.rest,B:n=>m.getObjectByName('mixamorig'+n),cal:{}};}).catch(()=>{});}
-function g3At(n,t){const M=G3.M;if(M.proOn){M.proOn.forEach(([b,q,p])=>{b.quaternion.copy(q);b.position.copy(p);});M.proOn=null;}
-  // undo last frame's arm adjustments first: the mixer only rewrites a bone when its animated value changes, so they would otherwise pile up
-  if(M.ik){M.ik.forEach(([b,q])=>b.quaternion.copy(q));M.ik=null;}M.gk={Putt:.015,Chip:.035,Drive:.055}[n];Object.keys(M.clips).forEach(x=>{M.clips[x].enabled=x===n;});M.clips[n].time=t;M.mix.update(0);M.fing.forEach(([b,q])=>b.quaternion.copy(q));M.root.updateMatrixWorld(true);}
-// the grip: between the two hands, a little along the fingers
-function g3Grip(){const M=G3.M,T3=G3.T3,w=n=>M.B(n).getWorldPosition(new T3.Vector3()),g=w('LeftHandMiddle1').add(w('RightHandMiddle1')).multiplyScalar(.5);
-  // the capture's hands sit close in; the club is held a little further out along the arms, so he stands further from the ball with his arms extended
-  return g.addScaledVector(g.clone().sub(w('Spine2')).normalize(),M.gk||.06);}
-// stand him on the ground at the origin; then, at each key moment, note how the shaft sits in his left hand, so between keys it turns with his wrists
-function g3Cal(n,type){const M=G3.M,T3=G3.T3,c=G3M[n],L=G3CLUB[type].L,w=b=>M.B(b).getWorldPosition(new T3.Vector3()),qh=()=>M.B('LeftHand').getWorldQuaternion(new T3.Quaternion());
-  M.root.rotation.set(0,c.ry,0);M.root.position.set(0,0,0);g3At(n,c.k[0]);const lf=w('LeftToeBase'),rf=w('RightToeBase'),mid=lf.clone().add(rf).multiplyScalar(.5);
-  const off=new T3.Vector3(-mid.x,-(Math.min(lf.y,rf.y)-.026),-mid.z);M.root.position.copy(off);g3At(n,c.k[0]);
-  const grip=g3Grip(),R=L-.09,hy=grip.y-.012,dir=new T3.Vector3(0,-Math.min(hy,R*.97),0);dir.z=Math.sqrt(Math.max(0,R*R-dir.y*dir.y));dir.normalize();
-  const aim=grip.clone().addScaledVector(dir,R),ball=aim.clone().add(new T3.Vector3(0,0,type==='driver'?.055:.035));ball.y=type==='driver'?.05:.0215;const qa=qh();
-  const keys=c.keys.map(([t,d])=>{g3At(n,t);const gp=g3Grip(),v=d==='ball'?aim.clone().sub(gp).normalize():new T3.Vector3(...d).normalize();return {t,l:v.applyQuaternion(qh().invert())};});
-  return {off,ball,aim,grip,qa,keys,R};}
+    g.M={root,rig,m,shirt,shorts,capM,U,palm:D3.palm,rest:D3.rest,B:n=>m.getObjectByName('mixamorig'+n)};}).catch(()=>{});}
 // how a golfer looks, by where he's from: a range of skin tones and hair colours per region, the pick fixed per golfer
 const G3LOOK={ea:[['#efcfb2','#e6c19f','#dcb38f'],['#14110f','#1b1612']],sea:[['#ddb08a','#cf9e76','#c08d63'],['#14110f','#1b1612']],sa:[['#c99a72','#b5845d','#9c6c48'],['#14110f','#1b1612']],
   ne:[['#f4dccb','#efd2bd','#e6c4aa'],['#c9a66b','#a87e4c','#7a5634','#4e3826','#2e231b','#9c4a28']],se:[['#ebc6a6','#e0b693','#d4a683'],['#3a2a1e','#2a1f17','#1b1612','#5a4030']],
@@ -1009,13 +993,6 @@ const G3REG={JP:'ea',KR:'ea',CN:'ea',TW:'ea',HK:'ea',MN:'ea',TH:'sea',PH:'sea',V
 const AFRICA='AO BJ BW BF BI CV CM CF TD KM CG CD CI DJ GQ ER SZ ET GA GM GH GN GW KE LS LR MG MW ML MR MU MZ NA NE NG RW ST SN SC SL SO SS SD TZ TG UG ZM ZW'.split(' ');
 function g3Look(who){const id=String(who&&who.id||''),reg=G3REG[who&&who.country]||(AFRICA.includes(who&&who.country)?'af':'mix'),L=G3LOOK[reg];let hs=7;for(const ch of id)hs=(hs*31+ch.charCodeAt(0))>>>0;
   return {skin:L[0][hs%L[0].length],hair:L[1][(hs>>>8)%L[1].length],shorts:['#2f3a4c','#c9b68e','#55595f','#e9e5da','#1f2328'][(hs>>>4)%5],cap:['#ffffff','#1f2328','#2f3a4c','#ffffff'][(hs>>>12)%4]};}
-// a hand on the club: the wrist is brought to where it must be for the grip to lie across the palm, the hand is turned to
-// match the shaft, and the fingers close round it
-function g3Hold(sd,pt,dir){const M=G3.M,T3=G3.T3,H=M.B(sd+'Hand'),pl=M.palm[sd];M.ik=M.ik||[];['Shoulder','Arm','ForeArm','Hand'].forEach(n=>{const b=M.B(sd+n);if(!M.ik.some(x=>x[0]===b))M.ik.push([b,b.quaternion.clone()]);});
-  const q0=H.getWorldQuaternion(new T3.Quaternion()),Q=new T3.Quaternion().setFromUnitVectors(pl.axis.clone().applyQuaternion(q0).normalize(),dir).multiply(q0),wr=pt.clone().sub(pl.at.clone().applyQuaternion(Q));
-  for(let it=0;it<8;it++)for(const bn of it<4?['ForeArm','Arm','Shoulder']:['ForeArm','Arm']){const b=M.B(sd+bn),bp=b.getWorldPosition(new T3.Vector3()),v1=H.getWorldPosition(new T3.Vector3()).sub(bp).normalize(),v2=wr.clone().sub(bp).normalize();if(v1.dot(v2)>.999995)continue;
-    const q=new T3.Quaternion().setFromUnitVectors(v1,v2);if(bn==='Shoulder')q.slerp(new T3.Quaternion(),.6);const wq=b.getWorldQuaternion(new T3.Quaternion()),pq=b.parent.getWorldQuaternion(new T3.Quaternion());b.quaternion.copy(pq.invert().multiply(q.multiply(wq)));b.updateMatrixWorld(true);}
-  H.quaternion.copy(H.parent.getWorldQuaternion(new T3.Quaternion()).invert().multiply(Q));H.updateMatrixWorld(true);return H.getWorldPosition(new T3.Vector3()).sub(wr);}
 /* ---------- the swing, built rather than recorded ----------
    Every joint is placed from golf positions: where the hips and chest have turned to, where the hands are, which way the shaft
    and clubface point. The timing and the path of the hands and club were measured from a real driver swing filmed at 30 frames
@@ -1046,16 +1023,38 @@ const PRO={driver:{
   // time, hips [x,y,z] and so on, as above
   body:[[-1.2,.009,.86,-.085,0,22,1,2,40,6,0,40,3],[-1.13,.009,.86,-.085,0,22,1,2,40,6,0,40,3],[-.87,.0,.859,-.08,-8,22,1,-28,39,4,-3,40,3],[-.7,-.004,.857,-.07,-22,21,0,-62,36,1,-8,38,2],[-.5,.0,.855,-.06,-30.6,20,-1,-76.3,35,-2,-13,38,1],[-.36,.011,.853,-.055,-34.2,20,-1,-81.8,35,-3,-15,38,1],[-.28,.027,.85,-.055,-29.7,21,0,-80.9,35,-1,-16,38,2],[-.2,.05,.846,-.055,-15.3,21,2,-70.7,36,2,-16,38,4],[-.133,.07,.85,-.055,4,20,4,-52,37,6,-15,38,6],[-.067,.088,.856,-.055,26,17,5,-20,40,11,-12,40,8],[0,.103,.868,-.05,41,12,5,12,42,14,-8,41,9],[.067,.108,.892,-.03,54,8,4,42,38,13,-1,40,10],[.133,.113,.897,-.015,67,6,3,66,31,9,12,36,9],[.2,.119,.901,0,78,5,2,84,27,8,32,31,8],[.3,.126,.904,.015,88,4,1,102,20,5,60,21,5],[.45,.13,.905,.02,94,3,1,115,14,3,82,11,3],[.6,.131,.905,.02,95,2,0,117,11,2,86,7,2],[1.6,.131,.905,.02,93,2,0,112,9,2,86,5,1]],
   feet:[[-1.2,0,0,0],[-.2,0,0,0],[-.1,3,2,0],[-.033,9,5,0],[0,14,8,0],[.067,25,16,0],[.133,36,28,2],[.25,54,48,6],[.45,72,66,10],[.7,76,70,10],[1.6,76,70,10]],
-  turn:[[-1.2,0],[-1.13,0],[-.97,10],[-.87,30],[-.8,55],[-.75,64],[-.68,74],[-.59,80],[-.5,82],[-.2,82],[-.11,79],[-.08,74],[-.05,62],[-.025,36],[0,0],[.03,-32],[.06,-52],[.09,-66],[.125,-75],[.17,-80],[.27,-86],[.38,-90],[1.6,-92]],stance:0.17,ballX:0}};
+  turn:[[-1.2,0],[-1.13,0],[-.97,10],[-.87,30],[-.8,55],[-.75,64],[-.68,74],[-.59,80],[-.5,82],[-.2,82],[-.11,79],[-.08,74],[-.05,62],[-.025,36],[0,0],[.03,-32],[.06,-52],[.09,-66],[.125,-75],[.17,-80],[.27,-86],[.38,-90],[1.6,-92]],stance:0.17,ballX:0},pitch:{
+  club:[[-1,[.057,.719,.267],[-.1,-.85,.52],[.939,-.253,-.234]],[-.88,[.057,.719,.267],[-.1,-.85,.52],[.939,-.253,-.234]],[-.78,[-.092,.713,.272],[-.55,-.68,.48],[.832,-.492,.257]],[-.71,[-.204,.757,.257],[-.93,-.22,.28],[.355,-.661,.661]],[-.65,[-.272,.831,.232],[-.93,.35,-.05],[-.223,-.471,.853]],[-.58,[-.327,.9,.197],[-.65,.72,-.24],[-.434,-.093,.896]],[-.51,[-.374,.969,.16],[-.45,.84,-.3],[-.484,.053,.874]],[-.42,[-.412,1.062,.11],[-.25,.9,-.35],[-.483,.198,.853]],[-.32,[-.428,1.117,.077],[-.18,.92,-.35],[-.431,.246,.868]],[-.23,[-.409,1.05,.11],[-.3,.86,-.41],[-.464,.244,.852]],[-.18,[-.367,.964,.161],[-.45,.78,-.43],[-.467,.205,.86]],[-.145,[-.309,.889,.2],[-.62,.66,-.42],[-.441,.149,.885]],[-.11,[-.236,.826,.248],[-.85,.42,-.3],[-.368,-.083,.926]],[-.08,[-.152,.765,.281],[-.99,0,-.05],[-.048,-.279,.959]],[-.053,[-.054,.727,.295],[-.82,-.47,.32],[.517,-.378,.768]],[-.027,[.029,.718,.287],[-.48,-.75,.46],[.859,-.29,.423]],[0,[.1,.718,.28],[-.16,-.84,.52],[.987,-.136,.084]],[.035,[.17,.752,.273],[.18,-.82,.54],[.975,.078,-.207]],[.065,[.235,.785,.272],[.42,-.72,.55],[.885,.194,-.423]],[.1,[.329,.832,.27],[.7,-.42,.57],[.699,.263,-.665]],[.135,[.39,.911,.25],[.9,-.1,.42],[.432,.23,-.872]],[.18,[.44,1.024,.21],[.92,.32,.2],[.198,.043,-.979]],[.24,[.45,1.137,.14],[.76,.64,.06],[.131,-.063,-.989]],[.33,[.4,1.239,.03],[.48,.87,.06],[.241,-.066,-.968]],[.46,[.34,1.27,-.04],[.3,.94,.13],[.408,-.004,-.913]],[1.4,[.33,1.239,-.03],[.33,.92,.16],[.408,.012,-.913]]],
+  // time, hips [x,y,z] and so on, as above
+  body:[[-1.0,.02,.865,-.09,2,24,0,4,42,1,0,46,1],[-.88,.02,.865,-.09,2,24,0,4,42,1,0,46,1],[-.65,.022,.864,-.09,-5,24,0,-22,41,0,-2,46,1],[-.42,.024,.862,-.085,-12,23,-1,-44,40,-1,-6,45,1],[-.3,.028,.861,-.085,-13,23,-1,-48,40,-1,-7,45,1],[-.18,.045,.86,-.085,-4,23,0,-36,41,1,-7,45,2],[-.09,.06,.862,-.08,9,22,1,-14,41,3,-5,45,3],[0,.072,.868,-.075,22,20,2,10,41,4,-3,45,4],[.1,.084,.876,-.065,36,17,2,34,39,4,2,43,4],[.2,.095,.884,-.05,47,14,2,56,35,3,14,39,4],[.33,.106,.891,-.035,56,11,1,74,29,2,38,32,3],[.46,.112,.894,-.03,60,10,1,82,26,1,56,26,2],[1.4,.112,.894,-.03,59,10,1,79,25,1,60,23,2]],
+  feet:[[-1.0,0,0,0],[-.05,0,0,0],[.0,3,2,0],[.15,14,8,2],[.46,30,18,5],[1.4,30,18,5]],
+  turn:[[-1.0,0],[-.88,0],[-.71,28],[-.58,52],[-.32,62],[-.145,58],[-.08,42],[-.027,12],[0,0],[.065,-14],[.18,-38],[.46,-55],[1.4,-55]],stance:.13,tm:[-.88,-.32,.46]},chip:{
+  club:[[-1,[.069,.716,.259],[-.12,-.85,.51],[.993,-.101,.065]],[-.8,[.069,.716,.259],[-.12,-.85,.51],[.993,-.101,.065]],[-.62,[-.03,.718,.26],[-.42,-.75,.5],[.904,-.312,.291]],[-.45,[-.14,.738,.255],[-.78,-.42,.42],[.606,-.551,.574]],[-.33,[-.19,.753,.25],[-.9,-.18,.35],[.393,-.588,.707]],[-.26,[-.19,.753,.25],[-.9,-.19,.35],[.394,-.621,.677]],[-.16,[-.12,.733,.26],[-.8,-.4,.42],[.586,-.599,.545]],[-.08,[-.01,.718,.265],[-.52,-.7,.49],[.854,-.408,.323]],[0,[.1,.713,.265],[-.18,-.83,.52],[.984,-.153,.096]],[.08,[.191,.751,.259],[.15,-.82,.54],[.988,.108,-.11]],[.17,[.266,.8,.245],[.48,-.68,.54],[.875,.354,-.331]],[.28,[.325,.833,.232],[.66,-.5,.54],[.744,.458,-.486]],[.42,[.352,.848,.23],[.7,-.44,.54],[.705,.441,-.555]],[1.4,[.331,.839,.23],[.68,-.48,.54],[.728,.426,-.538]]],
+  // time, hips [x,y,z] and so on, as above
+  body:[[-1.0,.03,.868,-.09,3,24,0,5,42,0,0,47,0],[-.8,.03,.868,-.09,3,24,0,5,42,0,0,47,0],[-.45,.03,.867,-.09,-1,24,0,-14,42,-1,-2,47,0],[-.3,.031,.867,-.09,-2,24,0,-18,42,-1,-2,47,0],[-.12,.038,.867,-.088,5,23,0,-6,42,0,-2,47,0],[0,.046,.869,-.085,12,22,1,8,42,1,-1,47,1],[.17,.057,.872,-.078,21,20,1,26,41,2,4,45,2],[.42,.064,.875,-.072,27,19,1,36,39,2,16,41,2],[1.4,.064,.875,-.072,26,19,1,34,38,2,30,33,2]],
+  feet:[[-1.0,0,0,0],[0,0,0,0],[.42,7,4,0],[1.4,7,4,0]],
+  turn:[[-1.0,0],[-.8,0],[-.33,12],[0,0],[.42,-10],[1.4,-10]],stance:.1,tm:[-.8,-.3,.42]},sand:{
+  club:[[-1,[.019,.682,.302],[-.03,-.8,.6],[.938,-.23,-.26]],[-.88,[.019,.682,.302],[-.03,-.8,.6],[.938,-.23,-.26]],[-.81,[-.092,.695,.302],[-.42,-.72,.55],[.901,-.402,.163]],[-.75,[-.201,.715,.297],[-.84,-.28,.46],[.533,-.57,.626]],[-.7,[-.288,.772,.278],[-.96,.2,.18],[.087,-.404,.911]],[-.65,[-.364,.859,.233],[-.68,.72,-.1],[-.167,-.021,.986]],[-.6,[-.436,.963,.171],[-.42,.86,-.29],[-.224,.212,.951]],[-.55,[-.479,1.097,.097],[-.18,.92,-.35],[-.171,.321,.932]],[-.49,[-.46,1.273,.006],[.04,.93,-.37],[-.071,.371,.926]],[-.42,[-.392,1.425,-.07],[.17,.92,-.36],[-.071,.375,.924]],[-.31,[-.344,1.499,-.111],[.28,.89,-.36],[-.066,.392,.918]],[-.24,[-.367,1.448,-.071],[.2,.88,-.42],[-.052,.44,.897]],[-.185,[-.435,1.297,.004],[.05,.86,-.49],[-.043,.496,.867]],[-.155,[-.454,1.155,.072],[-.12,.84,-.52],[-.044,.521,.852]],[-.125,[-.41,.996,.172],[-.36,.77,-.52],[-.147,.505,.85]],[-.095,[-.32,.866,.248],[-.66,.62,-.42],[-.195,.4,.896]],[-.065,[-.194,.758,.314],[-.97,.15,-.05],[-.04,.072,.997]],[-.033,[-.037,.712,.328],[-.66,-.62,.43],[.625,-.131,.77]],[0,[.067,.712,.309],[-.05,-.82,.57],[.96,.118,.254]],[.03,[.145,.745,.289],[.32,-.77,.56],[.944,.31,-.113]],[.06,[.231,.784,.283],[.66,-.54,.5],[.744,.482,-.463]],[.09,[.344,.843,.275],[.9,-.18,.34],[.391,.52,-.76]],[.125,[.42,.994,.23],[.93,.3,.1],[-.016,.361,-.932]],[.17,[.47,1.172,.15],[.62,.75,-.22],[-.288,-.042,-.957]],[.23,[.46,1.34,.06],[.28,.92,-.3],[-.238,-.235,-.942]],[.3,[.38,1.45,-.02],[.05,.97,-.22],[-.069,-.217,-.974]],[.4,[.27,1.5,-.09],[-.1,.98,.05],[-.008,.05,-.999]],[.54,[.18,1.49,-.12],[-.12,.93,.33],[.058,.34,-.938]],[1.4,[.18,1.46,-.11],[-.08,.93,.34],[.052,.347,-.937]]],
+  // time, hips [x,y,z] and so on, as above
+  body:[[-1.0,.0,.835,-.1,4,26,0,5,44,3,0,47,2],[-.88,.0,.835,-.1,4,26,0,5,44,3,0,47,2],[-.65,.004,.834,-.1,-8,26,0,-32,43,1,-3,47,2],[-.45,.006,.832,-.095,-22,25,-1,-66,40,-1,-9,46,2],[-.31,.01,.83,-.09,-26,25,-1,-76,40,-1,-11,45,2],[-.2,.03,.83,-.09,-12,25,1,-60,41,2,-11,45,3],[-.1,.05,.832,-.085,8,24,2,-28,42,5,-8,46,4],[0,.064,.84,-.08,25,21,3,8,43,8,-5,46,6],[.09,.078,.856,-.065,42,17,3,36,40,7,0,44,6],[.17,.09,.87,-.05,56,13,2,58,36,5,10,41,6],[.27,.102,.882,-.03,68,10,2,78,29,3,32,33,5],[.4,.114,.892,-.015,78,7,1,94,21,2,62,21,3],[.54,.118,.896,-.01,82,6,1,101,17,1,78,14,2],[1.4,.118,.896,-.01,80,6,1,97,15,1,79,10,1]],
+  feet:[[-1.0,0,0,0],[-.1,0,0,0],[0,4,3,0],[.09,16,10,0],[.23,38,30,4],[.4,58,50,8],[.54,64,55,8],[1.4,64,55,8]],
+  turn:[[-1.0,16],[-.88,16],[-.75,42],[-.65,68],[-.49,84],[-.155,84],[-.095,72],[-.065,58],[-.033,34],[0,16],[.03,5],[.09,-14],[.17,-34],[.3,-52],[.54,-62],[1.4,-62]],stance:.2,tm:[-.88,-.31,.54]},putt:{
+  club:[[-.85,[0,.742,.262],[.035,-.9353,.3521],[.999,.033,-.012]],[-.76,[0,.742,.262],[.035,-.9353,.3521],[.999,.033,-.012]],[-.66,[-.0239,.7426,.2618],[-.0173,-.9357,.3523],[1,-.016,.006]],[-.54,[-.0755,.7479,.2598],[-.1304,-.9279,.3493],[.991,-.122,.046]],[-.42,[-.1122,.7551,.2571],[-.2112,-.9148,.3444],[.977,-.198,.074]],[-.31,[-.1261,.7586,.2558],[-.2418,-.9081,.3419],[.97,-.226,.085]],[-.25,[-.123,.7578,.2561],[-.235,-.9097,.3425],[.972,-.22,.083]],[-.18,[-.0936,.751,.2586],[-.1701,-.9222,.3472],[.985,-.159,.06]],[-.1,[-.0478,.7443,.2611],[-.0696,-.9336,.3515],[.998,-.065,.025]],[0,[0,.742,.262],[.035,-.9353,.3521],[.999,.033,-.012]],[.1,[.0494,.7445,.2611],[.1427,-.9263,.3487],[.99,.134,-.05]],[.2,[.092,.7507,.2587],[.2353,-.9096,.3424],[.972,.22,-.083]],[.3,[.12,.757,.2564],[.2958,-.894,.3366],[.955,.277,-.104]],[.42,[.1322,.7603,.2551],[.3224,-.8859,.3335],[.947,.302,-.114]],[.6,[.1307,.7598,.2553],[.3191,-.887,.3339],[.948,.299,-.112]],[1.4,[.1276,.759,.2556],[.3124,-.889,.3347],[.95,.292,-.11]]],
+  // time, hips [x,y,z] and so on, as above
+  body:[[-.85,.01,.878,-.115,.0,30,0,.0,47,0,.0,62,0],[-.76,.01,.878,-.115,.0,30,0,.0,47,0,.0,62,0],[-.66,.01,.878,-.115,-.18,30,0,-2.76,47,0,.0,62,0],[-.54,.01,.878,-.115,-.57,30,0,-8.74,47,0,.0,62,0],[-.42,.01,.878,-.115,-.85,30,0,-13.06,47,0,.0,62,0],[-.31,.01,.878,-.115,-.96,30,0,-14.72,47,0,.0,62,0],[-.25,.01,.878,-.115,-.94,30,0,-14.35,47,0,.0,62,0],[-.18,.01,.878,-.115,-.71,30,0,-10.86,47,0,.0,62,0],[-.1,.01,.878,-.115,-.36,30,0,-5.52,47,0,.0,62,0],[0,.01,.878,-.115,.0,30,0,.0,47,0,.0,62,0],[.1,.01,.878,-.115,.37,30,0,5.7,47,0,.0,62,0],[.2,.01,.878,-.115,.7,30,0,10.67,47,0,.0,62,0],[.3,.01,.878,-.115,.91,30,0,13.98,47,0,.0,62,0],[.42,.01,.878,-.115,1.01,30,0,15.46,47,0,.0,62,0],[.6,.01,.878,-.115,1.0,30,0,15.27,47,0,.0,62,0],[1.4,.01,.878,-.115,1,30,0,14.5,46,0,26,48,-6]],
+  feet:[[-1.0,0,0,0],[1.4,0,0,0]],
+  turn:[[-1.0,0],[1.4,0]],stance:.15,tm:[-.76,-.29,.42],amp:1}};
 // a smooth curve through keys at uneven times
 function proAt(K,t,i0){let i=0;while(i<K.length-2&&t>K[i+1][0])i++;const a=K[Math.max(0,i-1)],b=K[i],c=K[i+1],d=K[Math.min(K.length-1,i+2)],h=c[0]-b[0]||1,u=Math.max(0,Math.min(1,(t-b[0])/h)),u2=u*u,u3=u2*u,f=(A,B,C,D2)=>{const m1=a===b?0:((C-B)/h*(b[0]-a[0])+(B-A)/(b[0]-a[0])*h)/(c[0]-a[0]),m2=d===c?0:((D2-C)/(d[0]-c[0])*h+(C-B)/h*(d[0]-c[0]))/(d[0]-b[0]);return (2*u3-3*u2+1)*B+(u3-2*u2+u)*h*m1+(-2*u3+3*u2)*C+(u3-u2)*h*m2;};
   return i0===undefined?b.slice(1).map((_,j)=>f(a[j+1],b[j+1],c[j+1],d[j+1])):b[i0].map((_,j)=>f(a[i0][j],b[i0][j],c[i0][j],d[i0][j]));}
+// a longer putt gets a longer stroke: everything is measured from the pose at the ball
+const proLen=(K,t,i0,m)=>{const v=proAt(K,t,i0);if(m===1)return v;const z=proAt(K,0,i0);return v.map((x,i)=>z[i]+(x-z[i])*m);};
 const PROB=['Hips','Spine','Spine1','Spine2','Neck','Head'].concat(...['Left','Right'].map(s=>['Shoulder','Arm','ForeArm','Hand','UpLeg','Leg','Foot','ToeBase'].map(b=>s+b)));
-function g3Pro(t,S,R,M){const T3=G3.T3,V=(x,y,z)=>new T3.Vector3(x,y,z),D=Math.PI/180,rs=M.rest,QX=(x)=>new T3.Quaternion().setFromAxisAngle(V(1,0,0),x*D),QY=x=>new T3.Quaternion().setFromAxisAngle(V(0,1,0),x*D),QZ=x=>new T3.Quaternion().setFromAxisAngle(V(0,0,1),x*D);
-  if(!M.proOn){M.proOn=PROB.map(n=>[M.B(n),M.B(n).quaternion.clone(),M.B(n).position.clone()]);}
+function g3Pro(t,S,R,M,m=1){const T3=G3.T3,V=(x,y,z)=>new T3.Vector3(x,y,z),D=Math.PI/180,rs=M.rest,QX=(x)=>new T3.Quaternion().setFromAxisAngle(V(1,0,0),x*D),QY=x=>new T3.Quaternion().setFromAxisAngle(V(0,1,0),x*D),QZ=x=>new T3.Quaternion().setFromAxisAngle(V(0,0,1),x*D);
+  
   const W={},par={},set=(n,q)=>{const b=M.B(n),w=q.clone().multiply(rs[n].q),p=par[n]||b.parent.getWorldQuaternion(new T3.Quaternion());b.quaternion.copy(p.clone().invert().multiply(w));W[n]=w;return w;},pos=n=>M.B(n).getWorldPosition(V(0,0,0));
   const chain=(n,q,p)=>{par[n]=W[p];set(n,q);},turn=(y,b,l)=>QX(b).multiply(QZ(l)).multiply(QY(y)),basis=(d,f)=>{const a=d.clone().normalize(),c=a.clone().cross(f).normalize(),e=c.clone().cross(a);return new T3.Quaternion().setFromRotationMatrix(new T3.Matrix4().makeBasis(a,e,c));};
-  const [hx,hy,hz,py,pb,pl,cy,cb,cl,ny,nb,nl]=proAt(S.body,t),qp=turn(py,pb,pl),qc=turn(cy,cb,cl),qh=turn(ny,nb,nl);
+  const [hx,hy,hz,py,pb,pl,cy,cb,cl,ny,nb,nl]=proLen(S.body,t,undefined,m),qp=turn(py,pb,pl),qc=turn(cy,cb,cl),qh=turn(ny,nb,nl);
   // hips, spine and head
   const H=M.B('Hips');H.position.copy(H.parent.worldToLocal(V(hx,hy,hz)));set('Hips',qp);[['Spine',.2,'Hips'],['Spine1',.6,'Spine'],['Spine2',1,'Spine1']].forEach(([n,k,p])=>chain(n,qp.clone().slerp(qc,k),p));chain('Neck',qc.clone().slerp(qh,.45),'Spine2');chain('Head',qh,'Neck');M.root.updateMatrixWorld(true);
   // two joints between a and c: returns the turn for each bone, the middle joint pushed toward `pole`
@@ -1065,7 +1064,7 @@ function g3Pro(t,S,R,M){const T3=G3.T3,V=(x,y,z)=>new T3.Vector3(x,y,z),D=Math.P
     if(sd==='Right'){toe.x+=.035*c3Smooth(10,70,lift);toe.z+=.0*lift;}const ank=toe.clone().add(r('Foot').clone().sub(r('ToeBase')).applyQuaternion(fq)),a=pos(sd+'UpLeg'),l1=r('UpLeg').distanceTo(r('Leg')),l2=r('Leg').distanceTo(r('Foot')),fw=V(0,0,1).applyQuaternion(yq.clone().slerp(QY(py),.4)).add(V(sd==='Left'?.10:.05,0,0)),o=two(a,ank,l1,l2,fw,r('Leg').clone().sub(r('UpLeg')),r('Foot').clone().sub(r('Leg')),V(0,0,1));
     chain(sd+'UpLeg',o.q1,'Hips');chain(sd+'Leg',o.q2,sd+'UpLeg');chain(sd+'Foot',fq,sd+'Leg');chain(sd+'ToeBase',sd==='Right'?yq:fq,sd+'Foot');}
   // the club
-  const grip=V(...proAt(S.club,t,1)),dir=V(...proAt(S.club,t,2)).normalize(),face=V(...proAt(S.club,t,3));face.addScaledVector(dir,-face.dot(dir)).normalize();
+  const grip=V(...proLen(S.club,t,1,m)),dir=V(...proLen(S.club,t,2,m)).normalize(),face=V(...proLen(S.club,t,3,m));face.addScaledVector(dir,-face.dot(dir)).normalize();
   // shoulders ride with the chest and reach a little; then arms and hands onto the grip
   const gp={Left:grip.clone().addScaledVector(dir,-.048),Right:grip.clone().addScaledVector(dir,.03)},hq={},wr={};
   const seat=(sd,roll)=>{const k=sd==='Left'?-1:1,gr=PROG[sd],ra=V(-k*Math.sin(gr[0]),0,Math.cos(gr[0])),pn=face.clone().multiplyScalar(sd==='Left'?-1:1).applyAxisAngle(dir,gr[1]+roll);hq[sd]=basis(dir,pn).multiply(basis(ra,V(0,-1,0)).invert());wr[sd]=gp[sd].clone().sub(M.palm[sd].at.clone().applyQuaternion(rs[sd+'Hand'].q).applyQuaternion(hq[sd]));};seat('Left',0);seat('Right',0);
@@ -1076,7 +1075,7 @@ function g3Pro(t,S,R,M){const T3=G3.T3,V=(x,y,z)=>new T3.Vector3(x,y,z),D=Math.P
     // the hand settles round the grip toward the forearm, so neither wrist is forced
     seat(sd,0);const f=V(k,0,0).applyQuaternion(hq[sd]);f.addScaledVector(dir,-f.dot(dir)).normalize();
     for(let j=0;j<4;j++){const e=o.d2.clone();e.addScaledVector(dir,-e.dot(dir));const y=f.clone().cross(e).dot(dir),x=f.dot(e),z=PROL*y/Math.sqrt(x*x+y*y+.02);roll+=(z-roll)*.7;seat(sd,roll);o=arm();}
-    M.proErr[sd]=+o.end.distanceTo(wr[sd]).toFixed(3);M.proV=M.proV||{};M.proV[sd]=o.end.clone().sub(wr[sd]).toArray();
+    M.proErr[sd]=+o.end.distanceTo(wr[sd]).toFixed(3);
     chain(sd+'Arm',o.q1,sd+'Shoulder');
     // the forearm turns with the hand, as it does in life, so the wrist only has to hinge
     const rel=hq[sd].clone().multiply(o.q2.clone().invert()),pr=o.d2,tw=new T3.Quaternion(pr.x*(rel.x*pr.x+rel.y*pr.y+rel.z*pr.z),pr.y*(rel.x*pr.x+rel.y*pr.y+rel.z*pr.z),pr.z*(rel.x*pr.x+rel.y*pr.y+rel.z*pr.z),rel.w).normalize();if(tw.w<0){tw.x*=-1;tw.y*=-1;tw.z*=-1;tw.w*=-1;}
@@ -1089,35 +1088,20 @@ function g3PoseEnd(T,k,type,ball,rp,rq,cal){const M=G3.M,T3=G3.T3,P=G3.P;
   M.tee.visible=type==='driver';M.tee.position.set(ball.x,.0175,ball.z);
   const b=ball;if(T<.75){P.ballM.position.copy(b);P.ballM.visible=true;}else{const q=Math.min(1,(T-.75)/.12);P.ballM.position.set(b.x+q*(k==='putt'?.8:3),b.y+q*(k==='putt'?0:k==='full'?2.2:.8),b.z-q*1.5);P.ballM.visible=q<1;}
   M.rig.position.copy(rp);M.rig.quaternion.copy(rq);M.rig.updateMatrixWorld(true);return cal;}
-function g3PoseModel(T,k,sh,col,who,ms){const g=G3,M=g.M,T3=g.T3,P=g.P,n=k==='putt'?'Putt':k==='chip'?'Chip':'Drive',c=G3M[n],K=c.k;
+// which motion a shot calls for: a bunker shot, a pitch, a little chip, a putt, or the club's own full swing
+const proKind=(sh,k,type)=>k==='putt'?'putt':k==='chip'?((ROLLH?lieAt(ROLLH,sh.from)==='sand':/bunker/i.test(sh.text||''))?'sand':dist(sh.from,sh.to)>17?'pitch':'chip'):type;
+const proAmp=sh=>Math.max(.30,Math.min(1.35,.16+.29*Math.sqrt(dist(sh.from,sh.to))));
+function g3PoseModel(T,k,sh,col,who,ms){const g=G3,M=g.M,T3=g.T3,P=g.P;
   // everything is worked out with the rig at the origin (the swing camera's frame), then the rig is put back where it stands
   const rp=M.rig.position.clone(),rq=M.rig.quaternion.clone();M.rig.position.set(0,0,0);M.rig.quaternion.identity();M.rig.updateMatrixWorld(true);
   const type=k==='putt'?'putter':k==='chip'?'wedge':/^Driver/i.test(sh.text||'')?'driver':isWood(sh)?'wood':/wedge|^PW|^SW|^LW|^GW/i.test(sh.text||'')?'wedge':'iron';
-  const key=n+type,cal=M.cal[key]||(M.cal[key]=g3Cal(n,type));M.clubs=M.clubs||{};const club=M.clubs[type]||(M.clubs[type]=g3Club(type));
+  M.clubs=M.clubs||{};const club=M.clubs[type]||(M.clubs[type]=g3Club(type));
   Object.values(M.clubs).forEach(x=>{x.visible=x===club;});P.shaft.visible=P.clubHead.visible=false;
-  const S=k==='full'&&PRO[type];if(S){// the built swing: no recording involved
-    const sw=swingMs(sh)/1000,tt=ms!=null?ms/1000-sw:T<=.58?-1.13+.83*T/.58:T<=.75?-.3+.3*(T-.58)/.17:(T-.75)/.25*.6;if(M.ik){M.ik.forEach(([b,q])=>b.quaternion.copy(q));M.ik=null;}
-    M.root.rotation.set(0,0,0);M.root.position.set(0,0,0);M.root.updateMatrixWorld(true);const R=G3CLUB[type].L-.09,o=g3Pro(tt,S,R,M),im=proAt(S.club,0,1),id=proAt(S.club,0,2),il=Math.hypot(...id);
+  const S=PRO[proKind(sh,k,type)],m=k==='putt'?proAmp(sh):1;{
+    const sw=swingMs(sh)/1000,tm=S.tm||[-1.13,-.3,.6],tt=ms!=null?ms/1000-sw:T<=.58?tm[0]+(tm[1]-tm[0])*T/.58:T<=.75?tm[1]*(1-(T-.58)/.17):(T-.75)/.25*tm[2];
+    M.root.rotation.set(0,0,0);M.root.position.set(0,0,0);M.root.updateMatrixWorld(true);if(ms!=null)T=tt<0?.74:.75+.25*Math.min(1,tt/tm[2]);const R=G3CLUB[type].L-.09,o=g3Pro(tt,S,R,M,m),im=proAt(S.club,0,1),id=proAt(S.club,0,2),il=Math.hypot(...id);
     M.shirt.forEach(mt=>mt.color.copy(c3Lin(col)));g3Tint(who);const Y=o.dir.clone().negate(),X=o.face,Z=X.clone().cross(Y);club.quaternion.setFromRotationMatrix(new T3.Matrix4().makeBasis(X,Y,Z));club.position.copy(o.grip).addScaledVector(o.dir,R);
-    const ball=new T3.Vector3(im[0]+id[0]/il*R+(type==='driver'?.052:.045),type==='driver'?.05:.0215,im[2]+id[2]/il*R+(type==='driver'?0:.030));return g3PoseEnd(T,k,type,ball,rp,rq,{ball});}
-  let t=T<=.58?K[0]+(K[1]-K[0])*T/.58:T<=.75?K[1]+(K[2]-K[1])*(T-.58)/.17:K[2]+(K[3]-K[2])*Math.min(1,(T-.75)/.25);
-  // given the time since the swing began, play the capture at one steady speed (impact lands on the game's moment of impact)
-  if(ms!=null){const sw=swingMs(sh)||1,rate=(K[2]-K[0])/sw;t=Math.min(K[3],K[0]+ms*rate);T=t<=K[2]?.75*(t-K[0])/(K[2]-K[0]):.75+.25*(t-K[2])/(K[3]-K[2]);}
-  M.root.rotation.set(0,c.ry,0);M.root.position.copy(cal.off);g3At(n,t);M.shirt.forEach(mt=>mt.color.copy(c3Lin(col)));g3Tint(who);
-  const grip=g3Grip(),qh=M.B('LeftHand').getWorldQuaternion(new T3.Quaternion()),ks=cal.keys;let dir,org;
-  if(k==='putt'){// a putter rides with the hands like a pendulum, low to the ground
-    org=cal.aim.clone().addScaledVector(grip.clone().sub(cal.grip),1.25);org.y=Math.min(.14,Math.max(cal.aim.y,cal.aim.y+(grip.y-cal.grip.y)*1.25));dir=org.clone().sub(grip).normalize();}
-  else{let i=0;while(i<ks.length-2&&t>ks[i+1].t)i++;const u=Math.max(0,Math.min(1,(t-ks[i].t)/(ks[i+1].t-ks[i].t))),p0=ks[Math.max(0,i-1)].l,p1=ks[i].l,p2=ks[i+1].l,p3=ks[Math.min(ks.length-1,i+2)].l,u2=u*u,u3=u2*u;
-    dir=new T3.Vector3().addScaledVector(p0,-.5*u3+u2-.5*u).addScaledVector(p1,1.5*u3-2.5*u2+1).addScaledVector(p2,-1.5*u3+2*u2+.5*u).addScaledVector(p3,.5*u3-.5*u2).normalize().applyQuaternion(qh);
-    org=grip.clone().addScaledVector(dir,cal.R);}
-  // the face: square at address and impact, turning with the hands in between
-  const f=new T3.Vector3(1,0,0).applyQuaternion(qh.clone().multiply(cal.qa.clone().invert())),sq=k==='putt'?1:Math.max(0,1-Math.min(Math.abs(T)/.25,Math.abs(T-.75)/.12));
-  f.lerp(new T3.Vector3(1,0,0),sq);const Y=dir.clone().negate(),X=f.sub(Y.clone().multiplyScalar(f.dot(Y)));if(X.lengthSq()<1e-6)X.set(0,0,1);X.normalize();const Z=X.clone().cross(Y);
-  club.quaternion.setFromRotationMatrix(new T3.Matrix4().makeBasis(X,Y,Z));club.position.copy(org);
-  // hands onto the grip: lead hand above, trail hand just below it
-  // where his arms can't quite reach the club in mid-swing, the club comes to his hands (never at address or impact, when it must meet the ball)
-  {const er=g3Hold('Left',grip.clone().addScaledVector(dir,-.048),dir);er.multiplyScalar(k==='putt'?0:1-sq);grip.add(er);club.position.add(er);}g3Hold('Right',grip.clone().addScaledVector(dir,.03),dir);M.root.updateMatrixWorld(true);
-  return g3PoseEnd(T,k,type,cal.ball,rp,rq,cal);}
+    const ball=new T3.Vector3(im[0]+id[0]/il*R+(type==='driver'?.052:type==='putter'?.031:.045),type==='driver'?.05:.0215,im[2]+id[2]/il*R+(type==='driver'?0:type==='putter'?.012:.030));return g3PoseEnd(T,k,type,ball,rp,rq,{ball});}}
 // render the 3D swing into a panel; returns false if 3D isn't available (the flat drawing is used instead)
 function drawSwing3D(c,x,y,w,h,u,sh,T,col,who,ms){loadThree();const g=g3Init();if(!g||g.fail)return false;
   g3LoadModel();const real=!!g.M;Object.keys(g.P).forEach(n=>{if(!/^(shaft|clubHead|ballM)$/.test(n))g.P[n].visible=!real;});
