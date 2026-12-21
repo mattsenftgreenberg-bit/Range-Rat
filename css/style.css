@@ -797,12 +797,10 @@ b.neg{color:var(--bad)}
 .fsteps li.now{border-color:var(--good);color:inherit}.fsteps li.ok{border-color:var(--good)}
 .fev{display:flex;flex-direction:column;gap:12px}.fev>p,.fev>h2{margin:0}.fbig{font-size:1.1rem;padding:13px 18px;align-self:stretch}
 .fround .fcardt{pointer-events:none}.fboard{width:100%}.fskip{margin-top:18px}
-.fkinds{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
-.fkinds>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;color:var(--muted)}
-.fkinds>div span{font-size:.88rem}.fkinds>div.now{border:2px solid var(--good);color:inherit}.fkinds>div.ok{border-color:var(--good)}
 .fopts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .fopt{font:inherit;color:inherit;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:11px 12px;cursor:pointer;display:flex;flex-direction:column;gap:3px;min-width:0}
-.fopt span{font-size:.85rem;color:var(--muted)}.fopt i{font-style:normal;font-size:.8rem;font-weight:600;color:var(--good)}.fopt.rec{border:2px solid var(--good)}.fopt:disabled{opacity:.6}
+.fopt span{font-size:.85rem;color:var(--muted)}.fopt i{font-style:normal;font-size:.75rem;font-weight:600;align-self:flex-start;background:var(--line);border-radius:4px;padding:2px 7px;margin-bottom:2px}.fopt em{font-style:normal;margin-top:auto;text-align:center;align-self:stretch}.fopt>span{margin-bottom:6px}.fopt:hover,.fopt:focus-visible{border-color:currentColor}.fopt:disabled{opacity:.6}
+.ftodo{background:var(--surface);border-left:4px solid var(--flag,#e3b420);padding:9px 12px;margin:0}
 .ftabs{justify-content:flex-start;flex-wrap:wrap;gap:6px}
 .fgain{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}.fgain li{display:flex;justify-content:space-between;gap:10px}.fgain b{color:var(--good);font-variant-numeric:tabular-nums}.fgain b.big{font-size:1.5rem;line-height:1.1}
 .fres{border-left:4px solid var(--good);padding:4px 0 4px 12px;display:flex;flex-direction:column;gap:6px}
