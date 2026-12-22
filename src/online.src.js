@@ -892,6 +892,42 @@ function g3Club(type){const T3=G3.T3,c=G3CLUB[type],L=c.L,gp=new T3.Group(),M=(c
   else if(type==='putter')g3Putter(add,M,hd);
   else g3Iron(type==='wedge',add,M,hd);
   gp.visible=false;G3.M.rig.add(gp);return gp;}
+/* Age and build, worked by place on the body (bind pose, metres). uKid 1 at 15 fading to 0 at 21; uOld 0 to 1 from the late thirties to 60;
+   uBelly how thick he is round the middle; uGrey how grey; uBeard 0 none, 1 stubble, 2 short beard, 3 goatee. */
+const AGEU='uniform float uKid,uOld,uBelly;\n',
+ AGEN=`#include <beginnormal_vertex>
+ {float b=exp(-pow((position.y-1.02)/.125,2.))*smoothstep(-.05,.10,position.z)*step(abs(position.x),.3)*uBelly;objectNormal=normalize(objectNormal-vec3(0.,b*.085*(-2.)*(position.y-1.02)/.0156*objectNormal.z,0.));}`,
+ AGEF=`float aH(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
+ float aN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(aH(i),aH(i+vec2(1,0)),f.x),mix(aH(i+vec2(0,1)),aH(i+vec2(1,1)),f.x),f.y);}
+ float aSeg(vec2 p,vec2 a,vec2 b,float w){vec2 q=p-a,d=b-a;float t=clamp(dot(q,d)/dot(d,d),0.,1.);return smoothstep(w,w*.15,length(q-d*t))*(1.-.6*t);}
+ vec3 ageFace(vec3 c,float l,vec3 v){
+  if(v.y<1.49||abs(v.x)>.13)return c*(1.-.05*uOld);vec2 p=vec2(abs(v.x),v.y);float fr=smoothstep(.0,.045,v.z);
+  // the hair painted on the scalp and the eyebrows take his hair colour, and grey with it
+  float dk=1.-smoothstep(.012,.06,l);c=mix(c,uHair*(.7+.6*aN(v.yz*900.)),dk*max(step(1.6,v.y)*smoothstep(.045,.02,v.z),smoothstep(1.632,1.642,v.y)*smoothstep(.050,.058,p.x)*smoothstep(.085,.065,v.z))*.95);
+  c=mix(c,vec3(.17,.155,.14)*(.6+.9*aN(v.xy*vec2(500.,900.))),uGrey*.55*(1.-smoothstep(.02,.075,l))*smoothstep(1.654,1.662,v.y)*smoothstep(1.692,1.684,v.y)*smoothstep(.004,.012,p.x)*smoothstep(.070,.060,p.x)*fr);
+  float w=0.,wob=.0012*sin(v.x*105.+1.)+.0016*(aN(vec2(v.x*70.,3.))-.5);
+  for(int i=0;i<3;i++){float fi=float(i),yy=1.6790+fi*.0074+wob*(1.+.3*fi)-.6*v.x*v.x;w+=.42*smoothstep(.0030,.0,abs(v.y-yy))*smoothstep(.050-.005*fi,.018,p.x)*(.45+.75*aN(vec2(v.x*85.,fi*7.)));}
+  w+=.38*aSeg(p,vec2(.0068,1.661),vec2(.0080,1.673),.0028);
+  for(int i=0;i<3;i++){float fi=float(i)-1.,a=fi*.42+.08;vec2 o=vec2(.0500,1.6495+fi*.0032);w+=.42*aSeg(p,o,o+.015*vec2(cos(a),sin(a)),.0021);}
+  float e=length((p-vec2(.031,1.651))/vec2(.0200,.0130));w+=.42*smoothstep(.17,.0,abs(e-1.))*smoothstep(1.647,1.640,v.y);w+=.16*smoothstep(1.,.6,e)*smoothstep(1.647,1.641,v.y);
+  vec2 q=p;q.x-=.0022*sin(clamp((1.611-v.y)/.034,0.,1.)*3.14159);w+=.62*aSeg(q,vec2(.0205,1.611),vec2(.0345,1.577),.0050);w+=.34*aSeg(p,vec2(.0290,1.572),vec2(.0305,1.558),.0034);
+  w+=.22*smoothstep(.0030,.0,abs(v.y-1.536-.004*sin(v.x*60.)));
+  c*=mix(vec3(1.),vec3(.50,.42,.38),min(.9,w*1.5*uOld)*fr);c=mix(c,c*vec3(1.10,.93,.88),uOld*.55*aN(v.xy*95.)*fr);
+  // a boy's cheeks
+  float ck=smoothstep(.022,.004,length(p-vec2(.043,1.612)));c=mix(c,c*vec3(1.16,.90,.88),ck*uKid*.55*fr);
+  if(uBeard>.5){float ed=(aN(v.xy*420.)-.5)*.006,lip=smoothstep(.80,1.20,length((p-vec2(0.,1.5765))/vec2(.0290,.0092)));
+   // moustache, thinning and dropping toward the corners; the chin; the jaw up to the sideburn, in front of the ear
+   float mo=smoothstep(1.5985,1.592,v.y+p.x*.26+ed)*smoothstep(1.5795,1.5835,v.y+p.x*p.x*9.)*smoothstep(.038,.028,p.x);
+   float co=smoothstep(.0075,.002,abs(p.x-.0305))*smoothstep(1.594,1.586,v.y)*smoothstep(1.555,1.562,v.y);
+   float ch=smoothstep(.036,.022,p.x+ed)*smoothstep(1.5715,1.5640,v.y+ed);
+   float top=1.571+.052*smoothstep(.092,.030,v.z),jw=smoothstep(top+.004,top-.009,v.y+ed)*smoothstep(.026,.036,p.x)*smoothstep(.018,.030,v.z);
+   float m=(uBeard>2.5?max(mo,max(ch,co)):max(max(mo,co),max(ch,jw)))*lip*smoothstep(1.527,1.543,v.y+max(0.,.055-v.z)*.35);
+   float n=aH(floor(vec2(v.x*1300.+v.z*900.,v.y*700.))),n2=aN(vec2(v.x*500.+v.z*300.,v.y*190.));float a=uBeard<1.5?.20+.20*n:.58+.30*n2;c=mix(c,uBCol*(.55+.45*n+.45*n2),m*a);}
+  return c;}\n`,
+ AGEP=`{float ax=abs(transformed.x),y=transformed.y,arm=smoothstep(.21,.27,ax)*step(1.2,y),tor=(1.-smoothstep(.12,.21,ax))*(1.-smoothstep(1.34,1.44,y)),leg=smoothstep(.95,.78,y);
+  float b=exp(-pow((y-1.02)/.125,2.))*(1.-arm);transformed.z+=b*uBelly*.085*smoothstep(-.05,.10,transformed.z);transformed.x*=1.+b*uBelly*.12;
+  float sl=uKid*.12;float cx=sign(transformed.x)*.115*leg;transformed.x=mix(transformed.x,cx+(transformed.x-cx)*(1.-sl),tor);transformed.z*=1.-sl*tor;
+  if(arm>0.){float g=1.-uKid*.17*arm;transformed.y=1.42+(transformed.y-1.42)*g;transformed.z=-.037+(transformed.z+.037)*g;}}`;
 /* The model came dressed for football: shiny long-sleeved jersey, shorts, boots. This tailors golf clothes onto the same skeleton,
    working in the bind pose (standing, arms out, metres): a polo cut from the jersey with bare forearms, long trousers, a collar, a
    fitted cap and golf shoes, a glove on the lead hand, and fingers that close round a grip. */
@@ -922,18 +958,21 @@ function g3Dress(m,U,shirt,shorts){const T3=G3.T3,V=(x,y,z)=>new T3.Vector3(x,y,
         for(let j=2;j>=0;j--){const wd=F.f==='Thumb'?.012:.0085,t=ss(-wd,wd,S-F.s[j]);if(!t)continue;rq.setFromAxisAngle(F.ax,F.a[j]*t*Math.PI/180);v.sub(F.q[j]).applyQuaternion(rq).add(F.q[j]);nn.applyQuaternion(rq);}
         u.P[i*3]=v.x;u.P[i*3+1]=v.y;u.P[i*3+2]=v.z;u.N[i*3]=nn.x;u.N[i*3+1]=nn.y;u.N[i*3+2]=nn.z;for(let q=0;q<4;q++){u.I[i*4+q]=ix[sd+'Hand'];u.W[i*4+q]=q?0:1;}}}
     g.setAttribute('position',new T3.BufferAttribute(u.P,3));g.setAttribute('normal',new T3.BufferAttribute(u.N,3));g.setAttribute('uv',o.geometry.attributes.uv);g.setAttribute('bw',new T3.BufferAttribute(bw,3));g.setAttribute('skinIndex',new T3.BufferAttribute(u.I,4));g.setAttribute('skinWeight',new T3.BufferAttribute(u.W,4));g.setIndex(keep(o.geometry,bw,i=>bw[i*3+1]>1));o.visible=false;const mt=o.material.clone();mt.metalness=0;mt.metalnessMap=null;mt.roughness=1;mt.envMapIntensity=.5;
-    mt.onBeforeCompile=sh=>{sh.uniforms.uTone=U.skin;sh.vertexShader='attribute vec3 bw;varying vec3 vB;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvB=bw;');
-      sh.fragmentShader='uniform vec3 uTone;varying vec3 vB;\n'+sh.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n{float l=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));vec3 sk=mix(diffuseColor.rgb,uTone*min(2.2,l/.164),.9);float gl=step(.6,vB.x);diffuseColor.rgb=mix(sk,vec3(.74,.75,.76)*(.72+1.3*min(l,.25)),gl);}');};skin(g,mt);}
+    mt.onBeforeCompile=sh=>{sh.uniforms.uTone=U.skin;sh.uniforms.uHair=U.hair;Object.assign(sh.uniforms,U.age);
+      // a boy's face is narrower with a softer, shorter jaw; an older man's is heavier along it
+      sh.vertexShader='attribute vec3 bw;varying vec3 vB;\n'+AGEU+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+        vB=bw;if(abs(bw.x)<.12&&bw.y>1.5){float jw=smoothstep(1.63,1.565,bw.y)*smoothstep(1.505,1.55,bw.y);transformed.x*=1.+jw*(.025*uOld+.035*uBelly-.075*uKid);transformed.y+=jw*smoothstep(.02,.07,bw.z)*.006*uKid;transformed.z+=jw*smoothstep(.02,.07,bw.z)*(-.003*uKid);}`);
+      sh.fragmentShader='uniform vec3 uTone,uHair,uBCol;uniform float uKid,uOld,uGrey,uBeard,uBelly;varying vec3 vB;\n'+AGEF+sh.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n{float l=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));vec3 sk=mix(diffuseColor.rgb,uTone*min(2.2,l/.164),.9);float gl=step(.6,vB.x);sk=ageFace(sk,l,vB);diffuseColor.rgb=mix(sk,vec3(.74,.75,.76)*(.72+1.3*min(l,.25)),gl);}');};skin(g,mt);}
   // --- hair stops where the cap starts ---
-  {const o=O.Hair,u=unp(o);o.geometry.setAttribute('bw',new T3.BufferAttribute(u.P,3));const mt=o.material=o.material.clone();mt.transparent=false;mt.alphaTest=.45;mt.roughness=.85;mt.metalness=0;mt.envMapIntensity=.4;mt.onBeforeCompile=sh=>{sh.uniforms.uHair=U.hair;sh.vertexShader='attribute vec3 bw;varying vec3 vB;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvB=bw;');
-      sh.fragmentShader='uniform vec3 uHair;varying vec3 vB;\n'+sh.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nif(vB.y>1.697+vB.z*.12)discard;diffuseColor.rgb=uHair;');};}
+  {const o=O.Hair,u=unp(o);o.geometry.setAttribute('bw',new T3.BufferAttribute(u.P,3));const mt=o.material=o.material.clone();mt.transparent=false;mt.alphaTest=.45;mt.roughness=.85;mt.metalness=0;mt.envMapIntensity=.4;mt.onBeforeCompile=sh=>{sh.uniforms.uHair=U.hair;sh.uniforms.uGrey=U.age.uGrey;sh.vertexShader='attribute vec3 bw;varying vec3 vB;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvB=bw;');
+      sh.fragmentShader='uniform vec3 uHair;uniform float uGrey;varying vec3 vB;\n'+sh.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nif(vB.y>1.697+vB.z*.12)discard;float gs=fract(sin(dot(floor(vB.xyz*vec3(700.,160.,700.)),vec3(12.9,78.2,37.7)))*43758.5);diffuseColor.rgb=mix(uHair,vec3(.46,.42,.37),uGrey*.45*gs);');};}
   if(O.Eyelashes){const mt=O.Eyelashes.material=O.Eyelashes.material.clone();mt.transparent=false;mt.alphaTest=.45;}
   O.Socks.visible=false;
   // --- shoes: white leather uppers on a grey sole, studs trimmed off ---
   {const o=O.Shoes,u=unp(o);o.geometry.setAttribute('bw',new T3.BufferAttribute(u.P,3));const mt=o.material=o.material.clone();mt.map=null;mt.color.set('#ffffff');mt.metalness=0;mt.metalnessMap=null;mt.roughnessMap=null;mt.roughness=.55;mt.envMapIntensity=.6;
     mt.onBeforeCompile=sh=>{sh.vertexShader='attribute vec3 bw;varying vec3 vB;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvB=bw;');sh.fragmentShader='varying vec3 vB;\n'+sh.fragmentShader.replace('#include <map_fragment>','if(vB.y<.021)discard;diffuseColor.rgb=mix(vec3(.10,.11,.13),mix(vec3(.62),vec3(.80,.80,.78),step(.05,vB.y)),step(.031,vB.y));');};}
   // --- the polo: the jersey's body, sleeves cut above the elbow ---
-  const cloth=(bp)=>{const mt=std('#ffffff',{side:T3.DoubleSide});mt.onBeforeCompile=sh=>{sh.vertexShader='varying vec3 vB;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvB=position;');sh.fragmentShader='varying vec3 vB;\n'+sh.fragmentShader.replace('#include <map_fragment>',bp+'\nif(!gl_FrontFacing)diffuseColor.rgb*=.35;');};mt.customProgramCacheKey=()=>bp;return mt;};
+  const cloth=(bp)=>{const mt=std('#ffffff',{side:T3.DoubleSide});mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U.age);sh.vertexShader=AGEU+'varying vec3 vB;\n'+sh.vertexShader.replace('#include <beginnormal_vertex>',AGEN).replace('#include <begin_vertex>','#include <begin_vertex>\nvB=position;'+AGEP);sh.fragmentShader='varying vec3 vB;\n'+sh.fragmentShader.replace('#include <map_fragment>',bp+'\nif(!gl_FrontFacing)diffuseColor.rgb*=.35;');};mt.customProgramCacheKey=()=>bp;return mt;};
   {const o=O.Shirt,u=unp(o),g=new T3.BufferGeometry(),CUT=.395;for(let i=0;i<u.n;i++){const x=Math.abs(u.P[i*3]);if(x>.2){// the sleeve opens out a little toward its hem
         const f=1+.3*ss(.24,CUT,x);u.P[i*3+1]=1.418+(u.P[i*3+1]-1.418)*f;u.P[i*3+2]=-.036+(u.P[i*3+2]+.036)*f;}}
     g.setAttribute('position',new T3.BufferAttribute(u.P,3));g.setAttribute('normal',new T3.BufferAttribute(u.N,3));g.setAttribute('uv',o.geometry.attributes.uv);g.setAttribute('skinIndex',new T3.BufferAttribute(u.I,4));g.setAttribute('skinWeight',new T3.BufferAttribute(u.W,4));g.setIndex(keep(o.geometry,u.P,i=>Math.abs(u.P[i*3])<CUT+.03));o.visible=false;
@@ -945,7 +984,7 @@ function g3Dress(m,U,shirt,shorts){const T3=G3.T3,V=(x,y,z)=>new T3.Vector3(x,y,
     mt.normalMap=o.material.normalMap;mt.normalScale=new T3.Vector2(.55,.55);const base=mt.onBeforeCompile;mt.onBeforeCompile=sh=>{base(sh);const ch=T3.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;','mapN.xy *= normalScale*(1.-step(.03,vB.x)*step(vB.x,.14)*step(1.24,vB.y)*step(vB.y,1.42)*step(0.,vB.z))*step(abs(vB.x),.3);');sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>',ch);};
     shirt.push(mt);skin(g,mt);}
   // --- bare arms, from inside the sleeve to the wrist ---
-  const armM=std('#ffffff',{roughness:.62});armM.onBeforeCompile=sh=>{sh.uniforms.uTone=U.skin;sh.vertexShader='varying vec3 vB;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvB=position;');sh.fragmentShader='uniform vec3 uTone;varying vec3 vB;\n'+sh.fragmentShader.replace('#include <map_fragment>','diffuseColor.rgb=uTone*(1.02+.08*sin(vB.x*37.)*sin(vB.z*60.));\nif(vB.x>.668)diffuseColor.rgb=vec3(.74,.75,.76)*(vB.x<.673?.55:1.);');};
+  const armM=std('#ffffff',{roughness:.62});armM.onBeforeCompile=sh=>{sh.uniforms.uTone=U.skin;Object.assign(sh.uniforms,U.age);sh.vertexShader=AGEU+'varying vec3 vB;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvB=position;{float g=1.-uKid*.17*(1.-smoothstep(.58,.65,abs(position.x)));transformed.y=1.42+(transformed.y-1.42)*g;transformed.z=-.037+(transformed.z+.037)*g;}');sh.fragmentShader='uniform vec3 uTone;varying vec3 vB;\n'+sh.fragmentShader.replace('#include <map_fragment>','diffuseColor.rgb=uTone*(1.02+.08*sin(vB.x*37.)*sin(vB.z*60.));\nif(vB.x>.668)diffuseColor.rgb=vec3(.74,.75,.76)*(vB.x<.673?.55:1.);');};
   for(const sd of ['Left','Right']){const k=sd==='Left'?1:-1,A=at(sd+'Arm'),E=at(sd+'ForeArm'),H=at(sd+'Hand'),rs=[];const wr=wrist[sd],xe=wr.x+.022;for(let i=0;i<=22;i++){const x=.335+i/22*(xe-.335),t=x<Math.abs(E[0])?(x-Math.abs(A[0]))/(Math.abs(E[0])-Math.abs(A[0])):0,c=x<Math.abs(E[0])?lerp3(A,E,t):lerp3(E,H,(x-Math.abs(E[0]))/(Math.abs(H[0])-Math.abs(E[0])));
       const ry=curve([[.33,.024],[.375,.036],[.41,.04],[.455,.039],[.53,.043],[.62,.033],[wr.x-.012,wr.ry*1.03],[wr.x+.004,wr.ry*.98],[wr.x+.022,wr.ry*.8]],x),rz=curve([[.33,.024],[.375,.037],[.41,.041],[.455,.04],[.53,.046],[.62,.038],[wr.x-.012,wr.rz*1.03],[wr.x+.004,wr.rz*.98],[wr.x+.022,wr.rz*.8]],x),wt=ss(.6,wr.x-.01,x);c[1]+=(wr.y-c[1])*wt;c[2]+=(wr.z-c[2])*wt;
       rs.push({c:[k*x,c[1],c[2]],r:t2=>1/Math.sqrt(Math.pow(Math.cos(t2)/ry,2)+Math.pow(Math.sin(t2)/rz,2)),b:x<.6?mixW(sd+'Arm',sd+'ForeArm',ss(.425,.515,x)):mixW(sd+'ForeArm',sd+'Hand',ss(.635,wr.x+.004,x))});}skin(tube(rs,18,true),armM);}
@@ -977,7 +1016,7 @@ function g3LoadModel(){const g=G3;if(!g||g.fail||g.M||g.mLoading)return;const T3
   if(!T3.GLTFLoader){if(!g.ldr){g.ldr=1;const s=document.createElement('script');s.src='vendor/GLTFLoader-r128.js';s.onload=()=>g3LoadModel();s.onerror=()=>{g.mLoading=true;};document.head.appendChild(s);}return;}
   g.mLoading=true;const L=new T3.GLTFLoader(),get=f=>new Promise((ok,no)=>L.load('models/'+f+'.glb',ok,undefined,no));
   get('golfer').then(gl=>{
-    const root=new T3.Group(),m=gl.scene,rig=new T3.Group();root.add(m);root.visible=false;rig.add(root);g.scene.add(rig);const shirt=[],shorts=[],U={skin:{value:new T3.Color()},hair:{value:new T3.Color()}};
+    const root=new T3.Group(),m=gl.scene,rig=new T3.Group();root.add(m);root.visible=false;rig.add(root);g.scene.add(rig);const shirt=[],shorts=[],U={skin:{value:new T3.Color()},hair:{value:new T3.Color()},age:{uKid:{value:0},uOld:{value:0},uBelly:{value:0},uGrey:{value:0},uBeard:{value:0},uBCol:{value:new T3.Color()}}};
     const D3=g3Dress(m,U,shirt,shorts),capM=D3.capM;
     g.M={root,rig,m,shirt,shorts,capM,U,palm:D3.palm,rest:D3.rest,B:n=>m.getObjectByName('mixamorig'+n)};}).catch(()=>{});}
 // how a golfer looks, by where he's from: a range of skin tones and hair colours per region, the pick fixed per golfer
@@ -1097,19 +1136,24 @@ function g3Pro(t,S,R,M,m=1,st=null,kind=''){const T3=G3.T3,V=(x,y,z)=>new T3.Vec
     const rel=hq[sd].clone().multiply(o.q2.clone().invert()),pr=o.d2,tw=new T3.Quaternion(pr.x*(rel.x*pr.x+rel.y*pr.y+rel.z*pr.z),pr.y*(rel.x*pr.x+rel.y*pr.y+rel.z*pr.z),pr.z*(rel.x*pr.x+rel.y*pr.y+rel.z*pr.z),rel.w).normalize();if(tw.w<0){tw.x*=-1;tw.y*=-1;tw.z*=-1;tw.w*=-1;}
     chain(sd+'ForeArm',new T3.Quaternion().slerp(tw,.7).multiply(o.q2),sd+'Arm');chain(sd+'Hand',hq[sd],sd+'ForeArm');});
   M.root.updateMatrixWorld(true);return {grip,dir,face,R};}
-function g3Tint(who){const M=G3.M;const lk=g3Look(who),wl=lookOf(who);M.shorts.forEach(mt=>mt.color.copy(c3Lin(wl.pants||lk.shorts)));M.capM.color.copy(c3Lin(wl.cap||lk.cap));M.capM.userData.btn.color.copy(M.capM.color);{const v=M.U.skin.value.set(lk.skin).convertSRGBToLinear(),t=c3Smooth(.06,.5,v.r*.21+v.g*.72+v.b*.07);v.r*=1-.27*t;v.g*=1-.42*t;v.b*=1-.53*t;}M.U.hair.value.set(lk.hair).convertSRGBToLinear();}
+/* what his age does to him: the ages are the game's; when he greys, how he carries weight and whether he grows a beard are his own */
+function ageLook(who){const age=who&&who.yr?ageOf(+who.yr):25,r=k=>{let h=2166136261^k*7919;for(const c of String(who&&who.id||''))h=Math.imul(h^c.charCodeAt(0),16777619);h=Math.imul(h^(h>>>15),2246822507);h^=h>>>13;return (h>>>0)/4294967296;};
+  const kid=1-c3Smooth(14.2,21,age),old=c3Smooth(33,60,age),on=39+r(1)*9,grey=c3Smooth(on,on+15,age),b=r(3),grown=age>=22+r(4)*12,beard=!grown||b<.52?0:b<.72?1:b<.88?2:3;
+  return {kid,old,grey,beard,belly:kid?0:Math.min(1,(.10+.35*r(2))*c3Smooth(21,34,age)+(.15+.75*r(2))*c3Smooth(36,58,age)),size:(1-.105*kid)*(1+(r(5)-.5)*.05*(1-kid*.5))};}
+function g3Tint(who){const M=G3.M;const lk=g3Look(who),wl=lookOf(who);M.shorts.forEach(mt=>mt.color.copy(c3Lin(wl.pants||lk.shorts)));M.capM.color.copy(c3Lin(wl.cap||lk.cap));M.capM.userData.btn.color.copy(M.capM.color);{const v=M.U.skin.value.set(lk.skin).convertSRGBToLinear(),t=c3Smooth(.06,.5,v.r*.21+v.g*.72+v.b*.07);v.r*=1-.27*t;v.g*=1-.42*t;v.b*=1-.53*t;}M.U.hair.value.set(lk.hair).convertSRGBToLinear();
+  const al=ageLook(who),ua=M.U.age,gr=new G3.T3.Color(.31,.275,.235);ua.uKid.value=al.kid;ua.uOld.value=al.old;ua.uBelly.value=al.belly;ua.uGrey.value=al.grey;ua.uBeard.value=al.beard;ua.uBCol.value.copy(M.U.hair.value).lerp(gr,al.grey*(al.beard===1?.55:.95));M.U.hair.value.lerp(gr,al.grey*.88);M.B('Head').scale.setScalar(1+.055*al.kid);M.size=al.size;}
 // the tee, the ball leaving, and the rig put back where it stands
 function g3PoseEnd(T,k,type,ball,rp,rq,cal){const M=G3.M,T3=G3.T3,P=G3.P;
   if(!M.tee){M.tee=new T3.Mesh(new T3.CylinderGeometry(.004,.0015,.045,8),new T3.MeshStandardMaterial({color:'#f3f0e6',roughness:.6}));M.tee.castShadow=true;M.rig.add(M.tee);}
   M.tee.visible=type==='driver';M.tee.position.set(ball.x,.0175,ball.z);
   const b=ball;if(T<.75){P.ballM.position.copy(b);P.ballM.visible=true;}else{const q=Math.min(1,(T-.75)/.12);P.ballM.position.set(b.x+q*(k==='putt'?.8:3),b.y+q*(k==='putt'?0:k==='full'?2.2:.8),b.z-q*1.5);P.ballM.visible=q<1;}
-  M.rig.position.copy(rp);M.rig.quaternion.copy(rq);M.rig.updateMatrixWorld(true);return cal;}
+  const z=M.size||1;M.rig.scale.setScalar(z);M.rig.position.copy(rp);M.rig.quaternion.copy(rq);M.rig.updateMatrixWorld(true);if(P.ballM.visible&&P.ballM.parent!==M.rig)P.ballM.position.multiplyScalar(z);return {...cal,ball:cal.ball.clone().multiplyScalar(z)};}
 // which motion a shot calls for: a bunker shot, a pitch, a little chip, a putt, or the club's own full swing
 const proKind=(sh,k,type)=>k==='putt'?'putt':k==='chip'?((ROLLH?lieAt(ROLLH,sh.from)==='sand':/bunker/i.test(sh.text||''))?'sand':dist(sh.from,sh.to)>17?'pitch':'chip'):type;
 const proAmp=sh=>Math.max(.30,Math.min(1.35,.16+.29*Math.sqrt(dist(sh.from,sh.to))));
 function g3PoseModel(T,k,sh,col,who,ms){const g=G3,M=g.M,T3=g.T3,P=g.P;
   // everything is worked out with the rig at the origin (the swing camera's frame), then the rig is put back where it stands
-  const rp=M.rig.position.clone(),rq=M.rig.quaternion.clone();M.rig.position.set(0,0,0);M.rig.quaternion.identity();M.rig.updateMatrixWorld(true);
+  const rp=M.rig.position.clone(),rq=M.rig.quaternion.clone();M.rig.scale.setScalar(1);M.rig.position.set(0,0,0);M.rig.quaternion.identity();M.rig.updateMatrixWorld(true);
   const type=k==='putt'?'putter':k==='chip'?'wedge':/^Driver/i.test(sh.text||'')?'driver':isWood(sh)?'wood':/wedge|^PW|^SW|^LW|^GW/i.test(sh.text||'')?'wedge':'iron';
   M.clubs=M.clubs||{};const club=M.clubs[type]||(M.clubs[type]=g3Club(type));
   Object.values(M.clubs).forEach(x=>{x.visible=x===club;});P.shaft.visible=P.clubHead.visible=false;
