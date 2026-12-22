@@ -258,18 +258,21 @@ range(){
   const act=mine();if(!act.length)return `<section class="intro"><h1>The range</h1><p class="lede">Sign a junior first, then bring him here to practise.</p><button class="btn primary" data-act="go" data-v="scout">Scout a junior</button></section>`;
   const g=G()&&!G().retired?G():act[0];ui.sel=g.id;
   const qd=qToday(g.id),cap=S().daily_events??5,o=g.orders||{};
-  const picker=`<div class="row" style="justify-content:flex-start;flex-wrap:wrap">${act.map(x=>`<button class="btn sm${x.id===g.id?' on':''}" data-act="sel" data-v="${x.id}">${esc(x.name)}${x.sessions>0?` \u00b7 ${x.sessions}`:' \u2713'}</button>`).join('')}</div>`;
-  return `<section class="intro"><p class="eyebrow">Range and lessons</p><h1>${flagHTML(g.country)} ${esc(g.name)}</h1><p class="muted">Age ${ageOf(g.yr)}. ${tourOf(g)}. Overall ${Math.round(ovr(g.sk))}. <button class="linkbtn" data-act="golfer" data-v="${g.id}">His page</button></p>${picker}<p class="muted small">The number by each name is range sessions left today.</p></section>
+  const many=act.length>1,open=many&&(ui.rgOpen??act.length>6);
+  if(open)return `<section class="intro"><p class="eyebrow">Range and lessons</p><h1>Who's training?</h1><p class="lede">${rgLeftTxt(act)}</p></section><section class="sec">${flash()}${rgList(g)}</section>`;
+  const picker=many?rgNav(g):'';
+  return `<section class="intro"><p class="eyebrow">Range and lessons</p><h1>${flagHTML(g.country)} ${esc(g.name)}</h1><p class="muted">Age ${ageOf(g.yr)}. ${tourOf(g)}. Overall ${Math.round(ovr(g.sk))}. <button class="linkbtn" data-act="golfer" data-v="${g.id}">His page</button></p>${picker}</section>
 <section class="sec">
  <h2>Today on the range</h2>
  <div class="row"><span class="meters"><span class="meter"><span class="lab">Quick events left</span>${pips(Math.max(0,cap-qd),cap)}<b>${Math.max(0,cap-qd)}/${cap}</b></span><span class="meter"><span class="lab">Range session</span>${pips(Math.max(0,g.sessions),S().sessions_per_day)}<b>${Math.max(0,g.sessions)}/${S().sessions_per_day}</b></span></span></div>
  ${(()=>{const c=g.coach_id&&D.coaches.find(x=>x.id===g.coach_id);return g.sessions>0?(c?(c.cr.left>0?`<p class="cline ok">Coached by <b>${esc(c.name)}</b>: ${c.cr.left} lesson${c.cr.left>1?'s':''} left today.</p>`:`<p class="cline out"><b>${esc(c.name)} is out of lessons today.</b> Training now means working alone. <button class="linkbtn" data-act="cpjump">Pick another coach</button></p>`):`<p class="cline">Working alone today. <button class="linkbtn" data-act="cpjump">Pick a coach</button></p>`):'';})()}
- <p class="hand trainlog">${esc(ui.msg||(g.sessions>0?'One session a day. A drill pushes one skill hard; a general session lifts a whole area a little. Gains shrink as he nears his ceiling.':'He has had his session today. A new one comes at midnight New York time. If you leave it unused, his standing orders spend it.'))}</p>
+ <p class="hand trainlog">${esc(ui.msg||(g.sessions>0?(n=>`${n===1?'One session':`${['','','Two','Three','Four','Five'][n]||n} sessions`} a day. A drill pushes one skill hard; a general session lifts a whole area a little. Gains shrink as he nears his ceiling.`)(S().sessions_per_day):'He’s done on the range today. New sessions come at midnight New York time. Any you leave unused, his standing orders spend.'))}</p>
  ${flash()}
  <div class="row" style="justify-content:flex-start"><button class="btn sm" data-act="train" data-v="rest" ${g.sessions>0&&!ui.busy?'':'disabled'}>Give him a day off</button><span class="muted small">Areas he doesn't work on get slightly rusty each day.</span></div>
 </section>
 ${coachBoard(g)}
 ${(()=>{if(!ui.myRep||ui.myRep.id!==g.id)loadMyReport(g.id);loadTlog(g.id);return '';})()}<section class="umbs">${'smlx'.split('').map(u=>umbO(g,u)).join('')}</section>
+${many?`<section class="sec">${rgNav(g)}</section>`:''}
 ${tlogHTML(g)}
 <section class="sec">
  <h2>Standing orders</h2>
@@ -2477,10 +2480,29 @@ const joinT=g=>Date.parse(g.joined_at||g.created_at||0)||0,joinTxt=g=>joinT(g)?`
 const RO_G=[['new','Newest first'],['old','Longest with you'],['o','Overall'],['s','Short game'],['m','Irons'],['l','Long game'],['x','Miscellaneous'],['tour','Tour, top first'],['young','Youngest'],['aged','Oldest'],['val','Market value'],['name','Name']];
 const RO_C=[['new','Newest first'],['old','Longest with you'],['o','Coaching overall'],['s','Short game'],['m','Irons'],['l','Long game'],['x','Head'],['left','Lessons left today'],['name','Name']];
 const ROF=[['all','All'],['jr','Juniors'],['col','College'],['pro','Pros'],['sen','Seniors']],roGrp=g=>g.tour==='jr'?'jr':isCol(g.tour)?'col':g.tour==='c1'||g.tour==='c2'?'sen':'pro';
-function roRows(){const P=roPref(),co=P.m==='c'&&D.golfers.some(g=>g.retired),q=P.q.trim().toLowerCase(),k=co?P.sc:P.sg,co_=g=>g.cr&&g.cr.o||{s:0,m:0,l:0,x:0},TO=['p1','p2','p3','c1','c2','col0','jr'];
+const TOR=['p1','p2','p3','c1','c2','col0','jr'],roNew=(a,b)=>joinT(b)-joinT(a)||a.name.localeCompare(b.name);
+function roCmp(k,v){return k==='new'?roNew:k==='old'?(a,b)=>roNew(b,a):k==='name'?(a,b)=>a.name.localeCompare(b.name):k==='tour'?(a,b)=>TOR.indexOf(a.tour)-TOR.indexOf(b.tour)||ovr(b.sk)-ovr(a.sk):k==='young'?(a,b)=>a.yr-b.yr||roNew(a,b):k==='aged'?(a,b)=>b.yr-a.yr||roNew(a,b):(a,b)=>v(b)-v(a)||roNew(a,b);}
+/* ---------- the range list: who's left to train, by group (sort and filters remembered on this device) ---------- */
+function rgPref(){if(!ui.rg){let p={};try{p=JSON.parse(localStorage.getItem('rr_range')||'{}');}catch(e){}ui.rg={s:'o',f:'all',t:false,...p,q:''};}return ui.rg;}
+function rgSet(k,v){const p=rgPref();p[k]=v;try{localStorage.setItem('rr_range',JSON.stringify({s:p.s,f:p.f,t:p.t}));}catch(e){}}
+const RG_S=RO_G.filter(([k])=>k!=='val');
+// the golfers in list order: juniors, college, pros, seniors, each group sorted the chosen way
+function rgOrder(all){const P=rgPref(),q=all?'':P.q.trim().toLowerCase(),f=P.f!=='all'&&mine().some(g=>roGrp(g)===P.f)?P.f:'all',cmp=roCmp(P.s,P.s==='o'?g=>ovr(g.sk):g=>um(g.sk,P.s));
+  return ROF.slice(1).filter(([k])=>f==='all'||k===f).map(([k,l])=>({k,l,L:mine().filter(g=>roGrp(g)===k&&(all||!P.t||g.sessions>0)&&(!q||g.name.toLowerCase().includes(q))).sort(cmp)})).filter(x=>x.L.length);}
+const rgLeftTxt=L=>{const n=L.filter(g=>g.sessions>0).length;return n?`${n} of your ${L.length} golfers still ${n===1?'has':'have'} range time today.`:'Everyone has trained today. New sessions come at midnight New York time.';};
+function rgRows(cur){const Gs=rgOrder();if(!Gs.length)return `<p class="muted">${rgPref().t&&!rgPref().q?'Nobody here has range time left today.':'Nobody matches.'}</p>`;
+  return Gs.map(({l,L})=>{const n=L.filter(g=>g.sessions>0).length;return `<h3 class="rgh">${l}<span>${n?`${n} to train`:'All done'}</span></h3><div class="rgl">${L.map(g=>{const c=g.coach_id&&D.coaches.find(x=>x.id===g.coach_id);return `<button class="rgr${g.sessions>0?'':' done'}${cur&&g.id===cur.id?' cur':''}" data-act="sel" data-v="${g.id}"><span class="rgw"><b>${flagHTML(g.country)}${esc(g.name)}</b><small>Age ${ageOf(g.yr)} \u00b7 ${T(g.tour).name}${c?` \u00b7 ${esc(c.name)}${c.cr.left>0?'':' (booked up)'}`:' \u00b7 No coach'}</small></span><span class="rgs">${g.sessions>0?`${g.sessions} left`:'\u2713 Done'}</span><span class="rgo">${Math.round(ovr(g.sk))}<small>OVR</small></span></button>`;}).join('')}</div>`;}).join('');}
+function rgList(cur){const P=rgPref(),all=mine(),todo=all.filter(g=>g.sessions>0).length,fs=ROF.filter(([f])=>f==='all'||all.some(g=>roGrp(g)===f)),F=fs.some(x=>x[0]===P.f)?P.f:'all';
+  return `${fs.length>2?`<div class="rec-tabs">${fs.map(([f,l])=>`<button class="btn sm${F===f?' primary':''}" data-act="rgF" data-v="${f}" aria-pressed="${F===f}">${l} ${f==='all'?all.length:all.filter(g=>roGrp(g)===f).length}</button>`).join('')}</div>`:''}
+<div class="robar rgbar"><label class="field"><span>Sort by</span><select id="rgSort" data-rg="s">${RG_S.map(([v,l])=>`<option value="${v}"${v===P.s?' selected':''}>${l}</option>`).join('')}</select></label>${all.length>6?`<label class="field"><span>Find</span><input id="rgQ" data-rg="q" type="text" autocomplete="off" placeholder="Name" value="${esc(P.q)}"></label>`:''}<button class="btn sm${P.t?' on':''}" data-act="rgTodo" aria-pressed="${!!P.t}">Still to train (${todo})</button></div><div id="rgRows">${rgRows(cur)}</div>`;}
+document.addEventListener('input',ev=>{const k=ev.target.dataset&&ev.target.dataset.rg;if(!k)return;rgSet(k,ev.target.value);const el=document.getElementById('rgRows');if(el)el.innerHTML=rgRows(D.golfers.find(g=>g.id===ui.sel));});
+// on a golfer's range page: back to the list, or straight on to the next one with range time left
+function rgNav(g){let L=rgOrder(true).flatMap(x=>x.L);if(!L.includes(g))L=mine();const i=L.indexOf(g),nx=[...L.slice(i+1),...L.slice(0,i)].find(x=>x.sessions>0);
+  return `<div class="rgnav"><button class="btn sm" data-act="rgOpen">\u2039 All golfers</button>${nx?`<button class="btn sm${g.sessions>0?'':' primary'}" data-act="sel" data-v="${nx.id}">Next to train: ${esc(nx.name)} \u203a</button>`:`<span class="muted small">${g.sessions>0?'He’s the last one to train today.':'Everyone has trained today.'}</span>`}</div>`;}
+function roRows(){const P=roPref(),co=P.m==='c'&&D.golfers.some(g=>g.retired),q=P.q.trim().toLowerCase(),k=co?P.sc:P.sg,co_=g=>g.cr&&g.cr.o||{s:0,m:0,l:0,x:0};
   const L=D.golfers.filter(g=>!!g.retired===co&&(co||P.f==='all'||roGrp(g)===P.f)&&(!q||g.name.toLowerCase().includes(q)));
   const v=co?g=>k==='o'?coOvrC(co_(g)):k==='left'?(g.cr?g.cr.left:0):co_(g)[k]||0:g=>k==='o'?ovr(g.sk):k==='val'?gVal(g):um(g.sk,k),nw=(a,b)=>joinT(b)-joinT(a)||a.name.localeCompare(b.name);
-  L.sort(k==='new'?nw:k==='old'?(a,b)=>nw(b,a):k==='name'?(a,b)=>a.name.localeCompare(b.name):k==='tour'?(a,b)=>TO.indexOf(a.tour)-TO.indexOf(b.tour)||ovr(b.sk)-ovr(a.sk):k==='young'?(a,b)=>a.yr-b.yr||nw(a,b):k==='aged'?(a,b)=>b.yr-a.yr||nw(a,b):(a,b)=>v(b)-v(a)||nw(a,b));return {L,co};}
+L.sort(k==='name'||!co?roCmp(k,v):k==='new'?nw:k==='old'?(a,b)=>nw(b,a):(a,b)=>v(b)-v(a)||nw(a,b));return {L,co};}
 function roCards(card){const {L,co}=roRows(),full=roPref().v==='f',c=v=>`<b style="color:${barC(v)}">${Math.round(v)}</b>`;if(!L.length)return '<p class="muted">Nobody matches.</p>';
   const nums=(l,v)=>`<span class="srsk">${l.map((n,i)=>`<span>${n} ${c(v[i])}</span>`).join('')}</span>`;
   if(co){const o=g=>g.cr&&g.cr.o||{s:0,m:0,l:0,x:0},left=g=>g.cr?`${g.cr.left} lesson${g.cr.left===1?'':'s'} left today`:'Retired';
@@ -2743,7 +2765,7 @@ function route(){const v=ui.view;if(['loading','auth','join','pick','first'].inc
   return '#'+(v==='board'&&ui.ev?'board/'+ui.ev+(ui.watch?'/'+ui.watch:''):(v==='golfer'||v==='range')&&ui.sel?v+'/'+ui.sel:v==='mgr'&&ui.mid?'mgr/'+ui.mid:v==='player'&&ui.pid?'player/'+ui.pid:v==='school'&&ui.school?'school/'+encodeURIComponent(ui.school):v==='compare'&&ui.cmp&&(ui.cmp.a||ui.cmp.b)?`compare/${ui.cmp.a||'-'}/${ui.cmp.b||'-'}`:v==='books'&&ui.bkg?'books/'+ui.bkg:v==='recap'&&ui.rs?'recap/'+ui.rs:(v==='standings'||v==='events')&&ui.tour?v+'/'+ui.tour:v);}
 function applyRoute(){const h=decodeURIComponent(location.hash.slice(1));if(!h||h.includes('=')||!D.me||(firstOn()&&firstGet().step!=='events'))return false;const [v,a,b]=h.split('/');
   if(!V[v]||['loading','auth','join','pick','first'].includes(v)||(v==='admin'&&!D.me.is_admin))return false;
-  if(v==='coaches')ui.view='range';else if(v==='stable'&&a){ui.view='golfer';ui.sel=a;}else ui.view=v;if((v==='golfer'||v==='range')&&a)ui.sel=a;if(v==='mgr'){if(!a)return false;ui.mid=a;loadMgr(a);}if(v==='player'){if(!a)return false;ui.pid=a;ui.from='market';loadPlayer(a);}if(v==='school'){if(!a||!COLLEGES.includes(a))return false;ui.school=a;}if(v==='compare'){const i=x=>x&&x!=='-'?x:null;ui.cmp={a:i(a),b:i(b),gear:false,sort:'o'};}if(v==='books'){ui.bkg=a||null;}if(v==='recap'){ui.rs=a?+a:null;}if((v==='standings'||v==='events')&&a)ui.tour=a;
+  if(v==='coaches')ui.view='range';else if(v==='stable'&&a){ui.view='golfer';ui.sel=a;}else ui.view=v;if((v==='golfer'||v==='range')&&a){ui.sel=a;if(v==='range'&&ui.rgOpen===undefined)ui.rgOpen=false;}if(v==='mgr'){if(!a)return false;ui.mid=a;loadMgr(a);}if(v==='player'){if(!a)return false;ui.pid=a;ui.from='market';loadPlayer(a);}if(v==='school'){if(!a||!COLLEGES.includes(a))return false;ui.school=a;}if(v==='compare'){const i=x=>x&&x!=='-'?x:null;ui.cmp={a:i(a),b:i(b),gear:false,sort:'o'};}if(v==='books'){ui.bkg=a||null;}if(v==='recap'){ui.rs=a?+a:null;}if((v==='standings'||v==='events')&&a)ui.tour=a;
   if(v==='board'){if(!a)return false;ui.ev=a;ui.watch=b||null;ui.anim=null;ui.board=null;
     loadBoard().then(()=>{const e=evNow();if(e&&phase(e)==='open')return loadPreview(e).then(render);render();});}
   return true;}
@@ -2763,7 +2785,9 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   if(a==='bugOpen'){ui.bugFrom=`${ui.view}${location.hash||''}`.slice(0,120);ui.bugBack=ui.view==='bug'?'stable':ui.view;return go('bug');}
   if(a==='bugSend')return act('bugReport',{body:val('bugBody'),page:ui.bugFrom||'',device:`${navigator.userAgent} ${innerWidth}x${innerHeight}`.slice(0,200),v:(document.querySelector('script[src*="online.js"]')||{}).src?.split('v=')[1]||'',errors:ERRS.slice()},r=>{ui.msg=r&&r.msg||'Sent.';ERRS.length=0;});
   if(a==='abugs')return act('adminBugs',{},r=>{ui.bugs=r.bugs;});
-  if(a==='go'){ui.srPick=null;return go(v);}
+  if(a==='go'){ui.srPick=null;if(v==='range')ui.rgOpen=ui.view==='golfer'?false:undefined;return go(v);}
+  if(a==='rgOpen'){ui.rgOpen=true;rgPref().q='';render();window.scrollTo(0,0);return;}
+  if(a==='rgF'||a==='rgTodo'){rgSet(a==='rgF'?'f':'t',a==='rgF'?v:!rgPref().t);return keepScroll(render);}
   if(a==='apAsk'){ui.apAsk=v;return keepScroll(render);}
   if(a==='apNo'){ui.apAsk=null;return keepScroll(render);}
   if(a==='apBuy'){ui.apAsk=null;ui.apMsg=1;return act('buyApparel',{item:v},async()=>{const {data}=await SB.from('managers').select('cosmetics,cash').eq('id',D.user.id).single();if(data){D.me.cosmetics=data.cosmetics;D.me.cash=data.cash;}});}
@@ -2817,7 +2841,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   if(a==='cpick'){ui.cpick=!ui.cpick;return render();}
   if(a==='cpf'){ui.cpf=v;const l=document.getElementById('cplist');if(l)l.scrollTop=0;return render();}
   if(a==='coachpick'){const gg=G(),c=v&&D.coaches.find(x=>x.id===v);return act('coach',{id:gg.id,coach:v||null},()=>{ui.cpick=false;ui.msg=v?`${c?c.name:'The coach'} will coach ${gg.name}${c&&c.cr.left>0?`: ${c.cr.left} lesson${c.cr.left>1?'s':''} left today`:''}.`:`${gg.name} will work alone.`;});}
-  if(a==='sel'){ui.sel=v;ui.msg='';ui.err='';ui.confirm=null;return render();}
+  if(a==='sel'){ui.sel=v;ui.msg='';ui.err='';ui.confirm=null;if(ui.view==='range'){ui.rgOpen=false;render();window.scrollTo(0,0);return;}return render();}
   if(a==='confirm'){ui.confirm=v||null;return render();}
   if(a==='pcolor'){ui.pros.color=+v;return render();}
   if(a==='tour'){ui.tour=v;return render();}
