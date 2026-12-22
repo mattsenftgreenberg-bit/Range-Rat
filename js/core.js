@@ -402,15 +402,27 @@ function oddsLabel(p){const o=(1-p)/Math.max(p,1e-6);let best=LADDER[0],bd=1e9;f
 const CUP_N=24,CUP3=[5,4,3,2,1,1,1,1],CUP4=[8,6,5,4,3,2,1,1];
 const cupRate=(g,ci)=>ratingFor(g,ci)+clamp((g.s_pts||0)/600,0,3);
 // each country's best four pros, Premier golfers first; the USA sends two even teams; countries short of four pros share the International team
-function cupPick(list,ci,nm){
+// The Cup runs over three seasons, one event each: points add up, and the leader after the third is the champion nation.
+const CUP_S0=7,CUP_LEN=3; // the first season it was played, and how many events make a Cup
+function cupLeg(season){const d=season-CUP_S0,i=Math.floor(d/CUP_LEN),from=CUP_S0+i*CUP_LEN;return{series:i+1,leg:season-from+1,from,to:from+CUP_LEN-1};}
+// the overall table. legs: [{season,teams:[{k,n,c,tot,pos,ids}]}]. Level on points: more event wins, then the later events' points
+function cupTable(legs){const by=new Map();
+  for(const l of legs)for(const t of l.teams){if(!by.has(t.k))by.set(t.k,{k:t.k,n:t.n,c:t.c,e:{},tot:0,wins:0,ids:[]});const o=by.get(t.k);o.e[l.season]=t.tot;o.tot=Math.round((o.tot+t.tot)*100)/100;if(t.pos===1)o.wins++;for(const i of t.ids||[])if(!o.ids.includes(i))o.ids.push(i);}
+  const S=[...new Set(legs.map(l=>l.season))].sort((a,b)=>b-a);return[...by.values()].sort((a,b)=>{let d=b.tot-a.tot||b.wins-a.wins;for(const x of S)d=d||(b.e[x]||0)-(a.e[x]||0);return d||(a.n<b.n?-1:1);});}
+// what carries over from the earlier events of a Cup: which USA team each American plays for, and the nations with points (they're always invited back)
+const cupPrev=legs=>{const m={};for(const l of legs.slice().sort((a,b)=>a.season-b.season))for(const t of l.teams)if(t.k==='US1'||t.k==='US2')for(const i of t.ids||[])m[i]=t.k;return{us:m,in:new Set(legs.flatMap(l=>l.teams.map(t=>t.k)))};};
+function cupPick(list,ci,nm,prev){const us=prev&&prev.us,inn=k=>!!(prev&&prev.in.has(k));
   const TO={p1:0,p2:1,p3:2},by=new Map(),srt=l=>l.sort((a,b)=>TO[a.tour]-TO[b.tour]||b._r-a._r),P=list.filter(g=>TO[g.tour]!==undefined).map(g=>({...g,_r:cupRate(g,ci)}));
   for(const g of P){if(!by.has(g.country))by.set(g.country,[]);by.get(g.country).push(g);}
   const out=[],few=[],mk=(k,n,c,l)=>{l.sort((a,b)=>b._r-a._r);out.push({k,n,c,ids:l.map(g=>g.id),str:avg(l.map(g=>g._r)),m:l.some(g=>g.manager_id)});};
-  for(const [c,l] of by){srt(l);if(c==='US'&&l.length>=8){mk('US1','USA Stars','US',[0,3,4,7].map(i=>l[i]));mk('US2','USA Stripes','US',[1,2,5,6].map(i=>l[i]));}
+  for(const [c,l] of by){srt(l);if(c==='US'&&l.length>=8){const A=[],B=[],w=x=>x.reduce((a,g)=>a+g._r,0)/(x.length||1);
+      // later events: in order of merit, each man to the team he's already played for, new men to the weaker one; a fifth for one team misses out
+      if(us&&l.some(g=>us[g.id])){const over=[];for(const g of l){if(A.length>3&&B.length>3)break;const k=us[g.id];if(k){const x=k==='US1'?A:B;(x.length<4?x:over).push(g);}else (A.length>3?B:B.length>3?A:w(A)<=w(B)?A:B).push(g);}while(A.length+B.length<8)(A.length<4?A:B).push(over.shift());}
+      else{A.push(...[0,3,4,7].map(i=>l[i]));B.push(...[1,2,5,6].map(i=>l[i]));}mk('US1','USA Stars','US',A);mk('US2','USA Stripes','US',B);}
     else if(l.length>=4)mk(c,nm(c),c,l.slice(0,4));else few.push(...l);}
   if(few.length>=4)mk('INT','International','INT',srt(few).slice(0,4));
-  // every nation with a manager's golfer gets in, then the strongest
-  out.sort((a,b)=>(b.m-a.m)||b.str-a.str);const T=out.slice(0,Math.min(CUP_N,out.length-out.length%2));
+  // nations already in this Cup and every nation with a manager's golfer get in, then the strongest
+  out.sort((a,b)=>(inn(b.k)-inn(a.k))||(b.m-a.m)||b.str-a.str);const T=out.slice(0,Math.min(CUP_N,out.length-out.length%2));
   return T.sort((a,b)=>b.str-a.str).map(({k,n,c,ids})=>({k,n,c,ids}));
 }
 function cupDraw1(T){const usa=(a,b)=>T[a].c==='US'&&T[b].c==='US';for(let z=0;;z++){const o=T.map((_,i)=>i);for(let i=o.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[o[i],o[j]]=[o[j],o[i]];}

@@ -22,3 +22,11 @@ for (let k = 0; k < 12; k++) {
   tie[T[0].n] = (tie[T[0].n] || 0) + 1; console.log(T.slice(0, 4).map((t: any) => `${t.n} ${t.p.join('/')}=${t.tot}`).join('  '), '... last', T.at(-1).tot, 'pays', T[0].each);
 }
 console.log('champions', tie, DB.cup_champs.length); console.log(DB.managers[0].news.slice(0, 5).map((n: any) => n.t)); console.log(DB.ledger.length, 'payments');
+// Cups of three: rebuild the champions from the events, and check nobody played for both USA teams in one Cup
+for (const c of DB.cup_champs) { const L = E.cupLeg(c.season), legs = DB.cup_legs.filter((l) => l.season >= L.from && l.season <= L.to), pts: any = {}; warn(legs.length === 3 && L.leg === 3, 'three events');
+  for (const l of legs) for (const t of l.teams) pts[t.n] = (pts[t.n] || 0) + t.tot; const top = Object.entries(pts).sort((a: any, b: any) => b[1] - a[1]); warn(Math.abs((top[0][1] as number) - c.pts) < .02 && Math.abs(pts[c.name] - c.pts) < .02, 'champion points');
+  const a = new Set(legs.flatMap((l) => l.teams.filter((t: any) => t.k === 'US1').flatMap((t: any) => t.ids))), b = legs.flatMap((l) => l.teams.filter((t: any) => t.k === 'US2').flatMap((t: any) => t.ids)); warn(!b.some((i) => a.has(i)), 'both USA teams');
+  warn(c.golfers.every((g: any) => (DB.golfers.find((x) => x.id === g.id).stats.wcw || []).some((w: any) => w.s === c.season)), 'title on record');
+  console.log(`Cup ${L.from}-${L.to}: ${c.name} ${c.pts}, then ${c.runner}; event winners ${legs.map((l) => l.teams.find((t: any) => t.pos === 1).n).join(', ')}; ${c.golfers.length} golfers`); }
+warn(DB.cup_champs.length === 4, 'one champion per Cup ' + DB.cup_champs.length);
+console.log(DB.managers.flatMap((m) => m.news.map((n: any) => n.t)).filter((t: string) => /champions|event \d/.test(t)).slice(0, 4));
