@@ -265,25 +265,29 @@ function fullText(g,h,from,lieFrom,to,lieTo,mis,L){
   return pre+' '+post;
 }
 
+// ctx.duo: two golfers sharing one ball ([{g,st},{g,st}], the first tees off), hitting in turn; each shot then says who played it (by)
 function playHole(g,st,h,ctx){
-  const e=effective(g,st,ctx),w=ctx.wind,shots=[];let pos=[0,0],lie='tee',n=0,putts=0,wet=0,holeOut=false;
+  const duo=ctx.duo,fx=duo&&duo.map(x=>effective(x.g,x.st,ctx)),w=ctx.wind,shots=[];let e=duo?fx[0]:effective(g,st,ctx),turn=0;
+  const next=()=>{if(duo){const x=turn++%2;g=duo[x].g;st=duo[x].st;e=fx[x];}};
+  if(duo)shots.push=o=>Array.prototype.push.call(shots,{...o,by:g.id});
+  let pos=[0,0],lie='tee',n=0,putts=0,wet=0,holeOut=false;
   for(let guard=0;guard<40;guard++){
     if(n>=10){shots.push({k:'pick',from:pos,to:pos,text:'Picks up. Mark it a 10.'});break;}
     const d=dist(pos,h.pin);
     if(lie==='green'){
-      const ft=Math.max(1,d*3),left=putt(g,e,ft);n++;putts++;
+      next();const ft=Math.max(1,d*3),left=putt(g,e,ft);n++;putts++;
       if(!left){shots.push({k:'putt',from:pos,to:h.pin,holed:true,text:ft<=2.5?'Taps in.':`Holes it from ${Math.round(ft)} feet.`});if(ft>=20)holeOut=true;break;}
       const a=R()*6.283,np=[h.pin[0]+Math.cos(a)*left/3,h.pin[1]+Math.sin(a)*left/3];
       shots.push({k:'putt',from:pos,to:np,text:`Putt from ${Math.round(ft)} feet stays out. ${Math.round(left)<=1?'A foot':Math.round(left)+' feet'} left.`});pos=np;continue;
     }
     let land,text,kind,sq;
     if(d<=45&&lie!=='tee'){
-      const c=chip(g,e,pos,h,lie);n++;kind='chip';
+      next();const c=chip(g,e,pos,h,lie);n++;kind='chip';
       if(c.holed){shots.push({k:'chip',from:pos,to:h.pin,holed:true,q:[0,0,99,''],text:lie==='sand'?'Holes the bunker shot!':'Chips in!'});holeOut=true;break;}
       land=c.p;sq=c.mis?[0,-.8,20,'f']:c.q;const nl=lieAt(h,land),ft=Math.round(dist(land,h.pin)*3);
       text=c.mis?'Chunks it. Still short.':nl==='green'?(lie==='sand'?`Splashes out to ${ft} feet.`:d>20?`Pitches to ${ft} feet.`:`Chips to ${ft} feet.`):nl==='water'?'Skulls it into the water.':`Chip runs through into the ${nl==='sand'?'bunker':nl}.`;
     }else{
-      const t=chooseTarget(g,e,h,pos,lie,w,st,ctx),sw=swing(g,e,pos,t,lie,w);n++;kind='full';land=sw.p;
+      next();const t=chooseTarget(g,e,h,pos,lie,w,st,ctx),sw=swing(g,e,pos,t,lie,w);n++;kind='full';land=sw.p;
       if(dist(land,h.pin)<.35){shots.push({k:'full',from:pos,to:h.pin,holed:true,q:sw.q,text:`${clubName(g,sw.L,lie)} from ${Math.round(d)} yards. It's in the hole!`});holeOut=true;break;}
       sq=sw.q;text=fullText(g,h,pos,lie,land,lieAt(h,land),sw.mis,sw.L);
     }
@@ -295,7 +299,7 @@ function playHole(g,st,h,ctx){
     }
     shots.push({k:kind,from:pos,to:land,text,q:sq});pos=land;lie=nl;
   }
-  return{score:n,shots,putts,wet,holeOut};
+  return{score:n,shots:duo?shots.slice():shots,putts,wet,holeOut};
 }
 const timeAdj=(peak,slot)=>[4,-.5,-4.5][Math.abs(peak-slot)];
 const formSd=g=>6-mentalOf(g,'mental')*.035;
@@ -393,5 +397,47 @@ function placeProbs(list,N,K){
 }
 const LADDER=[[1,10],[1,5],[1,4],[1,3],[2,5],[1,2],[4,6],[4,5],[1,1],[6,5],[5,4],[6,4],[7,4],[2,1],[9,4],[5,2],[3,1],[7,2],[4,1],[9,2],[5,1],[6,1],[7,1],[8,1],[10,1],[12,1],[14,1],[16,1],[20,1],[25,1],[33,1],[40,1],[50,1],[66,1],[80,1],[100,1],[150,1],[200,1],[250,1],[500,1]];
 function oddsLabel(p){const o=(1-p)/Math.max(p,1e-6);let best=LADDER[0],bd=1e9;for(const l of LADDER){const d=Math.abs(Math.log(l[0]/l[1])-Math.log(Math.max(o,.01)));if(d<bd){bd=d;best=l;}}return best[0]===best[1]?'Evens':best[0]+'/'+best[1];}
+/* ---- the World Team Cup: nations of four, four rounds, four formats, one running points table ----
+   Picking the teams, drawing the pairings and keeping score all live here, so the page and the server always agree.
+   cup = {T:[{k key, n name, c flag, ids:[four golfers, best first]}], r1:[[i,j]..], r2:[[i,j]..]}: which nations meet in rounds 1 and 2. */
+const CUP_N=24,CUP3=[5,4,3,2,1,1,1,1],CUP4=[8,6,5,4,3,2,1,1];
+const cupRate=(g,ci)=>ratingFor(g,ci)+clamp((g.s_pts||0)/600,0,3);
+// each country's best four pros, Premier golfers first; the USA sends two even teams; countries short of four pros share the International team
+function cupPick(list,ci,nm){
+  const TO={p1:0,p2:1,p3:2},by=new Map(),srt=l=>l.sort((a,b)=>TO[a.tour]-TO[b.tour]||b._r-a._r),P=list.filter(g=>TO[g.tour]!==undefined).map(g=>({...g,_r:cupRate(g,ci)}));
+  for(const g of P){if(!by.has(g.country))by.set(g.country,[]);by.get(g.country).push(g);}
+  const out=[],few=[],mk=(k,n,c,l)=>{l.sort((a,b)=>b._r-a._r);out.push({k,n,c,ids:l.map(g=>g.id),str:avg(l.map(g=>g._r)),m:l.some(g=>g.manager_id)});};
+  for(const [c,l] of by){srt(l);if(c==='US'&&l.length>=8){mk('US1','USA Stars','US',[0,3,4,7].map(i=>l[i]));mk('US2','USA Stripes','US',[1,2,5,6].map(i=>l[i]));}
+    else if(l.length>=4)mk(c,nm(c),c,l.slice(0,4));else few.push(...l);}
+  if(few.length>=4)mk('INT','International','INT',srt(few).slice(0,4));
+  // every nation with a manager's golfer gets in, then the strongest
+  out.sort((a,b)=>(b.m-a.m)||b.str-a.str);const T=out.slice(0,Math.min(CUP_N,out.length-out.length%2));
+  return T.sort((a,b)=>b.str-a.str).map(({k,n,c,ids})=>({k,n,c,ids}));
+}
+function cupDraw1(T){const usa=(a,b)=>T[a].c==='US'&&T[b].c==='US';for(let z=0;;z++){const o=T.map((_,i)=>i);for(let i=o.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[o[i],o[j]]=[o[j],o[i]];}
+  const p=[];for(let i=0;i<o.length;i+=2)p.push([o[i],o[i+1]]);if(z>50||!p.some(([a,b])=>usa(a,b)))return p;}}
+// round 2: nations with similar points meet, never the same opponent twice
+function cupDraw2(cup,pts){const met=new Set(cup.r1.map(([a,b])=>a<b?a+'-'+b:b+'-'+a)),o=cup.T.map((_,i)=>({i,p:pts[i],r:R()})).sort((a,b)=>b.p-a.p||a.r-b.r).map(x=>x.i),p=[];
+  while(o.length){const a=o.shift();let j=o.findIndex(b=>!met.has(a<b?a+'-'+b:b+'-'+a));if(j<0)j=0;p.push([a,o.splice(j,1)[0]]);}return p;}
+// alternate shot: best with fourth, second with third; they take turns on the tee and at every stroke
+const cupPairs=ids=>[[ids[0],ids[3]],[ids[1],ids[2]]];
+function cupMatch(x,y){const n=Math.min(x.length,y.length);let up=0;for(let i=0;i<n;i++){up+=Math.sign(y[i]-x[i]);const left=HOLES-1-i;if(Math.abs(up)>left)return{up,thru:i+1,over:true,res:left?`${Math.abs(up)}&${left}`:`${Math.abs(up)} up`};}
+  return{up,thru:n,over:n>=HOLES,res:n>=HOLES?'tied':''};}
+const cupShare=(vals,tab,lo)=>{const o=vals.map((v,i)=>({v,i})).filter(x=>x.v!==null).sort((a,b)=>lo?a.v-b.v:b.v-a.v),out=vals.map(()=>0);let i=0;while(i<o.length){let j=i,s=tab[i]||0;while(j+1<o.length&&o[j+1].v===o[i].v)s+=tab[++j]||0;for(let q=i;q<=j;q++)out[o[q].i]=Math.round(s/(j-i+1)*100)/100;i=j+1;}return out;};
+// the score as it stands. card(id) gives a golfer's rounds so far (each a list of hole scores)
+function cupScore(cup,card,ci){
+  const pars=COURSES[ci].holes.map(h=>h.par),rd=(id,r)=>(card(id)||[])[r]||[],T=cup.T.map(t=>({t,p:[0,0,0,0],b:null,s:null}));
+  const play=(prs,r,val)=>(prs||[]).map(([a,b])=>{const A=cup.T[a].ids,B=cup.T[b].ids,X=r?cupPairs(A):A.map(i=>[i]),Y=r?cupPairs(B):B.map(i=>[i]),games=X.map((x,i)=>({x,y:Y[i],...cupMatch(rd(x[0],r),rd(Y[i][0],r))}));let pa=0,pb=0;
+    for(const g of games)if(g.thru){pa+=g.up>0?val:g.up<0?0:val/2;pb+=g.up<0?val:g.up>0?0:val/2;}T[a].p[r]=pa;T[b].p[r]=pb;return{a,b,pa,pb,games};});
+  const m1=play(cup.r1,0,1),m2=play(cup.r2,1,2);
+  const bird=(s,h)=>{const d=s-pars[h];return s===1||d<=-3?5:d===-2?3:d===-1?1:0;};
+  for(const x of T){if(x.t.ids.some(i=>rd(i,2).length))x.b=sum(x.t.ids.map(i=>sum(rd(i,2).map(bird))));
+    if(x.t.ids.some(i=>rd(i,3).length)){x.v=x.t.ids.map(i=>sum(rd(i,3).map((s,h)=>s-pars[h])));x.s=sum(x.v.slice().sort((a,b)=>a-b).slice(0,3));}}
+  cupShare(T.map(x=>x.b||null),CUP3).forEach((v,i)=>T[i].p[2]=v);cupShare(T.map(x=>x.s),CUP4,true).forEach((v,i)=>T[i].p[3]=v);
+  T.forEach(x=>x.tot=Math.round(sum(x.p)*100)/100);
+  // level on points: the better final round, then more birdies
+  const order=T.map((_,i)=>i).sort((a,b)=>T[b].tot-T[a].tot||(T[a].s??0)-(T[b].s??0)||(T[b].b||0)-(T[a].b||0)||a-b);
+  return{T,m1,m2,order};
+}
 
-export { lieAt, dist, R, mulberry32, gaussR, gauss, hash, clamp, avg, sum, pick, HOLES, PTS, PAYF, SLOTS, UMB, SUB, SUBW, SUBN, KEYS, um, ovr, TOURS, isCol, UP, DOWN, CLASS, WEEKS, calendar, NAMES, CN, CONFS, COLLEGES, confOf, pool, COURSES, makeEvent, beginRound, simHole, endRound, finishEvent, initState, playHole, afterHole, windOf, rollProspect, starters, ratingFor, winProbs, oddsLabel, FIELD, CUT };
+export { lieAt, dist, R, mulberry32, gaussR, gauss, hash, clamp, avg, sum, pick, HOLES, PTS, PAYF, SLOTS, UMB, SUB, SUBW, SUBN, KEYS, um, ovr, TOURS, isCol, UP, DOWN, CLASS, WEEKS, calendar, NAMES, CN, CONFS, COLLEGES, confOf, pool, COURSES, makeEvent, beginRound, simHole, endRound, finishEvent, initState, playHole, afterHole, windOf, rollProspect, starters, ratingFor, winProbs, oddsLabel, FIELD, CUT, CUP_N, CUP3, CUP4, cupPick, cupDraw1, cupDraw2, cupPairs, cupMatch, cupScore };

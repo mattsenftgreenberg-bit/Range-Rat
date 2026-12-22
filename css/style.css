@@ -856,3 +856,18 @@ b.neg{color:var(--bad)}
 .rorows .srrow{padding:8px 10px;gap:4px 10px;cursor:pointer;background:var(--surface);color:inherit}
 .rorows .avatar{width:32px;height:32px;font-size:.8rem}.rorows .srovr{font-size:1.25rem}.rorows .srsk{font-size:.85rem}
 .rojump{display:flex;justify-content:space-between;gap:10px;align-items:center;width:100%;text-align:left;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--flag);border-radius:8px;padding:11px 12px;cursor:pointer;margin-block:4px 14px}.rojump span{white-space:nowrap;text-decoration:underline}
+
+/* the World Team Cup */
+.cupstrip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-block:4px 14px}@media (max-width:560px){.cupstrip{grid-template-columns:1fr 1fr}}
+.cupstrip button{display:flex;flex-direction:column;gap:2px;text-align:left;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer}.cupstrip b{font-family:var(--display);font-size:1.1rem;line-height:1.1}.cupstrip small{color:var(--muted)}.cupstrip .done{border-top-color:var(--fill)}.cupstrip .on{border-color:var(--ink);border-top-color:var(--flag)}
+.cint{display:inline-block;margin-right:.35em;font-family:var(--emoji)}
+.cupboard td.rp{opacity:.75}.cupboard td.tot{font-weight:700;font-size:1.1em}.cupboard .tname .flag{margin-right:.4em}
+.cupfour>div{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:5px 0;border-top:1px solid var(--board-line)}.cupfour>div>span:first-child{flex:1 1 9em}.cupfour small{display:block;opacity:.7}.cupfour .me{font-weight:700}
+.cupwhat{margin:0;opacity:.85}
+.cuptie{border-top:1px solid var(--board-line);padding:8px 0}.cuptie.mine{background:var(--board-hi);margin-inline:-8px;padding-inline:8px;border-radius:6px}
+.cuptie .th,.cuptie .tg{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}.cuptie .th{font-family:var(--display);font-size:1.12rem;margin-bottom:3px}.cuptie .th b{white-space:nowrap}.cuptie span:last-child{text-align:right}.cuptie .flag{margin:0 .35em 0 0}.cuptie .th span:last-child .flag,.cuptie .th span:last-child .cint{margin:0 0 0 .35em}
+.cuptie .tg{font-size:.9rem;padding:2px 0}.cuptie .tg span{opacity:.75;overflow-wrap:anywhere}.cuptie .tg .w,.cuptie .th .w{opacity:1;font-weight:700}.cuptie i{font-style:normal;text-align:center;min-width:3.6em;font-variant-numeric:tabular-nums}.cuptie i small{display:block;font-size:.75em;opacity:.7}
+.cuplead .flag{margin-right:.4em}.cuplead th:first-child{width:2.4em}.cuplead th:nth-child(3){width:5.4em}.cuplead th:last-child{width:4em}
+.cuphow{padding-left:1.3em;display:grid;gap:8px}.cupteams{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.cupteam{display:flex;flex-direction:column;gap:3px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}.cupteam.mine{border:2px solid var(--flag)}.cupteam .linkbtn{text-align:left;text-decoration:none;overflow-wrap:anywhere}.cupteam .linkbtn small{color:var(--muted);margin-left:5px}.linkbtn.me{font-weight:700}
+.cupban{border:1px solid var(--line);border-left:5px solid var(--flag);border-radius:8px;padding:12px 14px}.cupban h2{margin:0}
+.cupboard .tname{text-transform:none;letter-spacing:0;font-size:1.05rem;line-height:1.2}.cupboard .tname::after{content:none}.cupboard .tname .flag,.cuplead .flag{width:1.15em;height:.86em;background-size:cover;margin-right:.35em}.cupboard td.rp{font-size:.92em}.cuplead td:nth-child(2){text-transform:none;letter-spacing:0}
