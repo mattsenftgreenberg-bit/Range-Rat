@@ -1585,7 +1585,7 @@ async function dailyRefresh(s: any, done: string[]) {
   for (const c of cs || []) {
     const o = coachRatings(c, com.get(c.id) || rawCo(c.id)), cr = { ...c.cr, o }, fair = fairPrice(o, fameOf(c)), booked = Math.max(0, L - (cr.left ?? L));
     cr.last = booked;
-    if (c.manager_id && cr.ai) say(c.manager_id, `${c.name} coached ${cr.ai} golfer${cr.ai === 1 ? '' : 's'} from rival rosters yesterday: +${fmt$(cr.aiEarn || 0)}. Those lessons don't use up his daily five.`);
+    if (c.manager_id && cr.ai) say(c.manager_id, `${c.name} coached ${cr.ai} golfer${cr.ai === 1 ? '' : 's'} from rival rosters yesterday: +${fmt$(cr.aiEarn || 0)}. Those lessons don't count toward his daily limit.`);
     cr.ai = 0; cr.aiEarn = 0;
     if (!c.manager_id) {
       if (booked >= L) cr.price = Math.round(cr.price * 1.08 / 50) * 50;
