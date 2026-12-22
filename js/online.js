@@ -1453,6 +1453,71 @@ function c3Grass(ud,cam,from,dir){const c3=C3,T=c3.tufts,o=c3.o,col=c3.col,r=c3R
     const dB=Math.hypot(x-from.x,z-from.z);if(dB<.3)ht*=.45;
     o.position.set(x,c3H(ud,x,z),z);o.rotation.set(0,r()*6.28,0);o.scale.set(wd*(.8+r()*.5),ht*(.7+r()*.6),wd*(.8+r()*.5));o.updateMatrix();T.setMatrixAt(n,o.matrix);const v=.72+r()*.5;col.copy(b).multiplyScalar(ht<.03?v*1.25:v);T.setColorAt(n,col);n++;}
   T.count=n;T.instanceMatrix.needsUpdate=true;T.instanceColor.needsUpdate=true;}
+/* ---------- the gallery: people behind the ropes, more of them the bigger the tour ----------
+   Drawing only: the game never knows they are there. One low-detail figure drawn many times; the graphics card turns each to face
+   the ball and lifts their arms when something good happens. Anyone who would stand on the shot or in the camera's way steps out. */
+const FANN={p1:600,c1:190,p2:140,p3:26,c2:14},FANMAX=780;
+function fanCount(){const e=evNow()||(ui.board&&ui.board.event);if(!e)return C3.fanE&&C3.fanE[0]===ui.ev?C3.fanE[1]:0;const t=String(e.tour||''),quick=t.includes(':'),n=FANN[t.split(':').pop()]||0;const N=Math.min(FANMAX,Math.round(n*(quick?.6:1)*(['Major','Signature','Finale'].includes(e.type)?1.35:1)));C3.fanE=[ui.ev,N];return N;}
+function c3FanMesh(){const c3=C3;if(c3.fans)return c3.fans;const T3=c3.T3,P=[],Nn=[],pt=[],ar=[],id=[],vN=new T3.Vector3();
+  // part: 0 shirt, 1 trousers, 2 skin, 3 cap or hair, 4 shoes, 5 cap's peak, 6 long hair
+  const add=(g,part,arm=0)=>{const a=g.attributes.position,n=g.attributes.normal,b=P.length/3;for(let i=0;i<a.count;i++){P.push(a.getX(i),a.getY(i),a.getZ(i));Nn.push(n.getX(i),n.getY(i),n.getZ(i));pt.push(part);ar.push(arm);}const x=g.index.array;for(let i=0;i<x.length;i++)id.push(x[i]+b);g.dispose();};
+  const limb=(x0,y0,z0,x1,y1,z1,r0,r1,sg)=>{const d=vN.set(x1-x0,y1-y0,z1-z0),L=d.length(),g=new T3.CylinderGeometry(r1,r0,L,sg,1,true);g.applyMatrix4(new T3.Matrix4().makeRotationFromQuaternion(new T3.Quaternion().setFromUnitVectors(new T3.Vector3(0,1,0),d.clone().normalize())));g.translate((x0+x1)/2,(y0+y1)/2,(z0+z1)/2);return g;};
+  for(const s of [-1,1]){add(limb(s*.10,.06,0,s*.085,.86,0,.062,.092,5),1);const f=new T3.BoxGeometry(.085,.07,.24);f.translate(s*.10,.035,.04);add(f,4);
+    add(limb(s*.265,1.10,.02,s*.215,1.37,0,.05,.06,4),0,s);add(limb(s*.285,.84,.05,s*.265,1.11,.02,.032,.044,4),2,s);}
+  const tr=new T3.CylinderGeometry(.205,.165,.56,7,1,false);tr.scale(1,1,.62);tr.translate(0,1.12,0);add(tr,0);add(limb(0,1.38,0,0,1.48,.01,.055,.052,5),2);
+  const hd=new T3.SphereGeometry(.104,7,5);hd.scale(.92,1.2,1);hd.translate(0,1.575,.012);add(hd,2);const hat=new T3.SphereGeometry(.113,7,2,0,6.2832,0,1.45);hat.scale(.97,1.05,1.06);hat.translate(0,1.605,.004);add(hat,3);
+  const pk=new T3.BoxGeometry(.15,.012,.11);pk.translate(0,1.622,.15);add(pk,5);const lh=new T3.BoxGeometry(.17,.26,.07);lh.translate(0,1.50,-.085);add(lh,6);
+  const g=new T3.InstancedBufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(P,3));g.setAttribute('normal',new T3.Float32BufferAttribute(Nn,3));g.setAttribute('aPart',new T3.Float32BufferAttribute(pt,1));g.setAttribute('aArm',new T3.Float32BufferAttribute(ar,1));g.setIndex(id);
+  const IA={};for(const k of ['aSh','aPa','aSk','aHa'])g.setAttribute(k,IA[k]=new T3.InstancedBufferAttribute(new Float32Array(FANMAX*4),4).setUsage(T3.DynamicDrawUsage));
+  const U={uT:c3.uT,uBall:{value:new T3.Vector3()},uSpot:{value:new T3.Vector3()},uCheer:{value:0}},m=new T3.MeshLambertMaterial();
+  m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
+    // aSh.w a number of his own, aPa.w above .5 shorts, aSk.w 0 cap / 1 bare-headed / 2 long hair, aHa.w how he celebrates
+    const mv=`float fs=aSh.w,ce=uCheer*(1.-smoothstep(45.,95.,distance(instanceMatrix[3].xz,uSpot.xz)));ce=smoothstep(fs*.35,fs*.35+.5,ce);vec2 fd=uBall.xz-instanceMatrix[3].xz;float fy=atan(fd.x,fd.y)+(fract(fs*7.3)-.5)*.5;float fc=cos(fy),fz=sin(fy);`,
+      pose=`vec3 q=position;if(abs(aArm)>.5){float up=ce*step(.35,aHa.w)*step(.55,uCheer),cl=ce*(1.-step(.35,aHa.w)*step(.55,uCheer));vec3 o=vec3(aArm*.215,1.36,0.);q-=o;float an=aArm*up*(2.45+.3*sin(uT*9.+fs*40.));q.xy=mat2(cos(an),sin(an),-sin(an),cos(an))*q.xy;
+        float ax=cl*1.25;q.yz=mat2(cos(ax),-sin(ax),sin(ax),cos(ax))*q.yz;q.x-=aArm*cl*smoothstep(-.1,-.5,position.y-o.y)*(.17+.05*sin(uT*17.+fs*30.));q+=o;}
+        q.x+=.012*sin(uT*.9+fs*50.)*q.y;if(aSk.w>1.5)q.x*=.9;`;
+    sh.vertexShader='attribute float aPart,aArm;attribute vec4 aSh,aPa,aSk,aHa;uniform float uT,uCheer;uniform vec3 uBall,uSpot;varying vec3 vF;\n'+sh.vertexShader
+      .replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\n'+mv+'objectNormal=vec3(fc*objectNormal.x+fz*objectNormal.z,objectNormal.y,-fz*objectNormal.x+fc*objectNormal.z);')
+      .replace('#include <begin_vertex>',pose+`if((aPart>4.5&&aPart<5.5&&aSk.w>.5)||(aPart>5.5&&aSk.w<1.5))q=vec3(0.,1.55,0.);
+        vec3 transformed=vec3(fc*q.x+fz*q.z,q.y+ce*step(.6,aHa.w)*step(.55,uCheer)*.10*abs(sin(uT*7.+fs*20.)),-fz*q.x+fc*q.z);
+        vF=aPart<.5?aSh.rgb:aPart<1.5?(aPa.w>.5&&position.y<.45?aSk.rgb:aPa.rgb):aPart<2.5?aSk.rgb:aPart<3.5||aPart>4.5?aHa.rgb:vec3(.55);`);
+    sh.fragmentShader='varying vec3 vF;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=vF;');};
+  const me=new T3.InstancedMesh(g,m,FANMAX);me.frustumCulled=false;me.count=0;me.instanceMatrix.setUsage(T3.DynamicDrawUsage);c3.scene.add(me);
+  // the shadow each throws on the grass, away from the sun
+  const sg=new T3.PlaneGeometry(1,1).rotateX(-Math.PI/2),sm=new T3.MeshBasicMaterial({map:c3.feet.material.map,transparent:true,opacity:.62,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-8}),se=new T3.InstancedMesh(sg,sm,FANMAX);se.frustumCulled=false;se.count=0;se.renderOrder=2;c3.scene.add(se);
+  return c3.fans={me,se,IA,U};}
+// where they stand on this hole: three groups (green, tee, fairway), each person checked against the fairway, sand, water and trees
+function fanSpots(h){const ud=C3.cur.userData;if(ud.fanL)return ud.fanL;const r=c3Rng(Math.round(h.len*31+h.pin[0]*97)),L=[],ln=h.cum[h.cum.length-1],ap=Math.atan2(h.pts[h.pts.length-2][0]-h.green[0],h.pts[h.pts.length-2][1]-h.green[1]);
+  const inset=s=>Math.min(h.tree-3.5,s<150?9.5+(h.fw+6.5-9.5)*c3Smooth(20,150,s):h.fw+6.5);// how far the rope stands off the middle of the hole
+  const ok=(p,g)=>{const pr=project(h,p),dg=dist(p,h.green);if(dg<h.gr+7.5||(!g&&pr.s>14&&pr.s<ln-h.gr-6&&pr.d<inset(pr.s)-.4))return false;if(Math.min(pr.d,dg)>h.tree+2)return false;if(h.sand.some(b=>Math.hypot(p[0]-b.x,p[1]-b.y)<b.r+2.2)||h.water.some(w=>inEll({...w,rx:w.rx+3,ry:w.ry+3},p)))return false;
+    const x=p[0]*C3K,z=-p[1]*C3K,l=c3Lie(ud,x,z);if(l.sand>-.6||l.wat>-1||l.fw>-1||l.gr>-3)return false;return !ud.trees.some(t=>{const dx=x-t[0],dz=z-t[1],R=Math.min(1.3,t[2]*.5);return dx*dx+dz*dz<R*R;});};
+  const put=(p,g)=>{if(ok(p,g)&&!L.some(q=>Math.abs(q[0]-p[0])<.62&&Math.abs(q[1]-p[1])<.62))L.push([p[0],p[1],r(),r(),r(),r(),r(),r(),r()]);};
+  const crowd=(s)=>.25+.75*Math.pow(c3Smooth(.25,.85,c3Noise(s/26,3,64,Math.round(h.len))),1.2)+(h.par>3?1.1*Math.exp(-Math.pow((s-255)/45,2)):0)+.9*Math.exp(-Math.pow((s-ln+45)/35,2));
+  for(let i=0;i<14000&&L.length<FANMAX;i++){const k=r();
+    if(k<.42){const a=ap+.62+r()*(6.2832-1.24),R=h.gr+8.2+Math.pow(r(),1.6)*5;put([h.green[0]+Math.sin(a)*R,h.green[1]+Math.cos(a)*R],1);}
+    else if(k<.53){const s=r()<.5?-1:1,y=-6+r()*22;put([s*(8.6+Math.pow(r(),1.5)*3.2),y],0);}
+    else{const s=16+r()*(ln-h.gr-22),q=pointAt(h,Math.max(1,s)),sd=r()<.5?-1:1;if(r()*2.2>crowd(s))continue;const o=inset(s)+Math.pow(r(),1.7)*4.2;put([q.p[0]+q.d[1]*o*sd,q.p[1]-q.d[0]*o*sd],0);}}
+  ud.fanIn=inset;return ud.fanL=L;}
+// the ropes and their stakes, one mesh a hole
+function fanRope(h){const ud=C3.cur.userData;if(ud.rope)return ud.rope;fanSpots(h);const T3=C3.T3,P=[],C=[],id=[],ln=h.cum[h.cum.length-1],w=c3Lin('#e9e6d6'),g=c3Lin('#2f5a3a');
+  const quad=(a,b,c,d,k)=>{const n=P.length/3;P.push(...a,...b,...c,...d);for(let i=0;i<4;i++)C.push(k.r,k.g,k.b);id.push(n,n+1,n+2,n+1,n+3,n+2);};
+  const bad=p=>h.sand.some(b=>Math.hypot(p[0]-b.x,p[1]-b.y)<b.r+1)||h.water.some(q=>inEll({...q,rx:q.rx+2,ry:q.ry+2},p));
+  const run=pts=>{let pv=null;for(const p of pts){if(!p||bad(p)){pv=null;continue;}const x=p[0]*C3K,z=-p[1]*C3K,y=c3H(ud,x,z);for(const [dx,dz] of [[.022,0],[0,.022]])quad([x-dx,y,z-dz],[x+dx,y,z+dz],[x-dx,y+.86,z-dz],[x+dx,y+.86,z+dz],g);
+      if(pv){const sag=.09,mx=(x+pv[0])/2,mz=(z+pv[2])/2,my=(y+pv[1])/2+.80-sag;quad([pv[0],pv[1]+.785,pv[2]],[mx,my-.015,mz],[pv[0],pv[1]+.815,pv[2]],[mx,my+.015,mz],w);quad([mx,my-.015,mz],[x,y+.785,z],[mx,my+.015,mz],[x,y+.815,z],w);}pv=[x,y,z];}};
+  for(const sd of [-1,1]){const L=[];for(let s=4;s<ln-h.gr-9;s+=7){const q=pointAt(h,s),o=ud.fanIn(s)-1.1,p=[q.p[0]+q.d[1]*o*sd,q.p[1]-q.d[0]*o*sd];L.push(project(h,p).d>o-1.2&&dist(p,h.green)>h.gr+7?p:null);}run(L);}
+  {const L=[],ap=Math.atan2(h.pts[h.pts.length-2][0]-h.green[0],h.pts[h.pts.length-2][1]-h.green[1]),R=h.gr+7.2;for(let a=.6;a<=6.2832-.6+.01;a+=.36)L.push([h.green[0]+Math.sin(ap+a)*R,h.green[1]+Math.cos(ap+a)*R]);run(L);}
+  const G=new T3.BufferGeometry();G.setAttribute('position',new T3.Float32BufferAttribute(P,3));G.setAttribute('color',new T3.Float32BufferAttribute(C,3));G.setIndex(id);const m=new T3.Mesh(G,new T3.MeshBasicMaterial({vertexColors:true,side:T3.DoubleSide}));C3.cur.add(m);return ud.rope=m;}
+const FANSH=['#f4f4f0','#dfe6ee','#2d4a7c','#8fb4d9','#c8443c','#2f7a53','#e6c24a','#5b5f66','#1f2430','#e79bb0','#7d5ba6','#f0a35c','#b9d7c2','#9a2f3c'],FANPA=['#c9b68e','#2b3140','#4d5258','#e8e4da','#6b5a45','#8d99a8'],FANSK=['#f0d0b8','#e3b996','#cc9a72','#a8754e','#7a4c2e','#5a3622'],FANHA=['#ffffff','#e8e2d2','#1f2430','#2d4a7c','#b9382f','#2f5a3a'],FANHR=['#1b1612','#3a2a1e','#6b4a2e','#a88455','#8f8c86'];
+// who is out today, less anyone in the way of this shot or the camera
+function c3Fans(h,key,from,to,cam,dir){const n=fanCount(),c3=C3,ud=c3.cur.userData;if(!n){if(c3.fans)c3.fans.me.count=c3.fans.se.count=0;if(ud.rope)ud.rope.visible=false;c3.fanK=null;return;}
+  const k=key+'|'+n+'|'+c3.q;if(c3.fanK===k)return;c3.fanK=k;const F=c3FanMesh(),L=fanSpots(h),N=Math.min(L.length,Math.round(n*[1,.72,.48][c3.q])),o=c3.o,sl=Math.hypot(C3SUN[0],C3SUN[2]),sy=Math.atan2(C3SUN[0],C3SUN[2]);
+  if(!c3.fanC)c3.fanC=[FANSH,FANPA,FANSK,FANHA,FANHR].map(a=>a.map(c3Lin));const [SH,PA,SK,HA,HR]=c3.fanC,rope=n>=60;if(rope)fanRope(h).visible=true;else if(ud.rope)ud.rope.visible=false;
+  let m=0;const seg=(x,z,a,bx,bz)=>{const dx=bx-a.x,dz=bz-a.z,t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a.x-dx*t,z-a.z-dz*t);};
+  for(let i=0;i<N;i++){const q=L[i],x=q[0]*C3K,z=-q[1]*C3K;if(seg(x,z,cam,from.x,from.z)<3.4||seg(x,z,from,from.x+dir.x*45,from.z+dir.z*45)<3.2||Math.hypot(x-to.x,z-to.z)<4||Math.hypot(x-cam.x,z-cam.z)<4.5)continue;
+    const y=c3H(ud,x,z),ht=.93+q[2]*.14,kd=q[3]<.06?.72:1;o.position.set(x,y-.01,z);o.rotation.set(0,0,0);o.scale.set(ht*kd*(.95+q[4]*.16),ht*kd,ht*kd*(.95+q[4]*.16));o.updateMatrix();F.me.setMatrixAt(m,o.matrix);
+    const S1=1.9*sl/C3SUN[1]*ht*kd;o.position.set(x-Math.sin(sy)*S1*.42,y+.02,z-Math.cos(sy)*S1*.42);o.rotation.set(0,sy,0);o.scale.set(.75,1,S1*1.15);o.updateMatrix();F.se.setMatrixAt(m,o.matrix);
+    const w=q[5]<.36?2:q[5]<.52?1:0,p=(a,v)=>a[Math.floor(v*.9999*a.length)],set=(A,c,e)=>A.setXYZW(m,c.r,c.g,c.b,e);set(F.IA.aSh,p(SH,q[4]),q[6]);set(F.IA.aPa,p(PA,q[7]),q[8]<.45?1:0);set(F.IA.aSk,p(SK,(q[2]*7)%1),w);set(F.IA.aHa,w?p(HR,(q[3]*5)%1):p(HA,(q[3]*5)%1),(q[6]*3.7)%1);m++;}
+  F.me.count=F.se.count=m;F.me.instanceMatrix.needsUpdate=F.se.instanceMatrix.needsUpdate=true;for(const a in F.IA)F.IA[a].needsUpdate=true;}
 // the ball's height above the ground (metres) at flight fraction f
 const c3Lift=(sh,f)=>sh.k==='putt'||sh.k==='drop'||sh.k==='pick'?0:f>rollOf(sh).cf?bounceOf(sh,f):Math.sin(Math.PI*Math.pow(airOf(sh,f),1.25))*Math.min(sh.k==='full'?38:14,dist(sh.from,sh.to)*C3K*(sh.k==='full'?.16:.22));
 function c3BallAt(sh,f){const ud=C3.cur.userData,p=c3W(shotAt(sh,f)),y=c3H(ud,p.x,p.z),l=c3Lift(sh,f);if((sh.k==='full'||sh.k==='chip')&&f>rollOf(sh).cf)p.y=y+l;else if(sh.k==='full'||sh.k==='chip'){f=airOf(sh,f);const a=c3W(sh.from),b=c3W(rollOf(sh).L),ya=c3H(ud,a.x,a.z),yb=c3H(ud,b.x,b.z);p.y=Math.max(y,ya+(yb-ya)*f+l);}else p.y=y;return p;}
@@ -1519,6 +1584,11 @@ function drawHole3D(dt){const A=ui.anim,cv=document.getElementById('cv');if(!cv|
   // the flag flies with the day's wind
   {const w=ui.board&&ui.board.wind&&ui.board.wind[A.cur.round],mph=w?w.mph:8,k=Math.min(1,mph/16),p=ud.flag.geometry.attributes.position,q=ud.fp;ud.flag.rotation.y=w?Math.PI/2-w.dir:0;for(let i=0;i<p.count;i++){const x=q[i*3],y=q[i*3+1];p.setXYZ(i,x*(.7+.3*k),y-(1-k)*x*.75+Math.sin(now3*6-x*9)*x*.05,Math.sin(now3*(4+5*k)-x*11+y*2)*x*.16);}p.needsUpdate=true;ud.flag.geometry.computeVertexNormals();}
   c3Trees(ud);if(c3.gK!==shotKey&&addr){c3.gK=shotKey;c3Grass(ud,addr,from,onGreen?toPin:dir);}
+  c3Fans(h,shotKey,from,to,addr,onGreen?toPin:dir);
+  if(c3.fans&&c3.fans.me.count){// everyone follows the ball; a holed shot or one stuffed close gets a cheer, a drive in the fairway some applause
+    const U1=c3.fans.U,en=landed?lieAt(h,sh.to):'',near=landed?dist(sh.to,h.pin):99,want=holedNow?1:landed&&A.phase!=='shot'&&sh.k!=='putt'?(near<4.5&&en==='green'?.85:full&&en==='fairway'&&si===0?.45:en==='green'&&full?.45:0):0;
+    c3.cheer=(c3.cheer||0)+(want-(c3.cheer||0))*(1-Math.exp(-(dt||16)/(want>(c3.cheer||0)?180:700)));U1.uCheer.value=c3.cheer;if(want)U1.uSpot.value.copy(holedNow?pinG:to);
+    const b0=U1.uBall.value;if(b0.distanceTo(bp)>400||c3.fanB!==shotKey){if(!c3.fanB)b0.copy(bp);c3.fanB=shotKey;}b0.lerp(flying||landed?bp:from,1-Math.exp(-(dt||16)/220));}
   // a splash of turf, sand or water where the club or the ball meets the ground
   {const now=moving?A.t*shotDur(sh):shotDur(sh)+(A.w||0),t0=now-swingMs(sh),t1=t0-tfr*flightMs(sh),st=lieAt(h,sh.from),en=lieAt(h,RL.L),hit=full||sh.k==='chip';let ev=null;
     if(hit&&t1>=0&&t1<1100)ev={p:c3W(RL.L),a:t1,l:en,pw:full?1:.4};else if(hit&&t0>=0&&t0<900&&!/^Driver/.test(sh.text||''))ev={p:from,a:t0,l:st,pw:st==='sand'?1.5:.8,d:dir};
