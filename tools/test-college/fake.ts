@@ -1,0 +1,25 @@
+// a small in-memory stand-in for the Supabase client
+export const DB: Record<string, any[]> = {}; export const calls: any = { n: 0 };
+const DEF: any = { golfers: () => ({ retired: false, hist: [], stats: {}, trophies: [], seasons: [], manager_id: null, college: null, career: false, franchise: false, ask: null, conf: 0, fatigue: 0, carry: 0, eq: { s: 0, m: 0, l: 0, x: 0 }, offers: null, enter_rule: 'all', cr: null, s_pts: 0, pool_season: null }), events: () => ({ status: 'open', rounds_done: 0, rounds: 4, test: false, meta: {}, cut_line: null, sim_claim: null, field: 0 }), event_players: () => ({ ev_par: 0, cut: false, mood: 0, week_form: 0, slot: null, scores: [], extra: null, pay: null }), colleges: () => ({ nil: 100000, wins: 0, natties: 0 }), world: () => ({ id: 1 }), college_seasons: () => ({ pts: 0, ev: 0, wins: 0, best: null, natty: false }) };
+const PK: any = { event_players: ['event_id', 'golfer_id'], standings: ['tour', 'season', 'golfer_id'], colleges: ['name'], college_seasons: ['season', 'school'], events: ['tour', 'starts_at'], golfer_secrets: ['golfer_id'], event_shots: ['event_id', 'golfer_id', 'round', 'hole'], world: ['id'] };
+const val = (r: any, k: string) => k.includes('->>') ? r[k.split('->>')[0]]?.[k.split('->>')[1]] : r[k];
+const cl = (x: any) => x === undefined ? x : structuredClone(x);
+class Q { t: string; f: any[] = []; op = 'select'; body: any; o: any; ord: any[] = []; lim: any; rg: any; one = ''; cnt: any; cols: any;
+  constructor(t: string) { this.t = t; DB[t] ??= []; }
+  select(c?: any, o?: any) { this.cols = c; if (o?.count) this.cnt = o; return this; }
+  insert(b: any) { this.op = 'insert'; this.body = b; return this; } update(b: any) { this.op = 'update'; this.body = b; return this; } upsert(b: any, o?: any) { this.op = 'upsert'; this.body = b; this.o = o; return this; } delete() { this.op = 'delete'; return this; }
+  a(fn: any) { this.f.push(fn); return this; }
+  eq(k: string, v: any) { return this.a((r: any) => val(r, k) === v); } neq(k: string, v: any) { return this.a((r: any) => val(r, k) !== v); } in(k: string, v: any[]) { const s = new Set(v); return this.a((r: any) => s.has(val(r, k))); }
+  is(k: string, v: any) { return this.a((r: any) => (val(r, k) ?? null) === v); } lt(k: string, v: any) { return this.a((r: any) => val(r, k) != null && val(r, k) < v); } lte(k: string, v: any) { return this.a((r: any) => val(r, k) != null && val(r, k) <= v); } gt(k: string, v: any) { return this.a((r: any) => val(r, k) > v); } gte(k: string, v: any) { return this.a((r: any) => val(r, k) >= v); }
+  not(k: string, op: string, v: any) { return op === 'is' ? this.a((r: any) => (val(r, k) ?? null) !== v) : op === 'like' ? this.a((r: any) => !new RegExp('^' + v.replace(/%/g, '.*') + '$').test(val(r, k))) : (() => { throw new Error('not ' + op); })(); }
+  or() { return this; } order(k: string, o?: any) { this.ord.push([k, o?.ascending === false ? -1 : 1]); return this; } limit(n: number) { this.lim = n; return this; } range(a: number, b: number) { this.rg = [a, b]; return this; } maybeSingle() { this.one = 'm'; return this; } single() { this.one = 's'; return this; }
+  run() { calls.n++; const T = DB[this.t]; let R: any[] = [];
+    const mk = (b: any) => ({ id: crypto.randomUUID(), ...(DEF[this.t]?.() || {}), ...cl(b) });
+    if (this.op === 'insert') { R = [].concat(this.body).map(mk); T.push(...R); }
+    else if (this.op === 'upsert') { const pk = PK[this.t]; if (!pk) throw new Error('pk ' + this.t); const ix = new Map(T.map((r) => [pk.map((k: string) => r[k]).join('|'), r])); const seen = new Set(); for (const b of [].concat(this.body) as any[]) { const k = pk.map((k: string) => b[k]).join('|'); if (seen.has(k)) throw new Error('dup in upsert ' + this.t + k); seen.add(k); const h = ix.get(k); if (h) { if (!this.o?.ignoreDuplicates) Object.assign(h, cl(b)); R.push(h); } else { const n = mk(b); T.push(n); R.push(n); } } }
+    else { R = T.filter((r) => this.f.every((fn) => fn(r))); if (this.op === 'update') for (const r of R) Object.assign(r, cl(this.body)); if (this.op === 'delete') { const s = new Set(R); DB[this.t] = T.filter((r) => !s.has(r)); } }
+    const count = R.length; for (const [k, d] of [...this.ord].reverse()) R = R.slice().sort((a, b) => a[k] < b[k] ? -d : a[k] > b[k] ? d : 0);
+    if (this.rg) R = R.slice(this.rg[0], this.rg[1] + 1); if (this.lim) R = R.slice(0, this.lim); if (this.op === 'select') R = R.slice(0, 1000); R = cl(R);
+    if (this.one) return { data: R[0] ?? null, error: this.one === 's' && !R.length ? { message: 'none ' + this.t } : null, count }; return { data: R, error: null, count }; }
+  then(a: any, b: any) { return new Promise((r) => r(this.run())).then(a, b); } }
+export const createClient = () => ({ from: (t: string) => new Q(t), rpc: async (n: string, a: any) => { if (n === 'adjust_cash') { const m = DB.managers.find((x) => x.id === a.mid); m.cash += a.amt; (DB.ledger ??= []).push(cl(a)); return { data: m.cash, error: null }; } return { data: null, error: null }; } });

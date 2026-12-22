@@ -1,0 +1,204 @@
+// College golf as it's really played: schools, not managers' rosters. Every school keeps a roster, sends its best five to an
+// event, and the best four scores of the five count each round. Golfers from different managers can be teammates.
+import { E, sb, Y, fmt$, golferRow, insertGolfers, RIVALS, botCeiling } from './common.ts';
+
+export const CAP = 8;        // most golfers a school can carry
+export const FILL = 6;       // computer players fill each school to this many, which leaves room for managers' golfers
+export const FIVE = 5, COUNT = 4;
+export const TEAMS = 30, NAT_IND = 6; // teams in a field; individuals who qualify for the National Championship on their own
+export const SHARE = [0.5, 0.2, 0.13, 0.1, 0.07];                      // the team purse, by finishing place
+const NILWIN = [15000, 8000, 5000, 3000, 3000, 1500, 1500, 1500, 1500, 1500]; // what a finish adds to the school's NIL fund
+export const NAT_NAME = 'National Championship';
+export const teamPts = (pos: number, pm = 1) => Math.round(100 * Math.pow(0.88, pos - 1) * pm * 10) / 10;
+const sumA = (a: number[]) => a.reduce((x, y) => x + y, 0);
+
+export type Row = { id: string; team: string; scores: number[][] };
+// The team leaderboard: each round the four lowest scores count. Ties go to the lower total of the scores that didn't.
+export function teamTable(list: Row[], pars: number[]) {
+  const by = new Map<string, Row[]>(), par = sumA(pars);
+  for (const p of list) if (p.team) (by.get(p.team) || by.set(p.team, []).get(p.team)!).push(p);
+  const T = [...by].map(([school, ps]) => {
+    let tot = 0, rest = 0; const rounds: number[] = [];
+    for (let r = 0; r < Math.max(0, ...ps.map((p) => (p.scores || []).length)); r++) {
+      const s = ps.map((p) => p.scores?.[r]).filter((x) => x && x.length).map((x) => sumA(x!) - par).sort((a, b) => a - b), n = sumA(s.slice(0, COUNT));
+      rounds.push(n); tot += n; rest += sumA(s.slice(COUNT));
+    }
+    return { school, tot, rest, rounds, ids: ps.map((p) => p.id), low: Math.min(...ps.map((p) => sumA((p.scores || []).map(sumA)))) };
+  });
+  T.sort((a, b) => a.tot - b.tot || a.rest - b.rest || a.low - b.low);
+  return T.map((t, i) => ({ ...t, pos: i + 1 }));
+}
+
+export async function schools(): Promise<Map<string, any>> {
+  let { data } = await sb.from('colleges').select('*');
+  const have = new Set((data || []).map((c: any) => c.name)), add = E.COLLEGES.filter((c: string) => !have.has(c)).map((name: string) => ({ name }));
+  if (add.length) { await sb.from('colleges').upsert(add, { onConflict: 'name', ignoreDuplicates: true }); ({ data } = await sb.from('colleges').select('*')); }
+  return new Map((data || []).map((c: any) => [c.name, c]));
+}
+// everyone on a college roster now, by school
+export async function rosters(cols = 'id,name,college,manager_id,career,yr,sk,eq,conf,fatigue,ask,franchise,s_pts') {
+  const all: any[] = [];
+  for (let i = 0; ; i += 1000) { const { data } = await sb.from('golfers').select(cols).eq('tour', 'col0').eq('retired', false).order('id').range(i, i + 999); all.push(...(data || [])); if (!data || data.length < 1000) break; }
+  const by = new Map<string, any[]>(E.COLLEGES.map((c: string) => [c, []]));
+  for (const g of all) if (g.college && by.has(g.college)) by.get(g.college)!.push(g);
+  return { all, by };
+}
+
+// ---- who plays: thirty schools' best fives, and individuals ----
+export async function collegeField(ev: any, season: number, entered: Set<string>, news: Record<string, string[]>) {
+  const { all, by } = await rosters(), fin = ev.type === 'Finale';
+  const { data: cs } = await sb.from('college_seasons').select('*').eq('season', season);
+  const sm = new Map((cs || []).map((x: any) => [x.school, x])), rate = (g: any) => E.ratingFor(g, ev.ci), can = (g: any) => !g.manager_id || entered.has(g.id);
+  const L = [...by].map(([school, gs]) => {
+    const five = gs.filter(can).sort((a, b) => rate(b) - rate(a)).slice(0, FIVE), s: any = sm.get(school);
+    return { school, five, ev: s?.ev || 0, avg: s?.ev ? Number(s.pts) / s.ev : 0, mine: five.some((g) => g.manager_id), str: sumA(five.map(rate)) + (five.length < FIVE ? -500 : 0), rnd: Math.random() };
+  }).filter((t) => t.five.length >= COUNT);
+  // the National Championship is earned: the top schools by average points. Other weeks, schools with managers' golfers are
+  // always there and the rest take turns
+  if (fin) L.sort((a, b) => b.avg - a.avg || b.str - a.str); else L.sort((a, b) => Number(b.mine) - Number(a.mine) || a.ev - b.ev || a.rnd - b.rnd);
+  const pick = L.slice(0, TEAMS), field: { id: string; managed: boolean; team: string | null }[] = [];
+  for (const t of pick) for (const g of t.five) field.push({ id: g.id, managed: !!g.manager_id, team: t.school });
+  const inn = new Set(field.map((f) => f.id)), left = all.filter((g) => !inn.has(g.id) && can(g));
+  if (fin) {
+    const { data: st } = await sb.from('standings').select('golfer_id,pts').eq('tour', 'col0').eq('season', season);
+    const pm = new Map((st || []).map((x: any) => [x.golfer_id, Number(x.pts)]));
+    left.sort((a, b) => (pm.get(b.id) || 0) - (pm.get(a.id) || 0));
+    for (const g of left.slice(0, NAT_IND)) field.push({ id: g.id, managed: !!g.manager_id, team: null });
+    for (const g of left.slice(NAT_IND)) if (g.manager_id) (news[g.manager_id] ??= []).push(`${g.name} didn't qualify for the ${NAT_NAME}: ${pick.some((t) => t.school === g.college) ? `he isn't in ${g.college}'s five` : g.college ? `${g.college} finished outside the top ${TEAMS} teams` : 'he has no school yet'}, and the ${NAT_IND} individual places went to golfers with more points.`);
+  } else for (const g of left) if (g.manager_id) field.push({ id: g.id, managed: true, team: null });
+  return field;
+}
+
+// ---- the team result: standings, NIL money for the schools, and each golfer's share ----
+export async function teamFinish(ev: any, rows: Row[], pct: number) {
+  const pars = E.COURSES[ev.ci].holes.map((h: any) => h.par), purse = Math.round(ev.purse * pct), nat = ev.type === 'Finale';
+  const T = teamTable(rows, pars).map((t) => ({ school: t.school, pos: t.pos, tot: t.tot, rounds: t.rounds, ids: t.ids, pts: teamPts(t.pos, ev.pm), pay: Math.round(purse * (SHARE[t.pos - 1] || 0)), each: Math.round(purse * (SHARE[t.pos - 1] || 0) / t.ids.length) }));
+  if (!T.length || ev.test) return T;
+  const C = await schools(), names = T.map((t) => t.school);
+  const { data: old } = await sb.from('college_seasons').select('*').eq('season', ev.season).in('school', names);
+  const om = new Map((old || []).map((x: any) => [x.school, x]));
+  await sb.from('college_seasons').upsert(T.map((t) => { const o: any = om.get(t.school) || { pts: 0, ev: 0, wins: 0, best: null, natty: false };
+    return { season: ev.season, school: t.school, pts: Math.round((Number(o.pts) + t.pts) * 10) / 10, ev: o.ev + 1, wins: o.wins + (t.pos === 1 ? 1 : 0), best: Math.min(o.best || 99, t.pos), natty: o.natty || (nat && t.pos === 1) }; }));
+  await sb.from('colleges').upsert(T.map((t) => { const c = C.get(t.school) || { nil: 100000, wins: 0, natties: 0 };
+    return { name: t.school, nil: Number(c.nil) + Math.round((NILWIN[t.pos - 1] || 0) * (nat ? 4 : ev.pm)), wins: c.wins + (t.pos === 1 ? 1 : 0), natties: c.natties + (nat && t.pos === 1 ? 1 : 0) }; }));
+  return T;
+}
+
+// ---- joining a school ----
+// Is there a place? A full school lets its weakest computer player go. False only if all eight belong to managers.
+export async function joinSchool(id: string, college: string) {
+  const { data } = await sb.from('golfers').select('id,manager_id,sk,ask,franchise').eq('tour', 'col0').eq('retired', false).eq('college', college).neq('id', id);
+  const gs = (data || []) as any[];
+  if (gs.length < CAP) return true;
+  const ids = gs.filter((g) => !g.manager_id).map((g) => g.id);
+  const { data: of } = ids.length ? await sb.from('offers').select('golfer_id').in('golfer_id', ids).in('status', ['open', 'countered']) : { data: [] };
+  const busy = new Set((of || []).map((o: any) => o.golfer_id)), w = (g: any) => E.ovr(g.sk) + (busy.has(g.id) || g.ask || g.franchise ? 200 : 0);
+  const out = gs.filter((g) => !g.manager_id).sort((a, b) => w(a) - w(b)).slice(0, gs.length - CAP + 1);
+  if (gs.length - out.length >= CAP) return false;
+  await sb.from('golfers').update({ retired: true, ask: null, listed_at: null }).in('id', out.map((g) => g.id)).is('manager_id', null);
+  return true;
+}
+// a school's NIL deal comes out of its fund
+export async function spendNil(college: string, amt: number) {
+  const { data: c } = await sb.from('colleges').select('nil').eq('name', college).maybeSingle();
+  if (c) await sb.from('colleges').update({ nil: Math.max(0, Number(c.nil) - amt) }).eq('name', college);
+}
+
+// ---- recruiting ----
+// Three offers for a junior turning 18. What he's worth follows his last junior season's rank, his record and his ratings;
+// what a school can pay follows its NIL fund, so schools that win can outbid the rest. The better he is, the better the schools that call.
+export function makeOffers(g: any, rank: number, n: number, by: Map<string, any[]>, C: Map<string, any>, teamRank: Map<string, number>) {
+  const pct = n > 1 ? 1 - (rank - 1) / (n - 1) : 0.5, s = g.stats || {}, me = E.ovr(g.sk);
+  const q = E.clamp(0.55 * pct + 0.25 * E.clamp((me - 50) / 25, 0, 1) + 0.04 * Math.min(5, s.wins || 0), 0, 1), top = 1500 + 48500 * q * q;
+  // a full school can still take him if one of its players is a computer player
+  const open = E.COLLEGES.filter((c: string) => (by.get(c) || []).filter((x) => x.manager_id).length < CAP);
+  const fund = (c: string) => Number(C.get(c)?.nil ?? 100000), avg = sumA(open.map(fund)) / Math.max(1, open.length) || 1;
+  const rich = [...open].sort((a, b) => fund(b) - fund(a) || Math.random() - 0.5), got: string[] = [];
+  const take = (l: string[]) => { const x = E.pick(l.filter((c) => !got.includes(c))); if (x) got.push(x); };
+  const at = Math.round((1 - q) * Math.max(0, rich.length - 8));
+  take(rich.slice(at, at + 8)); take(rich.slice(Math.min(at + 6, Math.max(0, rich.length - 14)), at + 20)); take([...open].sort((a, b) => by.get(a)!.length - by.get(b)!.length).slice(0, 14));
+  while (got.length < 3 && got.length < open.length) take(open);
+  return got.map((college) => {
+    const f = E.clamp(Math.pow(fund(college) / avg, 0.7), 0.65, 1.8), R = by.get(college) || [];
+    return { college, nil: Math.max(500, Math.round(Math.min(top * f * (0.88 + Math.random() * 0.2), fund(college) * 0.6) / 100) * 100), rank: teamRank.get(college) || null, left: Math.max(0, CAP - R.length), no: 1 + R.filter((x) => E.ovr(x.sk) > me).length };
+  }).sort((a, b) => b.nil - a.nil);
+}
+// where each school finished: by average points
+export async function teamRanks(season: number) {
+  const { data } = await sb.from('college_seasons').select('school,pts,ev').eq('season', season).gt('ev', 0);
+  return new Map<string, number>((data || []).map((x: any) => ({ c: x.school, v: Number(x.pts) / x.ev })).sort((a: any, b: any) => b.v - a.v).map((x: any, i: number) => [x.c, i + 1]));
+}
+// A computer freshman class: enough to bring every school up to strength
+function freshmen(season: number, n: number, key: string, yrs = [Y.col]) {
+  const out: any[] = [];
+  for (let k = 0; out.length < n && k < 6; k++) for (const a of E.pool('col0', key + season + '-' + k)) {
+    if (out.length >= n) break;
+    const yr = yrs.length > 1 ? a.yr + Y.col - 1 : Y.col, sk: any = {};
+    for (const x in a.sk) sk[x] = Math.round(E.clamp(a.sk[x] - (yrs.length > 1 ? 0 : (a.yr - 1) * 3.5 + 4), 25, 99));
+    out.push({ row: { ...a, sk, yr, tour: 'col0', college: null }, sec: { ce: botCeiling(sk, yr), peak: a.peak, agg: a.agg } });
+  }
+  return out;
+}
+// The best recruits go where the money is, most of the time
+function draft(list: any[], need: Map<string, number>, C: Map<string, any>) {
+  const out = new Map<any, string>();
+  for (const g of list) {
+    const op = [...need].filter(([, n]) => n > 0); if (!op.length) break;
+    const w = op.map(([c]) => Math.pow(Math.max(20000, Number(C.get(c)?.nil ?? 100000)) / 1e5, 2)); let x = Math.random() * sumA(w), i = 0;
+    while (i < w.length - 1 && (x -= w[i]) > 0) i++;
+    out.set(g, op[i][0]); need.set(op[i][0], op[i][1] - 1);
+  }
+  return out;
+}
+const chunks = async (l: any[], f: (x: any) => any) => { for (let i = 0; i < l.length; i += 25) await Promise.all(l.slice(i, i + 25).map(f)); };
+// Run at the end of a season, once seniors have left and everyone is a year older. `mine` are managers' juniors turning 18
+// ({g, rank, n}); computer juniors who turned 18 are on the Collegiate Tour already, with no school.
+export async function recruit(season: number, next: number, mine: any[]) {
+  const C = await schools(), tr = await teamRanks(season), { all, by } = await rosters('id,name,college,manager_id,career,yr,sk,pool_season');
+  const need = new Map<string, number>(E.COLLEGES.map((c: string) => [c, Math.max(0, FILL - by.get(c)!.length)])), want = sumA([...need.values()]);
+  const cpu = all.filter((g) => !g.college && !g.manager_id).sort((a, b) => Number(b.career) - Number(a.career) || E.ovr(b.sk) - E.ovr(a.sk));
+  const fr = freshmen(next, Math.max(0, want - cpu.length), 'F');
+  const D = draft([...cpu, ...fr].sort((a, b) => Number(!!b.career) - Number(!!a.career) || E.ovr((b.row || b).sk) - E.ovr((a.row || a).sk)), need, C);
+  const extra: any[] = [];
+  await chunks(cpu, async (g) => {
+    let c = D.get(g);
+    if (!c && g.career) c = [...by].sort((a, b) => a[1].length - b[1].length)[0][0]; // a rival roster's own golfer always finds a school
+    if (c) { await sb.from('golfers').update({ college: c }).eq('id', g.id); by.get(c)!.push(g); } else extra.push(g.id);
+  });
+  if (extra.length) await sb.from('golfers').update({ retired: true }).in('id', extra);
+  const add = fr.filter((f) => D.has(f));
+  if (add.length) await insertGolfers(add.map((f) => golferRow({ ...f.row, college: D.get(f) }, { stable: E.pick(RIVALS), career: false, pool_season: next, fatigue: 0, sessions: 0 })), add.map((f) => f.sec));
+  for (const f of add) by.get(D.get(f)!)!.push(f.row);
+  const lines: { mid: string; t: string }[] = [], at = new Date().toISOString();
+  await chunks(mine, async ({ g, rank, n }) => {
+    const list = makeOffers(g, rank, n, by, C, tr);
+    await sb.from('golfers').update({ offers: { list, at } }).eq('id', g.id);
+    lines.push({ mid: g.manager_id, t: `${g.name} turns 18 and the colleges come calling: ${list.map((o) => `${o.college} (${fmt$(o.nil)})`).join(', ')}. Pick one on his Roster page within 2 days, or he takes the best offer. He stays at that school until he turns pro.` });
+  });
+  // the money settles between seasons: most of what a school built up carries over
+  await chunks([...C.values()], (c) => sb.from('colleges').update({ nil: Math.round((40000 + 0.6 * Number(c.nil)) / 100) * 100 }).eq('name', c.name));
+  return { lines, signed: D.size, made: add.length, cut: extra.length };
+}
+// computer juniors and college players left behind in past seasons, who no longer play anywhere
+export async function clearLeftovers(season: number) {
+  const { data } = await sb.from('golfers').update({ retired: true, ask: null, listed_at: null }).in('tour', ['jr', 'col0']).eq('career', false).eq('retired', false).is('manager_id', null).lt('pool_season', season).select('id');
+  return (data || []).length;
+}
+// Once, when team golf arrives mid-season: real rosters for every school, and this week's events in the college format.
+export async function collegeSetup(done: string[]) {
+  const { data: w } = await sb.from('world').select('season,meta').maybeSingle();
+  if (!w || w.meta?.setting_up || w.meta?.col_v1) return;
+  const { data: got } = await sb.from('world').update({ meta: { ...w.meta, col_v1: new Date().toISOString() } }).eq('id', 1).is('meta->>col_v1', null).select('id');
+  if (!got?.length) return;
+  const gone = await clearLeftovers(w.season), C = await schools(), { all, by } = await rosters('id,name,college,manager_id,career,yr,sk');
+  // computer players at crowded schools, or with none, move to the short ones
+  const spare = all.filter((g) => !g.college && !g.manager_id);
+  for (const l of by.values()) { const cpu = l.filter((g) => !g.manager_id).sort((a, b) => E.ovr(a.sk) - E.ovr(b.sk)); while (l.length > FILL && cpu.length) { const g = cpu.shift(); l.splice(l.indexOf(g), 1); spare.push(g); } }
+  const need = new Map<string, number>(E.COLLEGES.map((c: string) => [c, Math.max(0, FILL - by.get(c)!.length)])), fr = freshmen(w.season, Math.max(0, sumA([...need.values()]) - spare.length), 'S', [4, 5, 6, 7]);
+  const D = draft([...spare, ...fr].sort(() => Math.random() - 0.5), need, C);
+  await chunks(spare, (g) => (D.has(g) ? sb.from('golfers').update({ college: D.get(g) }).eq('id', g.id) : null));
+  await insertGolfers(fr.filter((f) => D.has(f)).map((f) => golferRow({ ...f.row, college: D.get(f) }, { stable: E.pick(RIVALS), career: false, pool_season: w.season, fatigue: 0, sessions: 0 })), fr.filter((f) => D.has(f)).map((f) => f.sec));
+  await sb.from('events').update({ rounds: 3 }).eq('tour', 'col0').eq('status', 'open').neq('type', 'Finale');
+  await sb.from('events').update({ name: NAT_NAME }).eq('tour', 'col0').eq('status', 'open').eq('type', 'Finale');
+  done.push(`college rosters set: ${gone} leftovers cleared, ${spare.length} moved, ${fr.length} new`);
+}

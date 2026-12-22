@@ -835,3 +835,13 @@ b.neg{color:var(--bad)}
 .crt tr.him td{background:var(--pb-bg)}.crt tr.opp td{background:var(--pa-bg)}.crt .linkbtn{text-align:left}
 .crow .grade{font-size:1.4rem!important;line-height:1}
 .cslots,.cbar,.crow,.ckey,.cmeet{max-width:760px}
+
+/* college golf by school */
+.boards{display:grid;gap:14px;align-items:start}@media (min-width:980px){.boards{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}}
+.tname{background:none;border:0;padding:4px 0;font:inherit;color:inherit;text-transform:inherit;letter-spacing:inherit;text-align:left;cursor:pointer}.tname::after{content:" \25BE";opacity:.5;font-size:.8em}.tname[aria-expanded=true]::after{content:" \25B4"}
+.tyou{display:block;font-size:.72em;opacity:.8;text-transform:none;letter-spacing:.02em}
+.board tr.tdet td{white-space:normal;padding:4px 6px 10px}.tdet p{color:inherit;opacity:.75;margin:6px 0 0}
+.tfive{display:flex;flex-direction:column;gap:3px;font-size:.92em}.tfive>div{display:flex;gap:6px;align-items:baseline}.tfive>div>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}.tfive>div>span+span,.tfive b{width:2.3em;text-align:right;flex:none}.tfive .th{font-size:.75em;opacity:.7}.tfive .th>span+span{width:3.07em}.tfive .drop{opacity:.5;text-decoration:line-through}.tfive .me{font-weight:700}
+.tchamp{background:var(--board);color:var(--board-ink);border-radius:8px;padding:14px 16px;margin-block:4px 16px;border-left:5px solid var(--flag)}.tchamp .eyebrow{color:var(--flag);margin:0}.tchamp h2{font-size:clamp(1.4rem,5.5vw,2rem);line-height:1.1;margin:4px 0 6px}.tchamp p{margin:0}.tchamp.nat{border:2px solid var(--flag)}
+.tboard .muted{color:inherit;opacity:.75}.boards .sch{white-space:normal;display:block;margin-left:0}
+.ctbl td:nth-child(2){white-space:normal}.ctbl td .age{display:block;margin-left:0}.ctbl td:nth-child(2) .tag{display:inline-block;margin-top:2px}

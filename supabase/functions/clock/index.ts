@@ -2,10 +2,11 @@
 // Each call does whatever is due, oldest first, inside a small time budget:
 // set up the world, lock fields at the entry deadline, play rounds, pay out finished events,
 // run the daily refresh at midnight New York time, and close the season at the end of each month.
+import { NAT_NAME, clearLeftovers, collegeField, collegeSetup, joinSchool, recruit, spendNil, teamFinish } from '../_shared/college.ts';
 import {
   sb, E, settings, clockSecretOk, json, CORS, etParts, etDate, etInstant, uniqueName, TORDER, RIVALS, rawCo, coLift, coachRatings,
   fairPrice, coachValue, fameOf, pBook, golferRow, insertGolfers, marketProspect, valueOf, canSell, saleChanceDay, cash, addNews, pushTo,
-  addSkill, trainOnce, fmt$, lesson, logTrain, ageOf, classOf, seasonal, collegeOffers, Y, aiWorth, aiAsk, r500, dayMood, worthOf, botCeiling, coMult, rosterFull, notifyWatchers,
+  addSkill, trainOnce, fmt$, lesson, logTrain, ageOf, classOf, seasonal, Y, aiWorth, aiAsk, r500, dayMood, worthOf, botCeiling, coMult, rosterFull, notifyWatchers,
   styleOf, styleLikes, rivalNeeds, rivalFit, relOf, relBump, scoutReport, publicWorth, FRANCHISE, rivalWill,
 } from '../_shared/common.ts';
 
@@ -37,6 +38,7 @@ Deno.serve(async (req) => {
     await scheduleDouble(s, done);
     await scheduleTeam(s, done);
     await topUpSeason(s, done);
+    await collegeSetup(done);
     await hourly(s, done);
     await recordsTick(done);
     await featsCatchup(done);
@@ -101,17 +103,16 @@ async function fixedPools(season: number, tours: string[]) {
 // The Junior and Collegiate regulars are classes that move on together, like the managers' golfers:
 // each class ages a year and improves, the best junior seniors go to college as freshmen,
 // college seniors graduate (they stay in past results but stop playing), and a new class of 15-year-olds arrives.
-const BOT_CLASS = 30;
 async function advanceBots(season: number, next: number) {
   const get = async (tour: string) => ((await sb.from('golfers').select('id,sk,yr').eq('tour', tour).eq('career', false).eq('retired', false).is('manager_id', null).eq('pool_season', season)).data || []) as any[];
   const jr = await get('jr'), col = await get('col0');
   const grow = (sk: any, d: number) => { const o: any = {}; for (const k in sk) o[k] = Math.round(E.clamp(sk[k] + d, 5, 99)); return o; };
   const ups: { id: string; upd: any }[] = [];
   // (no growth here any more: rival juniors and college players train every day, like managers' golfers)
-  for (const yr of [4, 5, 6]) for (const g of shuffle(col.filter((g) => g.yr === yr)).slice(0, BOT_CLASS)) ups.push({ id: g.id, upd: { yr: yr + 1, sk: grow(g.sk, 0), pool_season: next } });
+  for (const yr of [4, 5, 6]) for (const g of col.filter((g) => g.yr === yr)) ups.push({ id: g.id, upd: { yr: yr + 1, sk: grow(g.sk, 0), pool_season: next } });
   for (const yr of [1, 2]) for (const g of jr.filter((g) => g.yr === yr)) ups.push({ id: g.id, upd: { yr: yr + 1, sk: grow(g.sk, 0), pool_season: next } });
-  const seniors = jr.filter((g) => g.yr === 3).sort((a, b) => E.ovr(b.sk) - E.ovr(a.sk)).slice(0, BOT_CLASS);
-  for (const g of seniors) ups.push({ id: g.id, upd: { tour: 'col0', yr: 4, sk: grow(g.sk, 0), pool_season: next, college: E.COLLEGES[Math.floor(Math.random() * E.COLLEGES.length)] } });
+  const seniors = jr.filter((g) => g.yr === 3);
+  for (const g of seniors) ups.push({ id: g.id, upd: { tour: 'col0', yr: 4, sk: grow(g.sk, 0), pool_season: next, college: null } }); // recruit() finds them schools
   for (let i = 0; i < ups.length; i += 25) await Promise.all(ups.slice(i, i + 25).map((u) => sb.from('golfers').update(u.upd).eq('id', u.id)));
   // the new freshman class on the Junior Tour
   const rows: any[] = [], secs: any[] = [];
@@ -168,9 +169,12 @@ async function scheduleSeason(s: any, season: number, start: string, end: string
       // one major a week, Premier Tour only, always on Wednesday; the old random "Signature" weeks become standard events
       if (!last && wed && tour === 'p1') c = majorOf(tour, season);
       else if (c.type === 'Signature') { const T = E.TOURS[tour]; c = { ...c, type: 'Standard', purse: T.purse, fee: T.fee, pm: 1 }; }
+      if (last && E.isCol(tour)) c = { ...c, name: NAT_NAME };
       const at = etInstant(dd.y, dd.m, dd.d, hours[(ti + k) % hours.length]);
       if (at.getTime() < cutoff) return;
-      rows.push({ tour, season, week: k + 1, name: c.name, ci: c.ci, type: c.type, purse: Math.round(c.purse * s.purse_mult), fee: Math.round(c.fee * s.fee_mult), pm: c.pm, starts_at: at.toISOString(), round_min: s.round_min });
+      rows.push({ tour, season, week: k + 1, name: c.name, ci: c.ci, type: c.type, purse: Math.round(c.purse * s.purse_mult), fee: Math.round(c.fee * s.fee_mult), pm: c.pm, starts_at: at.toISOString(), round_min: s.round_min,
+        // college events are 54 holes, and the National Championship 72
+        rounds: E.isCol(tour) && !last ? 3 : 4 });
     });
   });
   if (rows.length) { const { error } = await sb.from('events').upsert(rows, { onConflict: 'tour,starts_at', ignoreDuplicates: true }); if (error) throw new Error('schedule: ' + error.message); }
@@ -578,7 +582,7 @@ async function lockEvent(ev: any, done: string[]) {
   const { data: mine } = await sb.from('golfers').select('id,manager_id,name,enter_rule').eq('tour', ev.tour).eq('retired', false).not('manager_id', 'is', null);
   const { data: ents } = await sb.from('entries').select('golfer_id,status').eq('event_id', ev.id);
   const st = new Map((ents || []).map((e: any) => [e.golfer_id, e.status]));
-  const field: { id: string; managed: boolean }[] = [];
+  let field: { id: string; managed: boolean; team?: string | null }[] = [];
   for (const g of mine || []) {
     const e = st.get(g.id);
     let inn = e === 'in' || (!e && (ev.test || g.enter_rule === 'all' || (g.enter_rule === 'signature' && ['Major', 'Signature', 'Finale'].includes(ev.type))));
@@ -594,13 +598,16 @@ async function lockEvent(ev: any, done: string[]) {
     }
     if (inn) field.push({ id: g.id, managed: true });
   }
+  if (col) field = await collegeField(ev, w!.season, new Set(field.map((f) => f.id)), news);
+  else {
   const { data: car } = await sb.from('golfers').select('id').eq('tour', ev.tour).eq('retired', false).is('manager_id', null).eq('career', true);
   for (const g of shuffle(car || [])) if (field.length < E.FIELD) field.push({ id: g.id, managed: false });
   let q = sb.from('golfers').select('id').eq('tour', ev.tour).eq('career', false).eq('retired', false);
   q = seasonal(ev.tour) ? q.eq('pool_season', w!.season) : q.is('pool_season', null);
   const { data: pool } = await q;
   for (const g of shuffle(pool || [])) { if (field.length >= E.FIELD) break; field.push({ id: g.id, managed: false }); }
-  const fl = field.slice(0, E.FIELD);
+  }
+  const fl = col ? field : field.slice(0, E.FIELD);
   // starting odds, worked out once so everyone sees the same numbers
   const odds0 = new Map<string, number>();
   for (let i = 0; i < fl.length; i += 60) {
@@ -608,7 +615,7 @@ async function lockEvent(ev: any, done: string[]) {
     for (const g of gs || []) odds0.set(g.id, E.ratingFor(g, ev.ci));
   }
   const ids = fl.map((f) => f.id), probs = E.winProbs(ids.map((id) => ({ r: odds0.get(id) ?? 60, cur: 0, H: 72 })), 4000);
-  const rows = fl.map((f, i) => ({ event_id: ev.id, golfer_id: f.id, managed: f.managed, slot0: Math.floor(Math.random() * 3), odds0: probs[i] }));
+  const rows = fl.map((f, i) => ({ event_id: ev.id, golfer_id: f.id, managed: f.managed, slot0: Math.floor(Math.random() * 3), odds0: probs[i], team: f.team ?? null }));
   const { error } = await sb.from('event_players').insert(rows);
   if (error) throw new Error('field: ' + error.message);
   await sb.from('events').update({ field: rows.length }).eq('id', ev.id);
@@ -659,7 +666,7 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 async function simRound(ev: any) {
   const r = ev.rounds_done, F = await loadField(ev);
   const eng: any = {
-    ci: ev.ci, course: E.COURSES[ev.ci], round: r, hole: 0, cutLine: ev.cut_line, noCut: isQ(ev.tour), last: (ev.rounds || 4) - 1,
+    ci: ev.ci, course: E.COURSES[ev.ci], round: r, hole: 0, cutLine: ev.cut_line, noCut: isQ(ev.tour) || E.isCol(ev.tour), last: (ev.rounds || 4) - 1,
     players: F.map(({ ep, g }: any) => ({ g, ep, managed: ep.managed, evPar: ep.ev_par, rounds: [], cut: ep.cut, weekForm: ep.week_form, slot0: ep.slot0, slot: ep.slot ?? undefined, st: r ? { mood: ep.mood } : undefined })),
   };
   if (r === 0) eng.players.forEach((p: any) => (p.weekForm = E.gauss() * (6 - p.g.sk.mental * 0.035) * 0.9));
@@ -713,7 +720,9 @@ async function finalize(ev: any, s: any, done: string[]) {
   const { data: claimed } = await sb.from('events').update({ status: 'final' }).eq('id', ev.id).eq('status', 'locked').select('id');
   if (!claimed?.length) return;
   const F = await loadField(ev), pars = E.COURSES[ev.ci].holes.map((h: any) => h.par);
-  const eng: any = { ci: ev.ci, course: E.COURSES[ev.ci], round: 3, hole: 0, cutLine: ev.cut_line, wind: (ev.meta?.wind || []).at(-1) || { mph: 8, dir: 0 } };
+  const eng: any = { ci: ev.ci, course: E.COURSES[ev.ci], round: (ev.rounds || 4) - 1, hole: 0, cutLine: ev.cut_line, wind: (ev.meta?.wind || []).at(-1) || { mph: 8, dir: 0 } };
+  const col = E.isCol(ev.tour);
+  if (col) eng.payf = E.PAYF.concat(Array(Math.max(0, F.length - E.PAYF.length)).fill(0)); // no cut in college: the top 60 still share the purse
   eng.players = F.map(({ ep, g }: any) => {
     const p: any = { g, ep, managed: ep.managed, evPar: ep.ev_par, rounds: (ep.scores || []).map(sumA), cut: ep.cut, weekForm: ep.week_form, slot: ep.slot ?? 1 };
     p.st = E.initState(g, p.slot, (ep.mood || 0) * 0.3, ep.week_form);
@@ -722,13 +731,22 @@ async function finalize(ev: any, s: any, done: string[]) {
   E.finishEvent(eng);
   for (const p of eng.players) { p.fpts = Math.round((p.pts || 0) * ev.pm * 10) / 10; p.pay = Math.round((p.payf || 0) * ev.purse); }
   await sb.from('event_players').upsert(eng.players.map((p: any) => ({ event_id: ev.id, golfer_id: p.g.id, pos: p.pos, pos_n: p.posN, pts: p.fpts, pay: p.pay, won: !!p.won })));
+  // the team event, played with the same scores
+  const tm = new Map<string, any>();
+  if (col) {
+    const teams = await teamFinish(ev, F.map(({ ep }: any) => ({ id: ep.golfer_id, team: ep.team, scores: ep.scores || [] })), s.col_team_pct ?? 0.5);
+    for (const t of teams) for (const id of t.ids) tm.set(id, t);
+    await sb.from('events').update({ meta: { ...ev.meta, teams } }).eq('id', ev.id);
+    const on = eng.players.filter((p: any) => tm.has(p.g.id));
+    if (on.length) await sb.from('event_players').upsert(on.map((p: any) => { const t = tm.get(p.g.id); return { event_id: ev.id, golfer_id: p.g.id, extra: { ...(p.ep.extra || {}), tpos: t.pos, tpay: t.each } }; }));
+  }
   if (!ev.test) {
     const ids = eng.players.filter((p: any) => p.fpts || p.won || p.pay).map((p: any) => p.g.id);
     const { data: old } = await sb.from('standings').select('*').eq('tour', ev.tour).eq('season', ev.season).in('golfer_id', ids);
     const om = new Map((old || []).map((x: any) => [x.golfer_id, x]));
     const st = eng.players.filter((p: any) => ids.includes(p.g.id)).map((p: any) => {
       const o: any = om.get(p.g.id) || { pts: 0, wins: 0, earn: 0 };
-      return { tour: ev.tour, season: ev.season, golfer_id: p.g.id, pts: r1(o.pts + p.fpts), wins: o.wins + (p.won ? 1 : 0), earn: o.earn + p.pay };
+      return { tour: ev.tour, season: ev.season, golfer_id: p.g.id, pts: r1(o.pts + p.fpts), wins: o.wins + (p.won ? 1 : 0), earn: o.earn + p.pay + (tm.get(p.g.id)?.each || 0) };
     });
     if (st.length) await sb.from('standings').upsert(st);
   }
@@ -739,7 +757,9 @@ async function finalize(ev: any, s: any, done: string[]) {
     const line = `${g.name} ${p.won ? 'won' : p.cut ? 'missed the cut at' : 'finished ' + p.pos + ' at'} the ${ev.name}${ev.test ? ' (test event)' : ''}${p.pay && !ev.test ? `: ${fmt$(p.pay)}` : ''}.`;
     if (ev.test) { say(line); continue; }
     const S = { ev: 0, cuts: 0, wins: 0, top10: 0, earn: 0, rounds: 0, par: 0, low: null as number | null, ...(g.stats || {}) };
-    S.ev++; if (!p.cut) S.cuts++; S.earn += p.pay;
+    const T = tm.get(g.id);
+    S.ev++; if (!p.cut) S.cuts++; S.earn += p.pay + (T?.each || 0);
+    if (T) { S.tev = (S.tev || 0) + 1; if (T.pos === 1) { S.tw = (S.tw || 0) + 1; if (ev.type === 'Finale') S.nct = [...(S.nct || []), { s: ev.season, c: T.school }]; } }
     const X = p.ep.extra || {}; for (const k of ['holes', 'gir', 'fw', 'fwc', 'putts', 'ud', 'udc', 'aces']) S[k] = (S[k] || 0) + (X[k] || 0);
     (p.ep.scores || []).forEach((sc: number[]) => { if (sc.length === 18) { const tp = sumA(sc) - sumA(pars); S.rounds++; S.par += tp; if (S.low === null || tp < S.low) S.low = tp; } });
     const trophies = g.trophies || [], ce = g.ce;
@@ -747,13 +767,18 @@ async function finalize(ev: any, s: any, done: string[]) {
     else if (p.posN <= 10) { S.top10++; addSkill(g, ce, 'momentum', 0.4); addSkill(g, ce, 'mental', 0.2); g.conf = 1.5; }
     else if (p.cut) { addSkill(g, ce, 'mental', -0.3); addSkill(g, ce, 'momentum', -0.2); g.conf = -1.5; }
     else g.conf = p.posN <= 25 ? 0.5 : 0;
-    const hist = [{ s: g.yr, gs: ev.season, n: ev.name, t: ev.tour, r: p.rounds, par: p.evPar, pos: p.pos, pts: p.fpts, pay: p.pay, eid: ev.id }].concat(g.hist || []).slice(0, 40);
+    const hist = [{ s: g.yr, gs: ev.season, n: ev.name, t: ev.tour, r: p.rounds, par: p.evPar, pos: p.pos, pts: p.fpts, pay: p.pay, eid: ev.id, ...(T ? { c: T.school, tp: T.pos } : {}) }].concat(g.hist || []).slice(0, 40);
     await sb.from('golfers').update({
       sk: g.sk, stats: S, hist, trophies, conf: g.conf, carry: p.won ? 0.3 : p.posN <= 10 ? 0.15 : p.cut ? -0.15 : 0,
       fatigue: Math.min(100, (g.fatigue || 0) + s.event_fatigue), best: Math.max(g.best || 0, E.ovr(g.sk)), s_pts: r1((g.s_pts || 0) + p.fpts),
     }).eq('id', g.id);
     if (p.pay > 0) await cash(g.manager_id, p.pay, 'prize', `${g.name}: ${p.pos} at the ${ev.name}`);
     say(line);
+    if (T) {
+      if (T.each > 0) await cash(g.manager_id, T.each, 'prize', `${g.name}: his share of ${T.school}'s team prize, ${ordinal(T.pos)} at the ${ev.name}`);
+      if (T.pos === 1) say(ev.type === 'Finale' ? `${T.school} are national champions! ${g.name} was in the five${T.each ? ` and takes ${fmt$(T.each)} of the team prize` : ''}.` : `${T.school} won the team title at the ${ev.name} with ${g.name} in the five${T.each ? `: ${fmt$(T.each)} is his share` : ''}.`);
+      else if (T.each) say(`${T.school} finished ${ordinal(T.pos)} as a team at the ${ev.name}: ${fmt$(T.each)} for ${g.name}.`);
+    }
     // the hole-in-one bonus, for managers' golfers in every event
     if (X.aces && s.ace_bonus > 0) { const b = s.ace_bonus * X.aces; await cash(g.manager_id, b, 'bonus', `${g.name}: hole in one at the ${ev.name}`); say(`${g.name} made ${X.aces > 1 ? X.aces + ' holes in one' : 'a hole in one'} at the ${ev.name}: ${fmt$(b)} bonus!`); }
   }
@@ -1525,9 +1550,18 @@ async function dailyRefresh(s: any, done: string[]) {
   const { data: undecided } = await sb.from('golfers').select('id,name,manager_id,offers').not('offers', 'is', null);
   for (const g of undecided || []) {
     if (Date.now() - Date.parse(g.offers.at) < 2 * 864e5 || !g.offers.list?.length) continue;
-    const o = g.offers.list[0];
+    let o: any = null;
+    for (const x of g.offers.list) if (await joinSchool(g.id, x.college)) { o = x; break; }
+    if (!o) { const { data: c } = await sb.from('golfers').select('college').eq('tour', 'col0').eq('retired', false); const n = (k: string) => (c || []).filter((x: any) => x.college === k).length; o = { college: [...E.COLLEGES].sort((a: string, b: string) => n(a) - n(b))[0], nil: g.offers.list.at(-1).nil }; }
     await sb.from('golfers').update({ college: o.college, offers: null }).eq('id', g.id);
+    await spendNil(o.college, o.nil);
     if (g.manager_id) { await cash(g.manager_id, o.nil, 'nil', `${g.name}: NIL deal with ${o.college}`); say(g.manager_id, `${g.name} took the best offer and signed with ${o.college}: ${fmt$(o.nil)} NIL deal.`); }
+  }
+  // anyone in college with no school and no offers to choose from (it shouldn't happen) walks on at the shortest roster
+  const { data: lost } = await sb.from('golfers').select('id,name,manager_id').eq('tour', 'col0').eq('retired', false).is('college', null).is('offers', null);
+  if (lost?.length) {
+    const { data: c } = await sb.from('golfers').select('college').eq('tour', 'col0').eq('retired', false), n = (k: string) => (c || []).filter((x: any) => x.college === k).length;
+    for (const g of lost) { const college = [...E.COLLEGES].sort((a: string, b: string) => n(a) - n(b))[0]; c!.push({ college }); await sb.from('golfers').update({ college }).eq('id', g.id); if (g.manager_id) say(g.manager_id, `${g.name} walked on at ${college}.`); }
   }
   // coaches: only managers' golfers take lessons. Each coach starts the day with a full diary.
   // A computer coach who was fully booked raises his fee a little; one nobody booked drifts back toward a fair price.
@@ -1897,7 +1931,7 @@ function botMove(g: any, tour: string, rank: number, n: number) {
 async function rollover(w: any, s: any, done: string[]) {
   const season = w.season, news: Record<string, string[]> = {};
   const say = (mid: string, t: string) => (news[mid] ??= []).push(t);
-  const moves: any[] = [], botMoves: any[] = [], cnt: Record<string, number> = {};
+  const moves: any[] = [], botMoves: any[] = [], recruits: any[] = [], cnt: Record<string, number> = {};
   // one collegiate tour now: fold any old college circuits into it
   await sb.from('standings').update({ tour: 'col0' }).in('tour', ['col1', 'col2']).eq('season', season);
   await sb.from('golfers').update({ tour: 'col0' }).in('tour', ['col1', 'col2']);
@@ -1920,8 +1954,9 @@ async function rollover(w: any, s: any, done: string[]) {
       let next = tour, note = '', retire = false;
       let offers: any = null;
       if (y === Y.col - 1) {
-        next = 'col0'; offers = collegeOffers(g, rank, all.length);
-        note = g.manager_id ? `He turns 18 and the colleges come calling: ${offers.map((o: any) => `${o.college} (${fmt$(o.nil)})`).join(', ')}. Pick one on his Roster page within 2 days, or he takes the best offer.` : `He heads to ${offers[0].college}.`;
+        next = 'col0'; offers = true; // the offers themselves come once this season's seniors have left (recruit)
+        note = g.manager_id ? 'He turns 18 and is off to college.' : 'He heads to college.';
+        if (g.manager_id) recruits.push({ g, rank, n: all.length });
       }
       else if (y === Y.pro - 1) { next = top ? 'p2' : 'p3'; note = `He turns professional on the ${E.TOURS[next].name}.`; }
       else if (y === Y.sen - 1) { next = tour === 'p1' || (tour === 'p2' && top) ? 'c1' : 'c2'; note = `He moves to the senior game on the ${E.TOURS[next].name}.`; }
@@ -1937,7 +1972,7 @@ async function rollover(w: any, s: any, done: string[]) {
       const seasons = (g.seasons || []).concat([{ s: y, gs: season, tour, rank, pts: x.pts, wins: x.wins, earn: x.earn + bonus, bonus }]);
       if (!retire) ageDecline(g.sk, y); // rival golfers grow by training every day now, like managers' golfers
       const upd: any = { yr: y + 1, tour: next, seasons, trophies, sk: g.sk, s_pts: 0, conf: 0 };
-      if (offers) { if (g.manager_id) Object.assign(upd, { college: null, offers: { list: offers, at: new Date().toISOString() } }); else upd.college = offers[0].college; }
+      if (offers) upd.college = null;
       if (retire) {
         const { data: sec } = await sb.from('golfer_secrets').select('co').eq('golfer_id', g.id).single();
         const o = coachRatings(g, sec?.co || rawCo(g.id));
@@ -1988,10 +2023,13 @@ async function rollover(w: any, s: any, done: string[]) {
   const next = season + 1, d0 = new Date(Date.parse(w.season_end + 'T12:00:00Z') + 864e5);
   const start = d0.toISOString().slice(0, 10), end = weekEnd(start);
   await advanceBots(season, next);
+  await clearLeftovers(next);
+  const rc = await recruit(season, next, recruits);
+  for (const l of rc.lines) say(l.mid, l.t);
   await sb.from('world').update({ season: next, season_start: start, season_end: end }).eq('id', 1);
   await scheduleSeason(s, next, start, end);
   // a headline first, so the season's money is the top line of every manager's news
   for (const mid in bonusTot) (news[mid] ??= []).unshift(`Season ${season} is over. ${bonusTot[mid] ? `Your golfers earned ${fmt$(bonusTot[mid])} in season bonuses.` : 'No season bonuses this time: they go to the top ' + ZONE + ' on each tour.'} Final places are on the News page.`);
   for (const mid in news) await addNews(mid, news[mid]);
-  done.push(`season ${season} closed; season ${next} scheduled; ${botMoves.length} tour regulars moved on (${botMoves.filter((b) => b.retire).length} retired)`);
+  done.push(`season ${season} closed; season ${next} scheduled; college: ${rc.signed} computer signings (${rc.made} new), ${rc.cut} let go, ${rc.lines.length} managers' recruits; ${botMoves.length} tour regulars moved on (${botMoves.filter((b) => b.retire).length} retired)`);
 }

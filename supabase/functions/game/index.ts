@@ -1,8 +1,9 @@
+import { joinSchool, spendNil } from '../_shared/college.ts';
 // Every player action in the shared world. The browser can read the tables but can't change them;
 // it calls this with { action, ...args } and the signed-in player's token.
 import {
   sb, E, settings, json, CORS, cash, addNews, fmt$, valueOf, canSell, coachRatings, rawCo, fairPrice, fameOf,
-  golferRow, insertGolfers, COLLEGE_TOUR, trainOnce, lesson, logTrain, EQC, coOvr, DEFAULTS,
+  golferRow, insertGolfers, trainOnce, lesson, logTrain, EQC, coOvr, DEFAULTS,
   gradeOf, scoutReport, r500, aiAsk, aiWorth, RIVALS, etDate, rosterFull, rosterGroup, notifyWatchers, pushTo, takenNames, uniqueName, styleOf, relBump, SITE, TERMS_V,
 } from '../_shared/common.ts';
 import { badName, BAD_NAME_MSG } from '../_shared/badwords.ts';
@@ -321,19 +322,20 @@ const A: Record<string, (c: any) => Promise<any>> = {
   async commit({ uid, b }) {
     const g = await myGolfer(uid, b.id), list = g.offers?.list || [], o = list[+b.i];
     if (!o) no('That offer has gone.');
+    if (!(await joinSchool(g.id, o.college))) {
+      // eight managers' golfers got there first: the offer is withdrawn
+      const rest = list.filter((x: any) => x !== o);
+      if (rest.length) { await sb.from('golfers').update({ offers: { ...g.offers, list: rest } }).eq('id', g.id); no(`${o.college} has just filled its last place. Pick one of his other offers.`); }
+    }
     const { data: claimed } = await sb.from('golfers').update({ college: o.college, offers: null }).eq('id', g.id).not('offers', 'is', null).select('id');
     if (!claimed?.length) no('He has already signed.');
+    await spendNil(o.college, o.nil);
     await cash(uid, o.nil, 'nil', `${g.name}: NIL deal with ${o.college}`);
     await addNews(uid, [`${g.name} commits to ${o.college} with a ${fmt$(o.nil)} NIL deal.`]);
     return { msg: `${g.name} commits to ${o.college}. ${fmt$(o.nil)} is in the bank.` };
   },
-  async college({ uid, b }) {
-    const g = await myGolfer(uid, b.id);
-    if (!E.isCol(g.tour)) no('Only college golfers change schools.');
-    if (g.offers) no('Pick one of his offers first.');
-    if (!E.COLLEGES.includes(b.college)) no('Pick a college.');
-    await sb.from('golfers').update({ college: b.college, tour: COLLEGE_TOUR(b.college) }).eq('id', g.id);
-  },
+  // he stays at the school he signed for until he turns pro
+  async college() { no('A golfer stays at the school he signed for until he turns pro.'); },
 
   // ---- events ----
   async enter({ uid, b, s }) {

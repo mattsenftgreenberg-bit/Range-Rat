@@ -37,6 +37,8 @@ export const DEFAULTS: Record<string, any> = {
   ai_lesson_cap: 6, ai_lesson_power: 0.5, ai_market_lessons: 40, ai_lesson_share: 0.75,
   du_on: true, du_fee_a: 5000, du_fee_b: 25000, du_fee_c: 150000, du_places: 60,
   // the daily special's one buy-in per level (Dec 20 2026: replaced the three buy-ins)
+  // college golf by school: the team purse, as a share of the individual one
+  col_team_pct: 0.5,
   dx_fee_jr: 1000, dx_fee_col: 2000, dx_fee_p3: 3000, dx_fee_p2: 5000, dx_fee_p1: 10000, dx_fee_c2: 3000, dx_fee_c1: 5000,
   mp_hole_mult: 1.9, tm_on: true, tm_fee_jr: 1000, tm_fee_col: 2000, tm_fee_p3: 4000, tm_fee_c2: 5000, tm_fee_p2: 8000, tm_fee_c1: 12000, tm_fee_p1: 20000, tm_hole_mult: 4.5, tm_size: 2,
   mp_on: true, mp_fee_jr: 250, mp_fee_col: 500, mp_fee_p3: 1000, mp_fee_c2: 1250, mp_fee_p2: 2000, mp_fee_c1: 3000, mp_fee_p1: 5000, mp_base: 0,
@@ -457,15 +459,7 @@ export async function clockSecretOk(req: Request) {
 }
 
 // ---- college recruiting ----
-// At 18 a junior gets three offers. Money follows his last junior season's rank, his junior record and his ratings.
-export function collegeOffers(g: any, rank: number, n: number) {
-  const pct = n > 1 ? 1 - (rank - 1) / (n - 1) : 0.5, s = g.stats || {};
-  const q = E.clamp(0.55 * pct + 0.25 * E.clamp((E.ovr(g.sk) - 50) / 25, 0, 1) + 0.04 * Math.min(5, s.wins || 0), 0, 1);
-  const top = Math.round((1500 + 48500 * q * q) / 100) * 100;
-  const schools = [...E.COLLEGES].sort(() => Math.random() - 0.5).slice(0, 3);
-  return schools.map((college: string, i: number) => ({ college, nil: Math.round(top * [1, 0.82 + Math.random() * 0.1, 0.62 + Math.random() * 0.12][i] / 100) * 100 }))
-    .sort((a: any, b: any) => b.nil - a.nil);
-}
+// (offers, rosters and team results are in college.ts)
 
 // The scouts' ceiling grade for one area, A to F: A 86+, B 79-85, C 72-78, D 65-71, F below 65.
 // A quarter of the time they misread it by one letter.
