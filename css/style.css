@@ -846,4 +846,4 @@ b.neg{color:var(--bad)}
 .tboard .muted{color:inherit;opacity:.75}.boards .sch{white-space:normal;display:block;margin-left:0}
 .ctbl td:nth-child(2){white-space:normal}.ctbl td .age{display:block;margin-left:0}.ctbl td:nth-child(2) .tag{display:inline-block;margin-top:2px}
 .nchamp td{white-space:normal;vertical-align:top}.nchamp td .age{display:block;margin-left:0}
-.ctbl .linkbtn,.nchamp .linkbtn{text-align:left}
+.ctbl th{letter-spacing:.03em}.ctbl .linkbtn,.nchamp .linkbtn{text-align:left}
