@@ -1386,7 +1386,7 @@ function c3Grass(ud,cam,from,dir){const c3=C3,T=c3.tufts,o=c3.o,col=c3.col,r=c3R
 // the ball's height above the ground (metres) at flight fraction f
 const c3Lift=(sh,f)=>sh.k==='putt'||sh.k==='drop'||sh.k==='pick'?0:f>rollOf(sh).cf?bounceOf(sh,f):Math.sin(Math.PI*Math.pow(airOf(sh,f),1.25))*Math.min(sh.k==='full'?38:14,dist(sh.from,sh.to)*C3K*(sh.k==='full'?.16:.22));
 function c3BallAt(sh,f){const ud=C3.cur.userData,p=c3W(shotAt(sh,f)),y=c3H(ud,p.x,p.z),l=c3Lift(sh,f);if((sh.k==='full'||sh.k==='chip')&&f>rollOf(sh).cf)p.y=y+l;else if(sh.k==='full'||sh.k==='chip'){f=airOf(sh,f);const a=c3W(sh.from),b=c3W(rollOf(sh).L),ya=c3H(ud,a.x,a.z),yb=c3H(ud,b.x,b.z);p.y=Math.max(y,ya+(yb-ya)*f+l);}else p.y=y;return p;}
-function c3Tube(sh,f,mat,r){const T3=C3.T3,L=dist(sh.from,sh.to)*C3K||1,cf=rollOf(sh).cf;f=Math.min(f,cf);const f0=Math.min(f*.5,9/L*cf);const n=Math.max(3,Math.round(32*(f-f0))),pts=[];for(let i=0;i<=n;i++){const p=c3BallAt(sh,f0+(f-f0)*i/n).add(new T3.Vector3(0,.05,0));if(i<n-1&&p.distanceTo(C3.cam.position)<16)pts.length=0;else pts.push(p);}
+function c3Tube(sh,f,mat,r){const T3=C3.T3,L=dist(sh.from,sh.to)*C3K||1,cf=rollOf(sh).cf;f=Math.min(f,cf);const f0=Math.min(f*.5,9/L*cf);const n=Math.max(3,Math.round(32*(f-f0))),pts=[];for(let i=0;i<=n;i++){const p=c3BallAt(sh,f0+(f-f0)*i/n).add(new T3.Vector3(0,.05,0));if(i<n-1&&p.distanceTo(C3.cam.position)<8)pts.length=0;else pts.push(p);}
   return new T3.Mesh(new T3.TubeGeometry(new T3.CatmullRomCurve3(pts),Math.max(4,n*2),r,6,false),mat);}
 const C3PUFF={sand:['#ead9ac',64,2.9],water:['#f4fafc',64,4.6],rough:['#5d6b33',22,1.6],fairway:['#6b6a3a',26,1.7],green:['#6f8a4c',8,.7],fringe:['#6f8a4c',10,.8],tee:['#7a6a45',16,1.3],trees:['#6b5a38',22,1.5]};
 function c3Puff(ev,gy){const c3=C3,T3=c3.T3;if(!c3.puff){const g=new T3.BufferGeometry();g.setAttribute('position',new T3.BufferAttribute(new Float32Array(64*3),3));c3.puff=new T3.Points(g,new T3.PointsMaterial({map:c3.puffT=(()=>{const c=c3Canvas(32,32),x=c.getContext('2d'),q=x.createRadialGradient(16,16,2,16,16,15);q.addColorStop(0,'rgba(255,255,255,1)');q.addColorStop(.6,'rgba(255,255,255,.75)');q.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=q;x.fillRect(0,0,32,32);return new T3.CanvasTexture(c);})(),transparent:true,depthWrite:false}));c3.puff.frustumCulled=false;c3.puff.renderOrder=3;c3.scene.add(c3.puff);}
@@ -1414,28 +1414,33 @@ function drawHole3D(dt){const A=ui.anim,cv=document.getElementById('cv');if(!cv|
   c3.tracerMat.color.set(LK.tracer==='rainbow'?rainbowAt(0,performance.now()/6):LK.tracer).convertSRGBToLinear();const RL0=rollOf(sh);if((flying||A.phase==='wait')&&sh.k!=='putt'&&swingShot){const fd=flying?e<=RL0.cf?1:Math.max(0,1-(e-RL0.cf)/(1-RL0.cf)*3):RL0.cf<1?0:Math.max(0,1-(A.w||0)/500);c3.tracerMat.transparent=true;c3.tracerMat.opacity=fd;if(fd>0){c3.tracer=c3Tube(sh,flying?e:1,c3.tracerMat,Math.max(.018,Math.min(.075,c3.cam.position.distanceTo(bp)*.0026)));c3.scene.add(c3.tracer);}}
   // earlier shots' tracers stay on the corner map only (in 3D they'd cut across the camera)
   const trailKey=A.cur.round*100+A.cur.hole+'|'+A.trail.length;
-  // the camera: down the line for the swing, chasing the ball in the air, low behind the ball on and round the green
+  // the camera: down the line for the swing, then behind and just above the ball all the way, facing where it's going (never up at the sky), low behind the ball on and round the green
   const shotKey=trailKey+'|'+si,nearGreen=dist(sh.from,h.green)<h.gr+18,toPin=pinW.clone().sub(bp).setY(0);if(toPin.lengthSq()<.01)toPin.copy(dir);toPin.normalize();
   const right=new T3.Vector3(-dir.z,0,dir.x),U=y=>new T3.Vector3(0,y,0),full=sh.k==='full',onGreen=sh.k==='putt'||nearGreen;let pos,look;
-  // down the line behind the golfer; for the flight the camera rises and drifts toward where the ball will land, always watching it
   // behind the ball; if trees are in the way, step in closer rather than float above them
   const inTree=v=>ud.trees.some(t=>{if(t[4]===4)return false;const dx=v.x-t[0],dz=v.z-t[1];return dx*dx+dz*dz<(t[2]+1.2)*(t[2]+1.2)&&v.y<t[7]+t[3]+1;});
   let addr;for(const bk of onGreen?[6.5,5,4,3]:[7,5.5,4.2,3.2]){addr=onGreen?from.clone().addScaledVector(toPin,-bk).addScaledVector(right,.6).add(U(2.1)):from.clone().addScaledVector(dir,-bk).addScaledVector(right,.5).add(U(1.9));if(!inTree(addr))break;}
-  const RL=rollOf(sh),land=c3W(sh.to),tfr=1-RL.ms/Math.max(1,flightMs(sh)),toGreen=dist(sh.to,h.green)<h.gr+12,bk=full?toGreen?-19:-27:-9,endP=land.clone().addScaledVector(dir,bk).addScaledVector(right,full?2:1.2).add(U(full?toGreen?7:7.5:3.4));
+  const RL=rollOf(sh),land=c3W(sh.to),tfr=1-RL.ms/Math.max(1,flightMs(sh)),toGreen=dist(sh.to,h.green)<h.gr+12;
   // everything above is measured from the ground where it stands
-  const pinG=pinW.clone().setY(ud.pinY),fromG=from.clone().setY(gy(from)),ay=addr.y;addr.y=Math.max(fromG.y+ay*.86,gy(addr)+ay*.8);endP.y+=gy(land);land.y=gy(land);
+  const pinG=pinW.clone().setY(ud.pinY),fromG=from.clone().setY(gy(from)),ay=addr.y;addr.y=Math.max(fromG.y+ay*.86,gy(addr)+ay*.8);land.y=gy(land);
   if(!moving&&A.phase!=='wait'){pos=pinG.clone().addScaledVector(dir,-26).add(U(9));look=pinG.clone();}
   else if(!flying){pos=addr;look=onGreen?fromG.clone().addScaledVector(toPin,8):fromG.clone().addScaledVector(dir,30).add(U(1));}
   else if(sh.k==='putt'){pos=addr;look=bp.clone().lerp(pinG,.5);}
-  else{const q=Math.max(0,Math.min(1,(P.f/tfr-.1)/.74)),sm=q*q*(3-2*q);pos=addr.clone().lerp(endP,sm);look=bp.clone();}
-  if(A.phase==='wait'&&!holedNow&&sh.k!=='putt'){pos=endP;look=land.clone().lerp(pinG,.2);}
+  else pos=null;
+  const clear=()=>{for(const t of ud.trees){const dx=pos.x-t[0],dz=pos.z-t[1];if(dx*dx+dz*dz<(t[2]+2)*(t[2]+2)&&pos.y<t[7]+t[3]+3)pos.y=t[7]+t[3]+3;}};
+  if(!pos||(A.phase==='wait'&&!holedNow&&sh.k!=='putt')){// the chase: back from the ball along the line of the shot, climbing and coming down with it
+    const run=bp.clone().sub(from).dot(dir),off=bp.clone().sub(from).dot(right),D0=from.clone().sub(addr).dot(dir),D=D0+((full?toGreen?17:23:8)-D0)*c3Smooth(0,full?70:14,run),up=c3Smooth(0,full?26:9,run);
+    pos=from.clone().addScaledVector(dir,run-D).addScaledVector(right,.5+(off+(full?1.5:.7))*up);pos.y=addr.y*(1-up)+(bp.y+(full?6:2.2))*up;
+    clear();pos.lifted=1;// over any tree first, so the aim is right from where the camera really is
+    // look past the ball toward where it comes down, level or downhill at most
+    const a=bp.clone().sub(pos).normalize(),b=land.clone().sub(pos).normalize(),v=a.lerp(b,.3).normalize(),fl=Math.hypot(v.x,v.z)||1e-6;v.y=Math.max(-.75*fl,Math.min(.1*fl,v.y));look=pos.clone().addScaledVector(v,40);}
   // never inside a tree or a hillside: lift the camera over whatever it would sit in
-  if(pos!==addr)for(const t of ud.trees){const dx=pos.x-t[0],dz=pos.z-t[1];if(dx*dx+dz*dz<(t[2]+2)*(t[2]+2)&&pos.y<t[7]+t[3]+3)pos.y=t[7]+t[3]+3;}
+  if(pos!==addr&&!pos.lifted)clear();
   pos.y=Math.max(pos.y,gy(pos)+1.1);
   if(c3.shotKey!==shotKey||!c3.camPos){c3.camPos=pos.clone();c3.camLook=look.clone();c3.shotKey=shotKey;}
-  else{const k=1-Math.exp(-(dt||16)/(flying?260:600));c3.camPos.lerp(pos,k);c3.camLook.lerp(look,Math.min(1,k*1.25));}
+  else{const k=1-Math.exp(-(dt||16)/(flying?110:350));c3.camPos.lerp(pos,k);c3.camLook.lerp(look,k);}
   c3.cam.position.copy(c3.camPos);c3.cam.position.y=Math.max(c3.cam.position.y,gy(c3.camPos)+.9);c3.cam.lookAt(c3.camLook);
-  const br=Math.max(.0215,c3.cam.position.distanceTo(bp)*.0042);c3.ball.scale.setScalar(br);const gb=gy(bp);if(c3.ball.position.y<gb+br&&!(ballLocal&&!flying&&!landed&&ballLocal.y>.03))c3.ball.position.y=gb+br*.94;
+  const br=Math.max(.0215,c3.cam.position.distanceTo(bp)*(flying&&sh.k==='full'&&e<RL.cf?.0068:.0042));c3.ball.scale.setScalar(br);const gb=gy(bp);if(c3.ball.position.y<gb+br&&!(ballLocal&&!flying&&!landed&&ballLocal.y>.03))c3.ball.position.y=gb+br*.94;
   // soft contact shadows: under the ball wherever it is, and under his feet
   const up=Math.max(0,bp.y-gb),bs=Math.max(br*3.4,.09)*(1+up*.12);c3.ballSh.visible=c3.ball.visible;c3.ballSh.position.set(bp.x,gb+.012,bp.z);c3.ballSh.scale.set(bs,1,bs);c3.ballSh.material.opacity=.75/(1+up*.16);
   const gv=!!(M&&M.rig.visible);c3.feet.visible=gv;if(gv){const f=M.rig.position;c3.feet.position.set(f.x,f.y+.012,f.z);c3.feet.rotation.y=M.rig.rotation.y;c3.feet.scale.set(1.15,1,.72);}
