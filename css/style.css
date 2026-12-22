@@ -833,7 +833,5 @@ b.neg{color:var(--bad)}
 .cmt td:first-child,.crt td:first-child{white-space:normal}.cmt td.w{font-weight:700}.cmt td small{color:var(--muted);font-weight:400}
 .crt th .linkbtn{text-transform:inherit;letter-spacing:inherit;padding:6px 2px;text-decoration:none}.crt th .linkbtn.on{color:var(--ink);text-decoration:underline}
 .crt tr.him td{background:var(--pb-bg)}.crt tr.opp td{background:var(--pa-bg)}.crt .linkbtn{text-align:left}
-.cpick h3{margin:14px 0 4px}.cpk{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 2px;font:inherit;color:inherit;cursor:pointer;min-height:44px}
-.cpk span{min-width:0}.cpk small{display:block;color:var(--muted)}.cpk .cpo{font-family:var(--display);font-size:1.4rem}
 .crow .grade{font-size:1.4rem!important;line-height:1}
 .cslots,.cbar,.crow,.ckey,.cmeet{max-width:760px}

@@ -2415,16 +2415,16 @@ async function loadSearch(force){
   ui.srAt=Date.now();ui.srL=false;if(ui.view==='search')render();
 }
 function srMatch(){const f=ui.sr,q=f.q.trim().toLowerCase(),num=v=>v===''||v==null?null:+v,mo=num(f.ovr),ms={s:num(f.s),m:num(f.m),l:num(f.l),x:num(f.x)},a0=num(f.amin),a1=num(f.amax);
-  const co=f.kind==='c';
+  const co=f.kind==='c',pk=ui.srPick&&ui.cmp&&ui.cmp[ui.srPick==='a'?'b':'a'];
   let r=((co?ui.srCo:ui.srAll)||[]).filter(g=>(!q||g._n.includes(q))&&(co||!f.tour||g.tour===f.tour)&&(co||a0==null||g._a>=a0)&&(co||a1==null||g._a<=a1)
-    &&(f.own!=='mine'||g.manager_id===D.user.id)&&(f.own!=='players'||(g.manager_id&&g.manager_id!==D.user.id))&&(f.own!=='rivals'||(!g.manager_id&&g.stable))&&(f.own!=='sale'||g.ask)
+    &&(f.own!=='mine'||g.manager_id===D.user.id)&&(f.own!=='players'||(g.manager_id&&g.manager_id!==D.user.id))&&(f.own!=='rivals'||(!g.manager_id&&g.stable))&&(f.own!=='sale'||(g.ask&&(!ui.srPick||g.manager_id!==D.user.id)))&&(f.own!=='watch'||starred(g.id))&&(!pk||g.id!==pk)
     &&(mo==null||g._o>=mo)&&'smlx'.split('').every(u=>ms[u]==null||g['_'+u]>=ms[u]));
   const k=f.sort;r.sort(k==='name'?(a,b)=>a.name.localeCompare(b.name):k==='young'?(a,b)=>a._a-b._a||b._o-a._o:k==='old'?(a,b)=>b._a-a._a||b._o-a._o:(a,b)=>{const f=k==='ovr'?'_o':'_'+k;return b[f]-a[f]||b._o-a._o;});
   return r;}
 function srRes(){if(!ui.srAll)return `<p class="muted">${ui.srErr?esc(ui.srErr):'Loading every golfer…'}</p>`;
   const r=srMatch(),f=ui.sr,sh=r.slice(0,f.n),c=v=>`<b style="color:${barC(v)}">${Math.round(v)}</b>`;
   if(f.kind==='c')return `<p class="muted small">${r.length} coach${r.length===1?'':'es'} found${r.length>sh.length?`, showing the first ${sh.length}`:''}. Tap one for his page, where you can hire him or make an offer.</p>`+(sh.length?`<div class="srlist">${sh.map(g=>`<button class="srrow" data-act="player" data-v="${g.id}">${avatarO(g)}<span class="srwho"><b>${flagHTML(g.country)}${esc(g.name)}</b><span class="muted small">Coach${g.ret_age?` · retired at ${g.ret_age}`:''} · lessons ${fmt$(g.cr.price||0)}</span><span class="muted small">${g.manager_id===D.user.id?'Your coach':esc(g.stable||'Computer coach')}${g.ask?` · <span class="srsale">For sale ${fmt$(g.ask)}</span>`:''}</span></span><span class="srovr">${Math.round(g._o)}<small>COACH</small></span><span class="srsk"><span>SG ${c(g._s)}</span><span>IR ${c(g._m)}</span><span>LG ${c(g._l)}</span><span>HD ${c(g._x)}</span></span></button>`).join('')}</div>`:'')+(r.length>sh.length?`<button class="btn sm" data-act="srMore">Show 50 more</button>`:'');
-  return `<p class="muted small">${r.length} golfer${r.length===1?'':'s'} found${r.length>sh.length?`, showing the first ${sh.length}`:''}.</p>`+(sh.length?`<div class="srlist">${sh.map(g=>`<button class="srrow" data-act="player" data-v="${g.id}">${avatarO(g)}<span class="srwho"><b>${flagHTML(g.country)}${esc(g.name)}</b><span class="muted small">Age ${g._a} · ${T(g.tour).name}</span><span class="muted small">${g.manager_id===D.user.id?'Your roster':esc(g.stable||'Tour regular')}${g.ask?` · <span class="srsale">For sale ${fmt$(g.ask)}</span>`:''}</span></span><span class="srovr">${Math.round(g._o)}<small>OVR</small></span><span class="srsk"><span>SG ${c(g._s)}</span><span>IR ${c(g._m)}</span><span>LG ${c(g._l)}</span><span>MS ${c(g._x)}</span></span></button>`).join('')}</div>`:'')+(r.length>sh.length?`<button class="btn sm" data-act="srMore">Show 50 more</button>`:'');}
+  return `<p class="muted small">${r.length} golfer${r.length===1?'':'s'} found${r.length>sh.length?`, showing the first ${sh.length}`:''}.</p>`+(sh.length?`<div class="srlist">${sh.map(g=>`<button class="srrow" data-act="${ui.srPick?'cmpSet':'player'}" data-v="${g.id}">${avatarO(g)}<span class="srwho"><b>${flagHTML(g.country)}${esc(g.name)}</b><span class="muted small">Age ${g._a} · ${T(g.tour).name}</span><span class="muted small">${g.manager_id===D.user.id?'Your roster':esc(g.stable||'Tour regular')}${g.ask?` · <span class="srsale">For sale ${fmt$(g.ask)}</span>`:''}</span></span><span class="srovr">${Math.round(g._o)}<small>OVR</small></span><span class="srsk"><span>SG ${c(g._s)}</span><span>IR ${c(g._m)}</span><span>LG ${c(g._l)}</span><span>MS ${c(g._x)}</span></span></button>`).join('')}</div>`:'')+(r.length>sh.length?`<button class="btn sm" data-act="srMore">Show 50 more</button>`:'');}
 /* ---------- records: the best ever, all tours and each tour (rebuilt hourly by the clock) ---------- */
 async function loadRecords(force){if(ui.recL||(ui.rec&&!force&&Date.now()-ui.recAt<10*60e3))return;ui.recL=true;
   const {data,error}=await SB.from('records_cache').select('data,at').maybeSingle();ui.recL=false;
@@ -2474,9 +2474,9 @@ function bugHTML(){return `<section class="intro"><p class="eyebrow">Help</p><h1
 <p class="muted small">Sent from: ${esc(ui.bugFrom||'')}${ERRS.length?` \u00b7 ${ERRS.length} recent error${ERRS.length>1?'s':''} attached`:''}</p>
 <div class="row"><button class="btn primary" data-act="bugSend"${ui.busy?' disabled':''}>Send report</button><button class="btn" data-act="go" data-v="${esc(ui.bugBack||'stable')}">Back</button></div></section>`;}
 function searchHTML(){if(!ui.sr)ui.sr={...SR0};if(!ui.srAll&&!ui.srL)setTimeout(()=>loadSearch(),0);const f=ui.sr,num=(id,l,ph)=>`<label class="field"><span>${l}</span><input data-sr="${id}" type="number" inputmode="numeric" min="0" max="99" placeholder="${ph||'Any'}" value="${esc(String(f[id]))}"></label>`,sel=(id,l,opts)=>`<label class="field"><span>${l}</span><select data-sr="${id}">${opts.map(([v,t])=>`<option value="${v}"${f[id]===v?' selected':''}>${t}</option>`).join('')}</select></label>`;
-  return `<section class="intro"><p class="eyebrow">Scouting</p><h1>Player search</h1><p class="lede">Find golfers on any tour, or coaches, by name, age, owner and ratings. Rating boxes are minimums: put 75 in Irons to see only golfers with irons of 75 or better. Tap a golfer for his page.</p></section>
-<section class="sec">${srTabs(f.kind==='c'?'c':'g')}<div class="srform"><label class="field srq"><span>Name</span><input data-sr="q" type="text" enterkeyhint="search" placeholder="Any part of his name" value="${esc(f.q)}" autocomplete="off"></label>
-${f.kind==='c'?'':sel('tour','Tour',[['','All tours'],...TORDER_ON.map(t=>[t,T(t).name])])}${sel('own','Owner',[['','Anyone'],['mine',f.kind==='c'?'My coaches':'My roster'],['players','Other managers'],['rivals',f.kind==='c'?'Computer rosters':'Rival rosters'],['sale','For sale only']])}
+  return `${ui.srPick?pickBar():`<section class="intro"><p class="eyebrow">Scouting</p><h1>Player search</h1><p class="lede">Find golfers on any tour, or coaches, by name, age, owner and ratings. Rating boxes are minimums: put 75 in Irons to see only golfers with irons of 75 or better. Tap a golfer for his page.</p></section>
+<section class="sec">${srTabs(f.kind==='c'?'c':'g')}`}<div class="srform"><label class="field srq"><span>Name</span><input data-sr="q" type="text" enterkeyhint="search" placeholder="Any part of his name" value="${esc(f.q)}" autocomplete="off"></label>
+${f.kind==='c'?'':sel('tour','Tour',[['','All tours'],...TORDER_ON.map(t=>[t,T(t).name])])}${sel('own','Owner',[['','Anyone'],['mine',f.kind==='c'?'My coaches':'My roster'],['players','Other managers'],['rivals',f.kind==='c'?'Computer rosters':'Rival rosters'],['watch','My watch list'],['sale','For sale only']])}
 ${f.kind==='c'?'':num('amin','Age from')+num('amax','Age to')}${num('ovr',f.kind==='c'?'Coaching overall':'Overall')}${num('s','Short game')}${num('m','Irons')}${num('l','Long game')}${num('x',f.kind==='c'?'Head':'Miscellaneous')}
 ${sel('sort','Sort by',f.kind==='c'?[['ovr','Coaching overall'],['s','Short game'],['m','Irons'],['l','Long game'],['x','Head'],['name','Name']]:[['ovr','Overall'],['s','Short game'],['m','Irons'],['l','Long game'],['x','Miscellaneous'],['young','Youngest'],['old','Oldest'],['name','Name']])}</div>
 <div class="row" style="justify-content:flex-start"><button class="btn sm" data-act="srClear">Clear filters</button></div></section>
@@ -2484,32 +2484,29 @@ ${sel('sort','Sort by',f.kind==='c'?[['ovr','Coaching overall'],['s','Short game
 function srUpd(){const el=document.getElementById('srres');if(el)el.innerHTML=srRes();}
 document.addEventListener('input',ev=>{const n=ev.target,k=n.dataset&&n.dataset.sr;if(!k||!ui.sr)return;ui.sr[k]=n.value;ui.sr.n=50;srUpd();});
 /* ---------- head to head: any two golfers side by side, and a golfer against your whole roster ----------
-   ui.cmp = {a, b: golfer ids, pick: which side is being chosen, q: name typed, gear: count clubs and caddy, sort}. ui.cg caches the golfers looked at. */
+   ui.cmp = {a, b: golfer ids, gear: count clubs and caddy, sort}. ui.cg caches the golfers looked at. */
 const cmpG=id=>id&&ui.cg&&ui.cg[id]&&ui.cg[id].g;
 async function cmpLoad(id){if(!id)return;ui.cg??={};const c=ui.cg[id];if(c&&(c.l||Date.now()-c.at<60e3))return;ui.cg[id]={...(c||{}),l:true,at:Date.now()};
   const {data}=await SB.from('golfers').select('*').eq('id',id).maybeSingle();const n=ui.cg[id]={g:data,rep:c&&c.rep,at:Date.now(),none:!data};if(ui.view==='compare')keepScroll(render);
   if(data&&!data.retired&&!n.rep){try{const r=await call('report',{id});n.rep=r.report;}catch(e){}if(ui.view==='compare')keepScroll(render);}}
 // open it from a golfer's page: him against the best of yours at his level (or your best, if you have nobody there)
 function cmpOpen(id){const g=[ui.pl,...D.golfers,...D.market].find(x=>x&&x.id===id),own=mine().filter(x=>x.id!==id).sort((a,b)=>ovr(b.sk)-ovr(a.sk)),yours=D.golfers.some(x=>x.id===id),opp=(g&&own.find(x=>x.tour===g.tour))||own[0];
-  ui.cmp={a:yours?id:opp?opp.id:null,b:yours?null:id,pick:yours?'b':opp?null:'a',q:'',gear:false,sort:'o'};go('compare');}
+  ui.cmp={a:yours?id:opp?opp.id:null,b:yours?null:id,gear:false,sort:'o'};go('compare');}
 const cmpSk=(g,k)=>{const b=ui.cmp.gear?gearBoost(g,k):null;return g.sk[k]+(b?b.v:0);};
 const cmpSkAll=g=>ui.cmp.gear?Object.fromEntries(Object.keys(g.sk).map(k=>[k,cmpSk(g,k)])):g.sk;
-function cmpFind(){const C=ui.cmp,q=C.q.trim().toLowerCase(),oth=C.pick==='a'?C.b:C.a,row=g=>`<button class="cpk" data-act="cmpSet" data-v="${g.id}"><span><b>${flagHTML(g.country)}${esc(g.name)}</b><small>Age ${ageOf(g.yr)} · ${esc(T(g.tour).name)} · ${g.manager_id===D.user.id?'Your roster':esc(g.stable||'Tour regular')}${g.ask&&g.manager_id!==D.user.id?` · <span class="srsale">For sale ${fmt$(g.ask)}</span>`:''}</small></span><b class="cpo">${Math.round(ovr(g.sk))}</b></button>`;
-  if(q.length>1){if(!ui.srAll)return '<p class="muted small">Loading every golfer…</p>';const r=ui.srAll.filter(g=>g.id!==oth&&g._n.includes(q)).sort((a,b)=>b._o-a._o);return r.length?r.slice(0,12).map(row).join('')+(r.length>12?`<p class="muted small">${r.length-12} more. Type more of his name.</p>`:''):'<p class="muted small">Nobody by that name.</p>';}
-  const own=mine().filter(g=>g.id!==oth).sort((a,b)=>ovr(b.sk)-ovr(a.sk)),wl=(ui.srAll||[]).filter(g=>starred(g.id)&&g.id!==oth&&g.manager_id!==D.user.id),sale=D.market.filter(g=>g.id!==oth&&g.manager_id!==D.user.id&&!starred(g.id)).sort((a,b)=>ovr(b.sk)-ovr(a.sk)).slice(0,8);
-  const grp=(t,l)=>l.length?`<h3>${t}</h3>${l.map(row).join('')}`:'';return grp('Your roster',own)+grp('Your watch list',wl)+grp('For sale now',sale);}
-function cmpPicker(){const C=ui.cmp;if(!ui.srAll&&!ui.srL)setTimeout(()=>loadSearch().then(()=>{const el=document.getElementById('cmpRes');if(el&&ui.cmp&&ui.cmp.pick)el.innerHTML=cmpFind();}),0);
-  return `<section class="sec cpick"><div class="row"><h2>Choose ${C.a||C.b?'the other golfer':'the first golfer'}</h2>${C.a&&C.b?'<button class="btn sm" data-act="cmpPick" data-v="">Cancel</button>':''}</div><label class="field"><span>Name</span><input id="cmpQ" type="text" enterkeyhint="search" autocomplete="off" placeholder="Any golfer in the game" value="${esc(C.q)}"></label><div id="cmpRes">${cmpFind()}</div></section>`;}
-document.addEventListener('input',ev=>{if(ev.target.id!=='cmpQ'||!ui.cmp)return;ui.cmp.q=ev.target.value;const el=document.getElementById('cmpRes');if(el)el.innerHTML=cmpFind();});
+// choosing a golfer happens on the Search page: ui.srPick says which side he's for, and tapping a result brings you back here
+function cmpChoose(side){ui.cmp??={a:null,b:null,gear:false,sort:'o'};if(!ui.sr||ui.sr.kind==='c')ui.sr={...SR0};ui.srPick=side;go('search');}
+function pickBar(){const C=ui.cmp||{},o=cmpG(ui.srPick==='a'?C.b:C.a),f=ui.sr;return `<section class="intro"><p class="eyebrow">Head to head</p><h1>Choose a golfer</h1><p class="lede">${o?`Who goes up against <b>${esc(o.name)}</b>? `:''}Search or filter, then tap a golfer to put him in the comparison.</p><button class="btn sm" data-act="go" data-v="compare">\u2190 Back without choosing</button></section>
+<section class="sec"><div class="rec-tabs">${[['','Everyone'],['mine','My roster'],['sale','For sale'],['watch','My watch list']].map(([v,l])=>`<button class="btn sm${f.own===v?' primary':''}" data-act="srOwn" data-v="${v}">${l}</button>`).join('')}</div>`;}
 const cmpPos=x=>{const n=parseInt(String(x.pos).replace(/\D/g,''),10);return n>0?n:null;};
 // tour events both played: the better finish wins; if both missed the cut, the lower score does
 function cmpMeet(A,B){const by=new Map((B.hist||[]).filter(x=>x.eid).map(x=>[x.eid,x]));return (A.hist||[]).filter(x=>x.eid&&by.has(x.eid)).map(x=>{const y=by.get(x.eid),p=cmpPos(x),q=cmpPos(y),w=p&&q?Math.sign(q-p):p?1:q?-1:Math.sign(y.par-x.par);return {x,y,w};});}
-function cmpHTML(){const C=ui.cmp??={a:null,b:null,pick:'a',q:'',gear:false,sort:'o'};if(!C.a&&C.pick!=='b')C.pick='a';else if(!C.b&&!C.pick)C.pick='b';
+function cmpHTML(){const C=ui.cmp??={a:null,b:null,gear:false,sort:'o'};
   [C.a,C.b].forEach(id=>{if(id&&!cmpG(id))setTimeout(()=>cmpLoad(id),0);});const A=cmpG(C.a),B=cmpG(C.b),me=D.user.id;
   const slot=(g,id,s)=>{if(!id)return `<div class="cslot s${s} empty"><button class="btn sm" data-act="cmpPick" data-v="${'ab'[s]}">Choose a golfer</button></div>`;if(!g)return `<div class="cslot s${s}"><p class="muted small">${ui.cg&&ui.cg[id]&&ui.cg[id].none?'He can\u2019t be found.':'Loading\u2026'}</p><button class="linkbtn small" data-act="cmpPick" data-v="${'ab'[s]}">Change</button></div>`;
     const m=g.manager_id===me;return `<div class="cslot s${s}"><button class="linkbtn cname" data-act="${m?'golfer':'player'}" data-v="${g.id}">${flagHTML(g.country)}${esc(g.name)}</button><span class="covr">${Math.round(ovr(cmpSkAll(g)))}<small>OVR</small></span><span class="small muted">Age ${ageOf(g.yr)} · ${g.retired?'Retired':esc(T(g.tour).name)}</span><span class="small muted">${m?'Your roster':esc(g.stable||'Tour regular')}</span><button class="linkbtn small" data-act="cmpPick" data-v="${'ab'[s]}">Change</button></div>`;};
   const head=`<section class="intro"><p class="eyebrow">Scouting</p><h1>Head to head</h1><p class="lede">Put any two golfers side by side: ratings, potential, price, results, and how they've done against each other.</p>${srTabs('h')}</section><section class="sec"><div class="cslots">${slot(A,C.a,0)}<span class="cvs">v</span>${slot(B,C.b,1)}</div></section>`;
-  if(C.pick)return head+cmpPicker();if(!A||!B)return head;
+  if(!A||!B)return head;
   const sA=cmpSkAll(A),sB=cmpSkAll(B),nA=esc(cmpSh(A,B)),nB=esc(cmpSh(B,A)),win=(a,b,lo)=>{if(a==null||b==null||a===b)return ['',''];const w=lo?a<b:a>b;return w?['w','']:['','w'];};
   // what it comes to, in a sentence
   const oA=Math.round(ovr(sA)),oB=Math.round(ovr(sB)),up='smlx'.split('').filter(u=>Math.round(um(sA,u))>Math.round(um(sB,u))),dn='smlx'.split('').filter(u=>Math.round(um(sA,u))<Math.round(um(sB,u))),low=u=>UMB[u].toLowerCase(),and=l=>l.length>1?l.slice(0,-1).join(', ')+' and '+l[l.length-1]:l[0];
@@ -2560,7 +2557,7 @@ function route(){const v=ui.view;if(['loading','auth','join','pick','first'].inc
   return '#'+(v==='board'&&ui.ev?'board/'+ui.ev+(ui.watch?'/'+ui.watch:''):(v==='golfer'||v==='range')&&ui.sel?v+'/'+ui.sel:v==='mgr'&&ui.mid?'mgr/'+ui.mid:v==='player'&&ui.pid?'player/'+ui.pid:v==='compare'&&ui.cmp&&(ui.cmp.a||ui.cmp.b)?`compare/${ui.cmp.a||'-'}/${ui.cmp.b||'-'}`:v==='books'&&ui.bkg?'books/'+ui.bkg:v==='recap'&&ui.rs?'recap/'+ui.rs:(v==='standings'||v==='events')&&ui.tour?v+'/'+ui.tour:v);}
 function applyRoute(){const h=decodeURIComponent(location.hash.slice(1));if(!h||h.includes('=')||!D.me||(firstOn()&&firstGet().step!=='events'))return false;const [v,a,b]=h.split('/');
   if(!V[v]||['loading','auth','join','pick','first'].includes(v)||(v==='admin'&&!D.me.is_admin))return false;
-  if(v==='coaches')ui.view='range';else if(v==='stable'&&a){ui.view='golfer';ui.sel=a;}else ui.view=v;if((v==='golfer'||v==='range')&&a)ui.sel=a;if(v==='mgr'){if(!a)return false;ui.mid=a;loadMgr(a);}if(v==='player'){if(!a)return false;ui.pid=a;ui.from='market';loadPlayer(a);}if(v==='compare'){const i=x=>x&&x!=='-'?x:null;ui.cmp={a:i(a),b:i(b),pick:null,q:'',gear:false,sort:'o'};}if(v==='books'){ui.bkg=a||null;}if(v==='recap'){ui.rs=a?+a:null;}if((v==='standings'||v==='events')&&a)ui.tour=a;
+  if(v==='coaches')ui.view='range';else if(v==='stable'&&a){ui.view='golfer';ui.sel=a;}else ui.view=v;if((v==='golfer'||v==='range')&&a)ui.sel=a;if(v==='mgr'){if(!a)return false;ui.mid=a;loadMgr(a);}if(v==='player'){if(!a)return false;ui.pid=a;ui.from='market';loadPlayer(a);}if(v==='compare'){const i=x=>x&&x!=='-'?x:null;ui.cmp={a:i(a),b:i(b),gear:false,sort:'o'};}if(v==='books'){ui.bkg=a||null;}if(v==='recap'){ui.rs=a?+a:null;}if((v==='standings'||v==='events')&&a)ui.tour=a;
   if(v==='board'){if(!a)return false;ui.ev=a;ui.watch=b||null;ui.anim=null;ui.board=null;
     loadBoard().then(()=>{const e=evNow();if(e&&phase(e)==='open')return loadPreview(e).then(render);render();});}
   return true;}
@@ -2574,13 +2571,13 @@ function render(){if(ui.err&&ui.err!==lastErrShown&&typeof errPush==='function')
   if(ui.view==='board'&&ui.mpw&&document.getElementById('mcv')){mFit();if(ui.ma&&ui.ma.key===ui.mpw){mHUD();mSide();mPaintFeed();}mpSync();}
   const af=document.getElementById('authForm');if(af)af.onsubmit=ev=>{ev.preventDefault();submitAuth();};}
 document.addEventListener('toggle',ev=>{const d=ev.target;if(d&&d.matches&&d.matches('details.resev')){(ui.resOpen??={})[d.dataset.rid]=d.open;}},true);
-function go(v){if(v==='league')ui.league=null;const pv=ui.view;ui.view=v;if(v==='events')loadRes(true);if(v==='news')ui.nf='all';ui.err='';ui.msg='';ui.confirm=null;if(v!=='board'){ui.ev=null;ui.board=null;ui.watch=null;}if(v==='market')ui.wl=null;if(v==='search')loadSearch();if(v==='records')loadRecords();if(['news','market','range','golfer','stable','player'].includes(v)&&D.user&&D.me&&!ui.busy)setTimeout(()=>load(true).then(()=>{if(ui.view===v)keepScroll(render);}).catch(()=>{}),0);if(v==='books'){ui.bkg=null;ui.bkk='all';ui.bklim=100;loadBooks(true);}if(v==='standings'){ui.stand=null;if(pv!=='player'){ui.sseason=null;ui.wr=false;}}render();window.scrollTo(0,0);}
+function go(v){if(v!=='search')ui.srPick=null;if(v==='league')ui.league=null;const pv=ui.view;ui.view=v;if(v==='events')loadRes(true);if(v==='news')ui.nf='all';ui.err='';ui.msg='';ui.confirm=null;if(v!=='board'){ui.ev=null;ui.board=null;ui.watch=null;}if(v==='market')ui.wl=null;if(v==='search')loadSearch();if(v==='records')loadRecords();if(['news','market','range','golfer','stable','player'].includes(v)&&D.user&&D.me&&!ui.busy)setTimeout(()=>load(true).then(()=>{if(ui.view===v)keepScroll(render);}).catch(()=>{}),0);if(v==='books'){ui.bkg=null;ui.bkk='all';ui.bklim=100;loadBooks(true);}if(v==='standings'){ui.stand=null;if(pv!=='player'){ui.sseason=null;ui.wr=false;}}render();window.scrollTo(0,0);}
 const val=id=>{const n=document.getElementById(id);return n?n.value:'';};
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,v=b.dataset.v;
   if(a==='bugOpen'){ui.bugFrom=`${ui.view}${location.hash||''}`.slice(0,120);ui.bugBack=ui.view==='bug'?'stable':ui.view;return go('bug');}
   if(a==='bugSend')return act('bugReport',{body:val('bugBody'),page:ui.bugFrom||'',device:`${navigator.userAgent} ${innerWidth}x${innerHeight}`.slice(0,200),v:(document.querySelector('script[src*="online.js"]')||{}).src?.split('v=')[1]||'',errors:ERRS.slice()},r=>{ui.msg=r&&r.msg||'Sent.';ERRS.length=0;});
   if(a==='abugs')return act('adminBugs',{},r=>{ui.bugs=r.bugs;});
-  if(a==='go')return go(v);
+  if(a==='go'){ui.srPick=null;return go(v);}
   if(a==='apAsk'){ui.apAsk=v;return keepScroll(render);}
   if(a==='apNo'){ui.apAsk=null;return keepScroll(render);}
   if(a==='apBuy'){ui.apAsk=null;ui.apMsg=1;return act('buyApparel',{item:v},async()=>{const {data}=await SB.from('managers').select('cosmetics,cash').eq('id',D.user.id).single();if(data){D.me.cosmetics=data.cosmetics;D.me.cash=data.cash;}});}
@@ -2589,11 +2586,12 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   if(a==='recT'){ui.recT=v;ui.recOpen=null;return render();}
   if(a==='recOpen'){ui.recOpen=ui.recOpen===v?null:v;return keepScroll(render);}
   if(a==='srMore'){ui.sr.n+=50;return srUpd();}
-  if(a==='srClear'){ui.sr={...SR0,kind:ui.sr.kind};return render();}
-  if(a==='srKind'){ui.sr={...SR0,kind:v};return ui.view==='search'?render():go('search');}
+  if(a==='srClear'){ui.sr={...SR0,kind:ui.sr.kind};return keepScroll(render);}
+  if(a==='srKind'){ui.sr={...SR0,kind:v};ui.srPick=null;return ui.view==='search'?render():go('search');}
   if(a==='cmpOpen')return cmpOpen(v);
-  if(a==='cmpPick'){ui.cmp.pick=v||null;ui.cmp.q='';render();if(v&&matchMedia('(hover:hover)').matches){const q=document.getElementById('cmpQ');if(q)q.focus();}return;}
-  if(a==='cmpSet'){const C=ui.cmp;C[C.pick||'a']=v;C.q='';C.pick=!C.a?'a':!C.b?'b':null;render();return window.scrollTo(0,0);}
+  if(a==='cmpPick')return cmpChoose(v);
+  if(a==='cmpSet'){ui.cmp[ui.srPick||'a']=v;return go('compare');}
+  if(a==='srOwn'){ui.sr.own=v;ui.sr.n=50;return keepScroll(render);}
   if(a==='cmpVs'){const C=ui.cmp,k=(cmpG(C.b)||{}).manager_id===D.user.id?'b':'a';C[k]=v;return keepScroll(render);}
   if(a==='cmpGear'){ui.cmp.gear=!!v;return keepScroll(render);}
   if(a==='cmpSort'){ui.cmp.sort=v;return keepScroll(render);}
