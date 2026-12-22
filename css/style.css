@@ -847,3 +847,12 @@ b.neg{color:var(--bad)}
 .ctbl td:nth-child(2){white-space:normal}.ctbl td .age{display:block;margin-left:0}.ctbl td:nth-child(2) .tag{display:inline-block;margin-top:2px}
 .nchamp td{white-space:normal;vertical-align:top}.nchamp td .age{display:block;margin-left:0}
 .ctbl th{letter-spacing:.03em}.ctbl .linkbtn,.nchamp .linkbtn{text-align:left}
+
+/* the roster list */
+.roseg{display:grid;grid-template-columns:1fr 1fr;margin-top:14px;border:1px solid var(--ink);border-radius:8px;overflow:hidden;max-width:420px}
+.roseg button{border:0;background:none;color:var(--ink);font:600 1.05rem/1 var(--display);letter-spacing:.06em;text-transform:uppercase;padding:13px 8px;cursor:pointer}.roseg button+button{border-left:1px solid var(--ink)}.roseg button.on{background:var(--ink);color:var(--bg)}.roseg b{opacity:.7;margin-left:4px;font-weight:500}
+.robar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.robar .field{flex:1 1 130px;min-width:0;max-width:240px}.robar select,.robar input{width:100%;min-width:0;box-sizing:border-box}.roview{display:flex;gap:6px}
+.rorows{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:8px;margin-top:10px}
+.rorows .srrow{padding:8px 10px;gap:4px 10px;cursor:pointer;background:var(--surface);color:inherit}
+.rorows .avatar{width:32px;height:32px;font-size:.8rem}.rorows .srovr{font-size:1.25rem}.rorows .srsk{font-size:.85rem}
+.rojump{display:flex;justify-content:space-between;gap:10px;align-items:center;width:100%;text-align:left;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--flag);border-radius:8px;padding:11px 12px;cursor:pointer;margin-block:4px 14px}.rojump span{white-space:nowrap;text-decoration:underline}
