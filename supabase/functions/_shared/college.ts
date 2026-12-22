@@ -84,6 +84,13 @@ export async function teamFinish(ev: any, rows: Row[], pct: number) {
   return T;
 }
 
+// golfers on somebody's watch list: never cleared out, never the one a full school lets go if there's another
+export async function watched() {
+  const out = new Set<string>();
+  for (let i = 0; ; i += 1000) { const { data, error } = await sb.from('watch').select('golfer_id').order('golfer_id').range(i, i + 999); if (error) throw new Error('watch lists: ' + error.message); for (const x of data || []) out.add(x.golfer_id); if (!data || data.length < 1000) break; }
+  return out;
+}
+
 // ---- joining a school ----
 // Is there a place? A full school lets its weakest computer player go. False only if all eight belong to managers.
 export async function joinSchool(id: string, college: string) {
@@ -92,7 +99,7 @@ export async function joinSchool(id: string, college: string) {
   if (gs.length < CAP) return true;
   const ids = gs.filter((g) => !g.manager_id).map((g) => g.id);
   const { data: of } = ids.length ? await sb.from('offers').select('golfer_id').in('golfer_id', ids).in('status', ['open', 'countered']) : { data: [] };
-  const busy = new Set((of || []).map((o: any) => o.golfer_id)), w = (g: any) => E.ovr(g.sk) + (busy.has(g.id) || g.ask || g.franchise ? 200 : 0);
+  const busy = new Set((of || []).map((o: any) => o.golfer_id)), eyes = await watched(), w = (g: any) => E.ovr(g.sk) + (busy.has(g.id) || g.ask || g.franchise ? 200 : 0) + (eyes.has(g.id) ? 100 : 0);
   const out = gs.filter((g) => !g.manager_id).sort((a, b) => w(a) - w(b)).slice(0, gs.length - CAP + 1);
   if (gs.length - out.length >= CAP) return false;
   await sb.from('golfers').update({ retired: true, ask: null, listed_at: null }).in('id', out.map((g) => g.id)).is('manager_id', null);
@@ -156,13 +163,15 @@ const chunks = async (l: any[], f: (x: any) => any) => { for (let i = 0; i < l.l
 export async function recruit(season: number, next: number, mine: any[]) {
   const C = await schools(), tr = await teamRanks(season), { all, by } = await rosters('id,name,college,manager_id,career,yr,sk,pool_season');
   const need = new Map<string, number>(E.COLLEGES.map((c: string) => [c, Math.max(0, FILL - by.get(c)!.length)])), want = sumA([...need.values()]);
-  const cpu = all.filter((g) => !g.college && !g.manager_id).sort((a, b) => Number(b.career) - Number(a.career) || E.ovr(b.sk) - E.ovr(a.sk));
+  // a rival roster's own golfer, or one on somebody's watch list, always finds a school
+  const eyes = await watched(), sure = (g: any) => Number(!!g.career || eyes.has(g.id));
+  const cpu = all.filter((g) => !g.college && !g.manager_id).sort((a, b) => sure(b) - sure(a) || E.ovr(b.sk) - E.ovr(a.sk));
   const fr = freshmen(next, Math.max(0, want - cpu.length), 'F');
-  const D = draft([...cpu, ...fr].sort((a, b) => Number(!!b.career) - Number(!!a.career) || E.ovr((b.row || b).sk) - E.ovr((a.row || a).sk)), need, C);
+  const D = draft([...cpu, ...fr].sort((a, b) => sure(b) - sure(a) || E.ovr((b.row || b).sk) - E.ovr((a.row || a).sk)), need, C);
   const extra: any[] = [];
   await chunks(cpu, async (g) => {
     let c = D.get(g);
-    if (!c && g.career) c = [...by].sort((a, b) => a[1].length - b[1].length)[0][0]; // a rival roster's own golfer always finds a school
+    if (!c && sure(g)) c = [...by].sort((a, b) => a[1].length - b[1].length)[0][0];
     if (c) { await sb.from('golfers').update({ college: c }).eq('id', g.id); by.get(c)!.push(g); } else extra.push(g.id);
   });
   if (extra.length) await sb.from('golfers').update({ retired: true }).in('id', extra);
@@ -180,9 +189,14 @@ export async function recruit(season: number, next: number, mine: any[]) {
   return { lines, signed: D.size, made: add.length, cut: extra.length };
 }
 // computer juniors and college players left behind in past seasons, who no longer play anywhere
+// (anyone on a watch list isn't cleared: he joins this season's players instead)
 export async function clearLeftovers(season: number) {
-  const { data } = await sb.from('golfers').update({ retired: true, ask: null, listed_at: null }).in('tour', ['jr', 'col0']).eq('career', false).eq('retired', false).is('manager_id', null).lt('pool_season', season).select('id');
-  return (data || []).length;
+  const eyes = await watched(), old: any[] = [];
+  for (let i = 0; ; i += 1000) { const { data } = await sb.from('golfers').select('id').in('tour', ['jr', 'col0']).eq('career', false).eq('retired', false).is('manager_id', null).lt('pool_season', season).order('id').range(i, i + 999); old.push(...(data || [])); if (!data || data.length < 1000) break; }
+  const keep = old.filter((g) => eyes.has(g.id)).map((g) => g.id), go = old.filter((g) => !eyes.has(g.id)).map((g) => g.id);
+  for (let i = 0; i < keep.length; i += 100) await sb.from('golfers').update({ pool_season: season }).in('id', keep.slice(i, i + 100)).is('manager_id', null);
+  for (let i = 0; i < go.length; i += 100) await sb.from('golfers').update({ retired: true, ask: null, listed_at: null }).in('id', go.slice(i, i + 100)).is('manager_id', null);
+  return go.length;
 }
 // Once, when team golf arrives mid-season: real rosters for every school, and this week's events in the college format.
 export async function collegeSetup(done: string[]) {
