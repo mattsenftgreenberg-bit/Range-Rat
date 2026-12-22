@@ -35,7 +35,7 @@ const TORDER_ON=['jr','col0','p3','p2','p1','c2','c1'];
 const SB=window.supabase&&window.RR_CONFIG?window.supabase.createClient(RR_CONFIG.url,RR_CONFIG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;
 const FN=RR_CONFIG.url+'/functions/v1/game';
 const CADL=['No caddy','Beginner caddy','Advanced caddy','Expert caddy'];
-const DEFAULTS={contact_email:'',store_on:false,store_cash_s_usd:4.99,store_cash_s_amt:5000000,store_cash_m_usd:19.99,store_cash_m_amt:25000000,store_cash_l_usd:49.99,store_cash_l_amt:75000000,store_clubs_usd:1.99,store_bundle_usd:4.99,store_bundle_cash:100000,col_team_pct:.5,cup_on:true,cup_purse:4000000,max_jr:5,max_col:5,daily_events:5,ai_lesson_share:.75,ai_lesson_cap:6,ai_lesson_power:.5,ai_market_lessons:40,ai_coach_offer_chance:.03,du_on:true,du_fee_a:5000,du_fee_b:25000,du_fee_c:150000,du_places:60,dx_fee_jr:1000,dx_fee_col:2000,dx_fee_p3:3000,dx_fee_p2:5000,dx_fee_p1:10000,dx_fee_c2:3000,dx_fee_c1:5000,ai_offer_chance:.04,offer_hours:48,ai_lessons_mult:1,mp_hole_mult:1.9,tm_on:true,tm_fee_jr:1000,tm_fee_col:2000,tm_fee_p3:4000,tm_fee_c2:5000,tm_fee_p2:8000,tm_fee_c1:12000,tm_fee_p1:20000,tm_hole_mult:4.5,tm_size:2,ace_bonus:100000,start_cash:75000,max_golfers:8,sessions_per_day:1,lessons_per_day:5,coach_max:1.5,deadline_min:5,round_min:7.5,events_per_season:8,hours:[18,19,20,21],gain_mult:1,rust_per_day:.025,recovery_per_day:15,event_fatigue:20,train_fatigue:15,purse_mult:1,fee_mult:1,sale_chance_mult:1,coach_age_yr:26,recruit_cost:5000,rename_cost:8000,mp_on:true,mp_fee_jr:250,mp_fee_col:500,mp_fee_p3:1000,mp_fee_c2:1250,mp_fee_p2:2000,mp_fee_c1:3000,mp_fee_p1:5000,mp_base:0,market_size:14,market_new:4,ai_coaches:30,market_prodigy_pct:1,weekends:true,qf_on:true,qf_every_min:20,qf_fee:200,qf_base:20000,qf_add:200,qf_bonus:1000,qf_ace:1000000};
+const DEFAULTS={contact_email:'',store_on:false,store_cash_s_usd:4.99,store_cash_s_amt:5000000,store_cash_m_usd:19.99,store_cash_m_amt:25000000,store_cash_l_usd:49.99,store_cash_l_amt:75000000,store_clubs_usd:1.99,store_bundle_usd:4.99,store_bundle_cash:100000,col_team_pct:.5,cup_on:true,cup_purse:4000000,max_jr:5,max_col:5,daily_events:5,ai_lesson_share:.75,ai_lesson_cap:6,ai_lesson_power:.5,ai_market_lessons:40,ai_coach_offer_chance:.03,du_on:true,du_fee_a:5000,du_fee_b:25000,du_fee_c:150000,du_places:60,dx_fee_jr:1000,dx_fee_col:2000,dx_fee_p3:3000,dx_fee_p2:5000,dx_fee_p1:10000,dx_fee_c2:3000,dx_fee_c1:5000,ai_offer_chance:.04,offer_hours:48,ai_lessons_mult:1,mp_hole_mult:1.9,tm_on:true,tm_fee_jr:1000,tm_fee_col:2000,tm_fee_p3:4000,tm_fee_c2:5000,tm_fee_p2:8000,tm_fee_c1:12000,tm_fee_p1:20000,tm_hole_mult:4.5,tm_size:2,ace_bonus:100000,start_cash:75000,max_golfers:8,sessions_per_day:1,lessons_per_day:5,coach_max:1.5,deadline_min:5,round_min:9,events_per_season:8,hours:[18,19,20,21],gain_mult:1,rust_per_day:.025,recovery_per_day:15,event_fatigue:20,train_fatigue:15,purse_mult:1,fee_mult:1,sale_chance_mult:1,coach_age_yr:26,recruit_cost:5000,rename_cost:8000,mp_on:true,mp_fee_jr:250,mp_fee_col:500,mp_fee_p3:1000,mp_fee_c2:1250,mp_fee_p2:2000,mp_fee_c1:3000,mp_fee_p1:5000,mp_base:0,market_size:14,market_new:4,ai_coaches:30,market_prodigy_pct:1,weekends:true,qf_on:true,qf_every_min:20,qf_fee:200,qf_base:20000,qf_add:200,qf_bonus:1000,qf_ace:1000000};
 const SETN={store_bundle_usd:'Full bag pack: price in US dollars (all clubs and caddy to level 2, plus game cash)',store_bundle_cash:'Full bag pack: game cash included',contact_email:'Contact email shown in the Terms of Use (questions, refunds, account deletion)',store_on:'Store open (real-money cash and club packs; needs Stripe connected)',store_cash_s_usd:'Small cash pack: price in US dollars',store_cash_s_amt:'Small cash pack: game cash',store_cash_m_usd:'Medium cash pack: price in US dollars',store_cash_m_amt:'Medium cash pack: game cash',store_cash_l_usd:'Large cash pack: price in US dollars',store_cash_l_amt:'Large cash pack: game cash',store_clubs_usd:'Club pack (one set, stock to Tour issue): price in US dollars',col_team_pct:'College team purse, as a share of the individual purse (0.5 = half)',cup_on:'World Team Cup on Saturdays, in place of the Premier Tour event (true or false; from the next season scheduled)',cup_purse:'World Team Cup purse',max_jr:'Most juniors per roster',max_col:'Most college golfers per roster',daily_events:'Quick events (Quick-Fire, Double Up, Team) each golfer may play a day',ai_market_lessons:'Rival lessons with market coaches each hour',ai_coach_offer_chance:'Rival offers for managers\u2019 coaches: daily chance per coach',du_on:'Double Up events on',du_fee_a:'Double Up: low buy-in',du_fee_b:'Double Up: middle buy-in',du_fee_c:'Double Up: high buy-in',du_places:'Double Up: places that double (of 120)',ai_offer_chance:'Rival offers: daily chance per managed golfer (0.04 = 4%)',offer_hours:'Offers between managers: hours to answer',ai_lessons_mult:'Rival lessons with managers\u2019 coaches (1 = normal, 0 = off)',mp_hole_mult:'Match Play: hole time (times a normal hole)',tm_on:'Team Match Play on',tm_fee_jr:'Team Match Play fee: Junior',tm_fee_col:'Team Match Play fee: College',tm_fee_p3:'Team Match Play fee: Mini Tour',tm_fee_c2:'Team Match Play fee: Senior Qualifying',tm_fee_p2:'Team Match Play fee: Challenger',tm_fee_c1:'Team Match Play fee: Champions',tm_fee_p1:'Team Match Play fee: Premier',tm_hole_mult:'Team Match Play: hole time (times a normal hole)',tm_size:'Team Match Play: golfers per team',ace_bonus:'Hole-in-one bonus in tour events and Match Play (managers\' golfers)',mp_on:'Match Play running (true or false)',mp_fee_jr:'Match Play entry fee: Junior',mp_fee_col:'Match Play entry fee: College',mp_fee_p3:'Match Play entry fee: Mini Tour',mp_fee_c2:'Match Play entry fee: Senior Qualifying',mp_fee_p2:'Match Play entry fee: Challenger',mp_fee_c1:'Match Play entry fee: Champions',mp_fee_p1:'Match Play entry fee: Premier',mp_base:'Match Play guaranteed pot added at college (other levels scale; 0 = entry fees only)',market_prodigy_pct:'Chance a market golfer is a Prodigy (%, at most 5)',market_size:'Golfers for sale from rival coaches',market_new:'New faces on the market each hour',ai_coaches:'Computer coaches available',recruit_cost:'Cost to sign a junior',rename_cost:'Cost to change a golfer\u2019s name',qf_on:'Quick-Fire Opens running (true or false)',qf_every_min:'Minutes between Quick-Fire Opens',qf_fee:'Quick-Fire entry fee',qf_base:'Quick-Fire base pot',qf_add:'Added to the pot per entry',qf_bonus:'Most greens / up and downs / long drive bonus',qf_ace:'Hole-in-one bonus',start_cash:'Starting money for a new roster',max_golfers:'Most active golfers per roster',sessions_per_day:'Range sessions per golfer per day',lessons_per_day:'Lessons each coach gives per day',coach_max:'Best coach multiplier',deadline_min:'Entry deadline, minutes before the start',round_min:'Minutes per round',weekends:'Tour events on weekends too (true or false)',events_per_season:'(not used: there is now an event every night)',hours:'Start hours (New York time)',gain_mult:'Training gain multiplier',rust_per_day:'Rust per skipped day',recovery_per_day:'Fatigue recovered per day',event_fatigue:'Fatigue from playing an event',train_fatigue:'Fatigue from a range session',purse_mult:'Purse multiplier (new events)',fee_mult:'Entry fee multiplier (new events)',sale_chance_mult:'How keen rival coaches are to buy',coach_age_yr:'Career year a golfer may retire to coach'};
 const ui={view:'loading',sel:null,msg:'',err:'',busy:false,auth:{mode:'in',email:'',msg:'',err:false,busy:false},tour:null,ev:null,watch:null,board:null,feed:null,pros:{name:'',country:'US',college:'',color:0},full:false};
 // the watch view: the hole in 3D (default) or the flat map; remembered per browser
@@ -407,7 +407,27 @@ function coachSellHTML(g){const val=g.cr&&g.cr.o?coachValC(g.cr.o):5000;
   :`<p class="muted">As a coach he's worth about ${fmt$(val)}: less than a player, since he'll never compete again, but he earns lesson fees from other rosters and coaches your own golfers for free. List him and other managers can buy him.</p><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><input id="askIn" type="number" min="1000" step="500" value="${val}"><button class="btn sm" data-act="list">List him</button></div>`;}
 
 /* ---------- the live board ---------- */
-async function loadBoard(){if(!ui.ev)return;const {data,error}=await SB.rpc('event_board',{eid:ui.ev});if(!error&&data){ui.board=data;if(ui.watch){await loadWatch();syncAnim();}}}
+async function loadBoard(){if(!ui.ev)return;const {data,error}=await SB.rpc('event_board',{eid:ui.ev});if(!error&&data){ui.raw=data;if(data.now)ui.clk=Date.parse(data.now)-Date.now();if(ui.watch){await loadWatch();syncAnim();}ui.board=holdBoard();}}
+// ---- no spoilers: while a golfer is being watched live, the board waits for the hole in the 3D view to finish ----
+const srvNow=()=>Date.now()+(ui.clk||0);                                   // the server's clock
+const holeMs=e=>rmin(e)*60e3/18,holeAt=(e,k)=>Date.parse(e.starts_at)+k*holeMs(e); // how long a hole gets, and when hole k (0-71) starts
+// the last hole (0-71) the board may show now; no limit unless he's being watched live and still has holes to play out
+function holdCap(){const A=ui.anim;if(!ui.watch||!A||A.live===false||ui.fplay||!A.cur||!ui.feed||!ui.feed.length)return 1e9;
+  const last=Math.max(...ui.feed.map(x=>hkey(x.round,x.hole)));return A.phase==='idle'&&A.shown>=last?1e9:A.shown;}
+function holdBoard(){const b=ui.raw;if(!b||!b.event||!b.players)return b;const cap=holdCap(),fin=b.event.status==='final',vis=b.vis||[0,0,0,0];
+  if(cap>=1e9||(!fin&&vis.reduce((a,x)=>a+x,0)-1<=cap))return b;
+  const old=new Map(((ui.board&&ui.board.event&&ui.board.event.id===b.event.id&&ui.board.players)||[]).map(p=>[p.id,p])),V=[0,1,2,3].map(r=>Math.max(0,Math.min(18,cap+1-r*18,fin?18:vis[r]))),cut=cap>=(b.event.type==='Shootout'?17:35);
+  return {...b,vis:V,teams:null,cup:b.cup?(({r2,...c})=>cap>=17?{...c,r2}:c)(b.cup):b.cup,event:{...b.event,status:fin?'locked':b.event.status,cut_line:cut?b.event.cut_line:null},
+    players:b.players.map(p=>({...p,scores:(p.scores||[]).map((x,r)=>x.slice(0,V[r])).filter(x=>x.length),cut:cut?p.cut:false,pos:null,pos_n:null,pts:null,pay:null,won:null,extra:null,live:(old.get(p.id)||{}).live||p.live}))};}
+let pollT=0;
+// fetch the open leaderboard again and repaint it in place (every 5 seconds, and as each hole's time runs out)
+function pollBoard(){const was=ui.board&&ui.board.event&&ui.board.event.status,had=ui.board&&ui.board.players&&ui.board.players.length;return loadBoard().then(()=>paintBoard(was,had));}
+function paintBoard(was,had){if(ui.view!=='board')return;const a=document.activeElement;if(a&&a.tagName==='SELECT')return;const e2=evNow(),bb=document.getElementById('boardBox');
+  if(bb&&ui.board&&e2&&ui.board.event.status===was&&had){keepScroll(()=>{bb.innerHTML=boxHTML(ui.board,e2);});paintSide();}
+  else{if(e2&&ui.board&&ui.board.event.status==='final'){const d=D.events.find(x=>x.id===ui.ev);if(d)d.status='final';}render();}}
+// he has finished a hole: let the board catch up to him, now and again once the clock passes the hole
+function letBoardOn(){if(ui.fplay||!ui.raw||!ui.board)return;const was=ui.board.event.status,had=ui.board.players&&ui.board.players.length;ui.board=holdBoard();paintBoard(was,had);
+  const A=ui.anim,e=evNow();if(!A||!A.cur||!e||e.status==='final')return;const w=holeAt(e,hkey(A.cur.round,A.cur.hole)+1)-srvNow()+700;if(w>0&&w<60e3){clearTimeout(pollT);pollT=setTimeout(()=>{if(ui.view==='board'&&ui.ev)pollBoard();},w);}}
 async function loadWatch(){const {data}=await SB.rpc('event_watch',{eid:ui.ev,gid:ui.watch});ui.feed=data||[];}
 function boardRows(b,e){const pars=COURSES[e.ci].holes.map(h=>h.par);
   return b.players.map(p=>{let tot=0,thru=0,rd=0,strokes=[];(p.scores||[]).forEach((r,i)=>{r.forEach((s,h)=>tot+=s-pars[h]);if(r.length){rd=i;thru=r.length;}strokes.push(r.reduce((a,c)=>a+c,0));});return{p,tot,thru,rd,strokes};});}
@@ -667,31 +687,46 @@ const swingMs=s=>s.k==='full'?1500:s.k==='chip'?1000:s.k==='putt'?850:s.k==='dro
 // real-ish hang times: a drive is in the air ~4-5 s, a wedge ~3 s, a chip ~2 s; putts roll for 1-2.5 s
 const flightMs=s=>{const d=dist(s.from,s.to);return s.k==='full'||s.k==='chip'?airMs(s)+rollOf(s).ms:s.k==='putt'?Math.min(2600,1100+d*55):s.k==='drop'?500:700;};
 const shotDur=s=>swingMs(s)+flightMs(s);
+// the pace between shots: a moment over the ball, then a moment to see where it finished (shorter for a tap-in)
+const tapIn=s=>s.k==='putt'&&dist(s.from,s.to)<1.2;
+const preMs=(s,tee)=>s.k==='drop'||s.k==='pick'?250:tapIn(s)?450:tee?1200:800,restMs=s=>s.holed?1500:s.k==='drop'?700:1200,POSTMS=2000;
 // how far through the swing (0-1) and the flight (0-1) a shot is, from its overall progress t
 const shotPhase=(s,t)=>{const sw=swingMs(s),tot=sw+flightMs(s),ms=t*tot;return {sw:sw?Math.min(1,ms/sw):1,f:Math.max(0,Math.min(1,(ms-sw)/(tot-sw)))};};
 const hkey=(r,h)=>r*18+h;
 function watchHTML(b,e){if(!ui.watch)return '';const p=b.players.find(x=>x.id===ui.watch);if(!p)return '';const A=ui.anim||{};
   return `<section class="round" id="watchBox"><div>
   <div class="holebar"><span><b id="hTitle">${esc(p.name)}</b></span><span id="hMeta"></span><span class="wind"><i id="windArrow">↑</i><span id="windTxt"></span></span></div>
-  <canvas id="cv" aria-label="Top-down map of the hole"></canvas>
+  <div class="cvw"><canvas id="cv" aria-label="The hole being played"></canvas><div class="shud" id="shud" hidden></div></div>
   <div class="ctrl"><button class="btn sm" data-act="wPause" id="pauseBtn">${A.paused?'Play':'Pause'}</button>${[1,2,4].map(s=>`<button class="btn sm${(A.speed||1)===s?' on':''}" data-act="wSpeed" data-v="${s}">${s}×</button>`).join('')}<span class="sp"></span><button class="btn sm" data-act="w3d" id="w3dBtn">${ui.w3d?'Map':'3D'}</button><button class="btn sm${A.live!==false?' on':''}" data-act="wLive">Live</button><button class="btn sm" data-act="wStop">Close</button></div>
  </div><div>
   <div class="status"><span class="lab">${flagHTML(p.country)}${esc(p.name)}</span><span class="tag" id="posTag"></span><span class="tag" id="moodTag"></span><span id="runTag"></span></div>
   <div class="feed" id="feed" aria-live="polite"></div>
   <div id="wcard"></div>
-  <p class="muted small">Holes appear as he plays them on the clock, about one every ${Math.round(rmin(e)*60/18)} seconds. Tap a score to replay that hole.</p>
+  <p class="muted small">He plays a hole every ${Math.round(rmin(e)*60/18)} seconds. While you watch live, the leaderboard waits for him to finish each hole. Tap a score to replay that hole.</p>
  </div></section>`;}
-function watchScores(){const b=ui.board,p=b&&b.players.find(x=>x.id===ui.watch);return p?p.scores||[]:[];}
-function syncAnim(){
-  const F=(ui.feed||[]).slice().sort((a,b)=>hkey(a.round,a.hole)-hkey(b.round,b.hole));
-  let A=ui.anim;
+// what he made on a hole, from the shots themselves (a drop is a stroke; a pick-up is a 10)
+const madeOn=x=>{const l=x.shots[x.shots.length-1];return !l?null:l.k==='pick'?10:l.holed?x.shots.length:null;};
+// his scorecard, only as far as it may be shown: up to the hole he has finished in the view, or on a replay, the board
+function watchScores(){const b=ui.board,p=b&&b.players&&b.players.find(x=>x.id===ui.watch),A=ui.anim,S=p?(p.scores||[]).map(r=>r.slice()):[];
+  if(!ui.fplay&&A)for(const x of (ui.feed||[]).slice().sort((a,c)=>hkey(a.round,a.hole)-hkey(c.round,c.hole))){const v=madeOn(x);if(v===null||hkey(x.round,x.hole)>(A.shown??-1))continue;while(S.length<=x.round)S.push([]);if(x.hole<=S[x.round].length)S[x.round][x.hole]=v;}
+  return A&&A.live!==false?S.map((r,i)=>r.filter((_,j)=>hkey(i,j)<=(A.shown??-1))):S;}
+const evA=()=>D.events.find(q=>q.id===ui.ev)||ui.board&&ui.board.event||ui.raw.event;
+// Live, each hole starts at its own second on the server's clock and plays at normal speed. A long hole may run a few seconds
+// into the next one, and a short one makes it up; only someone three holes behind (or back from another tab) is moved on.
+function syncAnim(jump){
+  const e=evA(),raw=ui.raw&&ui.raw.event,fin=(raw&&raw.id===ui.ev?raw:e).status==='final',now=srvNow(),
+    F=(ui.feed||[]).filter(x=>fin||holeAt(e,hkey(x.round,x.hole))<=now).sort((a,b)=>hkey(a.round,a.hole)-hkey(b.round,b.hole)),last=F[F.length-1];
+  let A=ui.anim;const catchUp=()=>{beginHole(last,true);if(fin)ui.anim.shown=hkey(last.round,last.hole);else seekA(Math.min(holeMs(e),now-holeAt(e,hkey(last.round,last.hole))));};
   if(!A||A.gid!==ui.watch){A=ui.anim={gid:ui.watch,speed:1,paused:false,live:true,cur:null,phase:'idle',feed:[],trail:[],cam:null,cardR:null};
-    const last=F[F.length-1];if(last)beginHole(last,true);else{A.feed=[{text:'He hasn’t teed off yet. His first hole appears here as he plays it.',cls:''}];}}
-  else if(A.live&&A.phase==='idle'&&A.cur){const nx=F.find(x=>hkey(x.round,x.hole)>hkey(A.cur.round,A.cur.hole));if(nx)beginHole(nx);}
-  else if(A.live&&!A.cur&&F.length)beginHole(F[F.length-1],true);
+    if(last)catchUp();else{A.feed=[{text:'He hasn’t teed off yet. His first hole appears here as he plays it.',cls:''}];}}
+  else if(!A.live||!last)return;
+  else if(!A.cur||jump)catchUp();
+  else if(A.phase==='idle'){const k=hkey(A.cur.round,A.cur.hole),nx=F.find(x=>hkey(x.round,x.hole)>k);if(nx){if(hkey(last.round,last.hole)-k>3)catchUp();else beginHole(nx);}}
 }
+// run a hole forward without drawing it, to join it where it has got to
+function seekA(ms){const A=ui.anim;ROLLH=A.h;A.quiet=true;for(let t=0;t<ms&&A.phase!=='idle';t+=50)stepA(50);A.quiet=false;paintSide();}
 function beginHole(x,first){const A=ui.anim,e=D.events.find(q=>q.id===ui.ev)||ui.board.event,h=COURSES[e.ci].holes[x.hole];
-  A.cur=x;A.h=h;A.si=0;A.t=0;A.w=0;A.trail=[];A.cam=null;A.phase=x.shots.length?'shot':'idle';A.cardR=x.round;
+  A.cur=x;A.h=h;A.si=0;A.t=0;A.w=0;A.trail=[];A.cam=null;A.phase=x.shots.length?'shot':'idle';A.cardR=x.round;A.pre=x.shots.length?preMs(x.shots[0],true):0;
   if(first){A.feed=[];A.shown=hkey(x.round,x.hole)-1;}
   feedA(`${ui.fplay?'Hole':`Round ${x.round+1}, hole`} ${x.hole+1}. Par ${h.par}, ${h.len} yards.`,'big');paintHUD();paintSide();}
 function feedA(text,cls){const A=ui.anim;A.feed.push({text,cls:cls||''});if(A.feed.length>6)A.feed.shift();paintFeed();}
@@ -714,22 +749,46 @@ function paintSide(){const A=ui.anim,el=document.getElementById('wcard');if(!A||
   paintFeed();}
 function totThrough(r,h){const e=D.events.find(q=>q.id===ui.ev)||ui.board.event,pars=COURSES[e.ci].holes.map(x=>x.par),sc=watchScores();let t=0;
   sc.forEach((rd,i)=>{if(i>r)return;rd.forEach((s,j)=>{if(i<r||j<=h)t+=s-pars[j];});});return t;}
-function endHoleA(){const A=ui.anim,x=A.cur,sc=watchScores(),s=sc[x.round]&&sc[x.round][x.hole];
-  if(s!==undefined){const d=s-A.h.par,t=totThrough(x.round,x.hole);feedA(`${SCORE_NAMES[d]||'A '+s}. He is ${t===0?'level par':fmtPar(t)}${x.round?' for the week':''} through ${x.hole+1}.`,'big');}
-  A.phase='post';A.w=0;A.shown=Math.max(A.shown??-1,hkey(x.round,x.hole));paintSide();if(ui.fplay)fPaint();}
+function endHoleA(){const A=ui.anim,x=A.cur,s=madeOn(x)??(watchScores()[x.round]||[])[x.hole];A.shown=Math.max(A.shown??-1,hkey(x.round,x.hole));
+  if(s!==undefined&&s!==null){const d=s-A.h.par,t=totThrough(x.round,x.hole);feedA(`${SCORE_NAMES[d]||'A '+s}. He is ${t===0?'level par':fmtPar(t)}${x.round?' for the week':''} through ${x.hole+1}.`,'big');}
+  A.phase='post';A.w=0;paintSide();if(ui.fplay)fPaint();else if(A.live&&!A.quiet)letBoardOn();}
 function fitCanvas(){const cv=document.getElementById('cv');if(!cv)return;const dpr=Math.min(2,window.devicePixelRatio||1),r=cv.getBoundingClientRect();cv.width=Math.max(200,Math.round(r.width*dpr));cv.height=Math.max(250,Math.round(r.height*dpr));if(ui.anim)ui.anim.cam=null;}
 function camFor(A,green,cv){cv=cv||document.getElementById('cv');const W=cv.width,H=cv.height,h=A.h;
   if(green)return{x:h.green[0],y:h.green[1],s:Math.min(W,H)/110};const b=h.box;return{x:(b[0]+b[2])/2,y:(b[1]+b[3])/2,s:Math.min(W/(b[2]-b[0]),H/(b[3]-b[1]))};}
 let rafOn=false,lastTs=0;
 function startLoop(){fitCanvas();paintHUD();paintSide();if(!rafOn){rafOn=true;lastTs=performance.now();requestAnimationFrame(frame);}}
+// move the hole on by dt ms: over the ball, the shot, a look at the result, and a moment at the end of the hole
+function stepA(dt){const A=ui.anim,sh=A.cur.shots[A.si];
+  if(A.phase==='shot'){if(A.pre>0){A.pre-=dt;return;}A.t+=dt/shotDur(sh);if(A.t>=1){A.t=1;feedA(shotLine(sh));A.trail.push(sh);A.phase='wait';A.w=0;}}
+  else if(A.phase==='wait'){A.w+=dt;if(A.w>restMs(sh)){A.si++;if(A.si>=A.cur.shots.length){A.si=A.cur.shots.length-1;endHoleA();}else{A.phase='shot';A.t=0;A.pre=preMs(A.cur.shots[A.si]);}}}
+  else if(A.phase==='post'){A.w+=dt;if(A.w>POSTMS){A.phase='idle';if(!A.quiet){if(ui.fplay)firstDone();else if(A.live){syncAnim();if(ui.anim.phase==='idle')letBoardOn();}}}}}
+// the shot in words, with who hit it when partners share a ball
+function shotLine(sh){const A=ui.anim,wh=sh.by&&ui.board&&(ui.board.players||[]).find(p=>p.id===sh.by);return (wh?lastN(wh.name)+': ':'')+(sh.holed?holedFor(sh.text,madeOn(A.cur),A.h.par):sh.text);}
+// what he's hitting, as the caddie would put it
+function clubOf(sh,h){const t=sh.text||'',m=t.match(/^(Driver|\d-wood|Hybrid|\d-iron|Pitching wedge|Gap wedge|Wedge)\b/i),l=lieAt(h,sh.from),d=dist(sh.from,h.pin);
+  return sh.k==='putt'?'Putter':sh.k==='drop'?'Penalty drop':sh.k==='pick'?'Picks up':m?m[1]:sh.k==='chip'?(l==='sand'?'Bunker shot':d>20?'Pitch':'Chip'):/^Punch/.test(t)?'Punch out':'';}
+const LIEN={tee:'on the tee',fairway:'in the fairway',rough:'in the rough',sand:'in the bunker',trees:'in the trees',fringe:'on the fringe',green:'on the green',water:'in the water'};
+const farTxt=(d,g)=>g||d<20?`${Math.max(d<.02?0:1,Math.round(d*3))} ft`:`${Math.round(d)} yds`;
+// how far the shot has gone so far; it always finishes on the number in the commentary
+function goneTxt(sh,f){if(sh.k==='drop'||sh.k==='pick'||f<=0)return '';const D=dist(sh.from,sh.to);if(D<.35)return '';const m=(sh.text||'').match(/off the tee, (\d+) yards/),d=dist(sh.from,shotAt(sh,f))*(m?+m[1]/D:1);return sh.k==='putt'?`${Math.round(d*3)} ft`:`${Math.round(d)} yds`;}
+// the card in the corner of the 3D view: shot, par, distance to the hole, club, then what happened
+let shudH='';
+function paintShud(){const el=document.getElementById('shud'),A=ui.anim;if(!el)return;if(!ui.w3d||(C3&&C3.fail)||!A||!A.cur){if(!el.hidden)el.hidden=true;return;}
+  const h=A.h,sh=A.cur.shots[A.si],mv=A.phase==='shot',P=mv?shotPhase(sh,A.t):{f:1},p=mv?(P.f>0?shotAt(sh,pathF(sh,P.f)):sh.from):sh.to,done=A.phase==='post'||A.phase==='idle',d=dist(p,h.pin),lie=lieAt(h,sh.from),wh=sh.by&&ui.board&&(ui.board.players||[]).find(q=>q.id===sh.by);
+  let H=`<div class="sh1"><b>${done?`Hole ${A.cur.hole+1}`:sh.k==='drop'?'Penalty':sh.k==='pick'?'Picks up':'Shot '+(A.si+1)}</b><span>Par ${h.par}</span></div>`;
+  if(done){const v=madeOn(A.cur),e=evA(),k=hkey(A.cur.round,A.cur.hole)+1,left=!ui.fplay&&A.live&&A.phase==='idle'&&e.status!=='final'&&k<18*(e.rounds||4)&&(ui.feed||[]).some(x=>hkey(x.round,x.hole)===k)?Math.ceil((holeAt(e,k)-srvNow())/1000):0;
+    H+=`<div class="sh2">${v?SCORE_NAMES[v-h.par]||'A '+v:'Done'}</div>${left>0?`<p>Next hole in ${left}</p>`:''}`;}
+  else{const inn=sh.holed&&!mv;H+=`<div class="sh2">${inn?'In the hole':`${farTxt(d,lie==='green'||sh.k==='putt')}<small>to hole</small>`}</div>`;
+    const c=clubOf(sh,h);if(mv){if(c)H+=`<p><b>${c}</b>${sh.k==='drop'||sh.k==='pick'?'':' '+(LIEN[lie]||'')}</p>`;if(wh)H+=`<p>${esc(lastN(wh.name))} to hit</p>`;}else H+=`<p>${esc(shotLine(sh))}</p>`;}
+  if(el.hidden)el.hidden=false;if(H!==shudH||!el.firstChild){shudH=H;el.innerHTML=H;}}
+// the yards ticking up beside the ball as it flies
+function drawGone(c,W,H,x,y,u,txt){if(!txt)return;c.save();c.font=`700 ${Math.round(u*3.3)}px 'Barlow Condensed','Arial Narrow',sans-serif`;c.textBaseline='middle';c.lineJoin='round';const w=c.measureText(txt).width,r=x+u*1.6+w<W-u?1:-1;x=Math.max(u,Math.min(W-u-w,r>0?x+u*1.6:x-u*1.6-w));y=Math.max(u*2,Math.min(H-u*2,y-u*1.2));c.lineWidth=u*.5;c.strokeStyle='rgba(10,24,17,.85)';c.fillStyle='#fff';c.textAlign='left';c.strokeText(txt,x,y);c.fillText(txt,x,y);c.restore();}
 function frame(ts){const A=ui.anim;if((ui.view!=='board'&&!(ui.fplay&&ui.view==='first'))||!ui.watch||!A||!document.getElementById('cv')){rafOn=false;return;}
-  // live: if the feed has run two or more holes ahead, play a little faster until caught up
-  let ahead=0;if(A.live!==false&&A.cur&&ui.feed){const k=hkey(A.cur.round,A.cur.hole);ahead=ui.feed.filter(x=>hkey(x.round,x.hole)>k).length;}
-  const dt=A.paused?0:Math.min(60,ts-lastTs)*A.speed*(ui.fplay?1:ahead>=4?2:ahead>=2?1.5:1);lastTs=ts;ROLLH=A.h;
+  const gap=ts-lastTs,dt=A.paused?0:Math.min(250,gap)*A.speed;lastTs=ts;ROLLH=A.h;
+  if(gap>4000&&!A.paused&&A.live&&!ui.fplay&&A.cur){syncAnim(true);ROLLH=A.h;}// back from another tab: rejoin where he is now
+  else if(A.live&&!ui.fplay&&(A.phase==='idle'||!A.cur)&&!A.paused){syncAnim();ROLLH=A.h;}
   if(A.cur&&A.cur.shots.length){
-    if(A.phase==='shot'){const sh=A.cur.shots[A.si];A.t+=dt/shotDur(sh);if(A.t>=1){A.t=1;const wh=sh.by&&ui.board&&(ui.board.players||[]).find(p=>p.id===sh.by);feedA((wh?lastN(wh.name)+': ':'')+(sh.holed?holedFor(sh.text,(watchScores()[A.cur.round]||[])[A.cur.hole],A.h.par):sh.text));A.trail.push(sh);A.phase='wait';A.w=0;}}
-    else if(A.phase==='wait'){A.w+=dt;if(A.w>(A.cur.shots[A.si].holed?1000:750)){A.si++;if(A.si>=A.cur.shots.length){A.si=A.cur.shots.length-1;endHoleA();}else{A.phase='shot';A.t=0;}}}
-    else if(A.phase==='post'){A.w+=dt;if(A.w>1700){A.phase='idle';if(A.live)syncAnim();if(ui.fplay&&A.phase==='idle')firstDone();}}
+    stepA(dt);ROLLH=A.h;paintShud();
     A.panel=null;let d3=false;if(ui.w3d)try{d3=drawHole3D(dt);}catch(er){console.error('3D view off: '+(er&&er.message));C3={fail:true};}if(!d3)drawMap(dt);const cvp=document.getElementById('cv');if(A.panel&&cvp&&(A.phase==='shot'||A.phase==='wait')){const q=A.panel;drawShotPanels(cvp.getContext('2d'),cvp.width,cvp.height,q.u,q.sh,q.P,q.live,q.col,q.who,q.noSwing);}
   }
   requestAnimationFrame(frame);}
@@ -1660,7 +1719,7 @@ function drawHole3D(dt){const A=ui.anim,cv=document.getElementById('cv');if(!cv|
   const holedNow=sh.holed&&(landed||P.f>.92);c3.ball.visible=!holedNow;c3.ball.position.copy(bp);
   if(c3.tracer){c3.scene.remove(c3.tracer);c3.tracer.geometry.dispose();c3.tracer=null;}
   c3.tracerMat.color.set(LK.tracer==='rainbow'?rainbowAt(0,performance.now()/6):LK.tracer).convertSRGBToLinear();const RL0=rollOf(sh);if((flying||A.phase==='wait')&&sh.k!=='putt'&&swingShot){const fd=flying?e<=RL0.cf?1:Math.max(0,1-(e-RL0.cf)/(1-RL0.cf)*3):RL0.cf<1?0:Math.max(0,1-(A.w||0)/500);c3.tracerMat.transparent=true;c3.tracerMat.opacity=fd;if(fd>0){c3.tracer=c3Tube(sh,flying?e:1,c3.tracerMat,Math.max(.018,Math.min(.075,c3.cam.position.distanceTo(bp)*.0026)));c3.scene.add(c3.tracer);}}
-  // earlier shots' tracers stay on the corner map only (in 3D they'd cut across the camera)
+  // earlier shots' tracers show on the flat map only (in 3D they'd cut across the camera)
   const trailKey=A.cur.round*100+A.cur.hole+'|'+A.trail.length;
   // the camera: down the line for the swing, then behind and just above the ball all the way, facing where it's going (never up at the sky), low behind the ball on and round the green
   const shotKey=trailKey+'|'+si,nearGreen=dist(sh.from,h.green)<h.gr+18,toPin=pinW.clone().sub(bp).setY(0);if(toPin.lengthSq()<.01)toPin.copy(dir);toPin.normalize();
@@ -1710,9 +1769,8 @@ function drawHole3D(dt){const A=ui.anim,cv=document.getElementById('cv');if(!cv|
   const c=cv.getContext('2d');c.drawImage(c3.cv,0,0,W,H);
   const u=Math.max(W/55,5);
   if(holedNow){c.save();c.font=`700 ${Math.round(u*1.8)}px 'Barlow Condensed','Arial Narrow',sans-serif`;c.textAlign='center';c.lineWidth=u*.35;c.strokeStyle='rgba(16,32,26,.9)';c.fillStyle='#fff';c.strokeText('IN THE HOLE',W/2,H*.3);c.fillText('IN THE HOLE',W/2,H*.3);c.restore();}
-  // the map in the corner
-  if(!c3.mini)c3.mini=document.createElement('canvas');const mw=Math.round(W*.3),mh=Math.round(mw*1.25);if(c3.mini.width!==mw){c3.mini.width=mw;c3.mini.height=mh;A.cam=null;}
-  drawMap(dt,c3.mini);c.save();c.drawImage(c3.mini,W-mw-u*.5,u*.5);c.globalAlpha=1;c.strokeStyle='rgba(255,255,255,.55)';c.lineWidth=Math.max(1,u*.08);c.strokeRect(W-mw-u*.5,u*.5,mw,mh);c.restore();
+  // how far it has gone, beside the ball
+  if((flying||A.phase==='wait')&&!holedNow&&swingShot){const q=bp.clone().project(c3.cam);if(q.z<1)drawGone(c,W,H,(q.x+1)/2*W,(1-q.y)/2*H,u,goneTxt(sh,flying?e:1));}
   A.panel={sh,P,live:moving,col:gcol,u,who:wg,noSwing:true};return true;}
 function drawMap(dt,cvx){
   const A=ui.anim,cv=cvx||document.getElementById('cv');if(!cv||!A.h)return;const c=cv.getContext('2d'),W=cv.width,H=cv.height,h=A.h,shots=A.cur.shots,sh=shots[Math.min(A.si,shots.length-1)];
@@ -1741,6 +1799,7 @@ function drawMap(dt,cvx){
   const mineG=D.golfers.find(g=>g.id===ui.watch);
   c.fillStyle='rgba(0,0,0,.3)';c.beginPath();c.ellipse(bx+lift*.3,by+u*.12,br,br*.6,0,0,6.3);c.fill();
   c.fillStyle='#fff';c.strokeStyle=gcol;c.lineWidth=Math.max(1.5,u*.16);c.beginPath();c.arc(bx,by-lift,br,0,6.3);c.fill();c.stroke();
+  if((moving&&P.f>0||A.phase==='wait')&&!holed)drawGone(c,W,H,bx,by-lift,u,goneTxt(sh,moving?e:1));
 }
 
 /* ---------- the guide: how Range Rat works ---------- */
@@ -2803,14 +2862,14 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   if(a==='mHole'&&ui.ma){ui.ma.live=false;const lb=document.querySelector('[data-act=mLive]');if(lb)lb.classList.remove('on');mpBegin(+v);return;}
   if(a==='mpIf'){const [eid,n]=v.split('|');ui.mpIf={eid,n:+n};return keepScroll(render);}
   if(a==='watch'){ui.watch=v;ui.anim=null;loadWatch().then(()=>{syncAnim();render();window.scrollTo(0,0);});return;}
-  if(a==='wStop'){ui.watch=null;ui.anim=null;return render();}
+  if(a==='wStop'){ui.watch=null;ui.anim=null;if(ui.raw)ui.board=holdBoard();return render();}
   if(a==='recapX'){try{localStorage.setItem('rrRecap',String(D.world.season));}catch(e){}render();return;}
   if(a==='w3d'){ui.w3d=!ui.w3d;try{localStorage.setItem('rr3d',ui.w3d?'1':'0');}catch(e){}if(ui.anim)ui.anim.cam=null;const b=document.getElementById('w3dBtn');if(b)b.textContent=ui.w3d?'Map':'3D';return;}
   if(a==='wPause'&&ui.anim){ui.anim.paused=!ui.anim.paused;return paintSide();}
   if(a==='wSpeed'&&ui.anim){ui.anim.speed=+v;document.querySelectorAll('[data-act=wSpeed]').forEach(x=>x.classList.toggle('on',x.dataset.v===v));return;}
-  if(a==='wLive'&&ui.anim){ui.anim.live=true;const F=(ui.feed||[]).slice().sort((p,q)=>hkey(p.round,p.hole)-hkey(q.round,q.hole)),l=F[F.length-1];if(l)beginHole(l);b.classList.add('on');return;}
+  if(a==='wLive'&&ui.anim){ui.anim.live=true;ui.anim.paused=false;syncAnim(true);ui.board=holdBoard();b.classList.add('on');return paintSide();}
   if(a==='wRound'&&ui.anim){ui.anim.cardR=+v;return paintSide();}
-  if(a==='wHole'&&ui.anim){const [r,h]=v.split('-').map(Number),x=(ui.feed||[]).find(q=>q.round===r&&q.hole===h);if(x){ui.anim.live=false;const lb=document.querySelector('[data-act=wLive]');if(lb)lb.classList.remove('on');beginHole(x);}return;}
+  if(a==='wHole'&&ui.anim){const [r,h]=v.split('-').map(Number),x=(ui.feed||[]).find(q=>q.round===r&&q.hole===h);if(x){ui.anim.live=false;const lb=document.querySelector('[data-act=wLive]');if(lb)lb.classList.remove('on');beginHole(x);letBoardOn();}return;}
   if(a==='scout'){keepPros();return act('scout',{fresh:v==='fresh'});}
   if(a==='sign'){keepPros();const P=ui.pros;return act('sign',{name:P.name||'',country:P.country,color:P.color},r=>{ui.sel=r.id;ui.pros={name:'',country:'US',college:'',color:0};ui.view='golfer';});}
   const g=G();
@@ -2993,7 +3052,7 @@ const F1={
 <p>Your job is to pick his events and train him. He hits the shots.</p><button class="btn primary fbig" data-act="fTee" ${ui.fwait?'disabled':''}>${ui.fwait?'Walking to the first tee\u2026':`Enter ${fName(g)} and tee off`}</button></section>`;},
  play(g){const A=ui.anim||{};return `<section class="round fround" id="watchBox"><div>
   <div class="holebar"><span><b id="hTitle"></b></span><span id="hMeta"></span><span class="wind"><i id="windArrow">\u2191</i><span id="windTxt"></span></span></div>
-  <canvas id="cv" aria-label="${esc(g.name)} playing the hole"></canvas>
+  <div class="cvw"><canvas id="cv" aria-label="${esc(g.name)} playing the hole"></canvas><div class="shud" id="shud" hidden></div></div>
   <div class="ctrl">${[1,2,4].map(s=>`<button class="btn sm${(A.speed||1)===s?' on':''}" data-act="wSpeed" data-v="${s}">${s}\u00d7</button>`).join('')}<span class="sp"></span><button class="btn sm" data-act="fSkip">Skip to the finish</button></div>
  </div><div><div class="feed" id="feed" aria-live="polite"></div><div id="fBoard"></div><div id="wcard" class="fcardt"></div></div></section>`;},
  result(g){const r=firstGet().res,par=COURSES.first.holes.map(h=>h.par),p=ordS(r.pos),n=fName(g);
@@ -3055,10 +3114,6 @@ if(SB){
   setInterval(()=>{if(ui.view!=='board'||document.hidden||idleFor(30))return;const e=evNow();
     if(e&&isB(e)&&phase(e)!=='open'){loadMp().then(mpPoll);return;}
     if(e&&phase(e)==='open'){(Date.now()%15000<5000?loadPreview(e):Promise.resolve()).then(()=>{const a=document.activeElement;if(!(a&&a.tagName==='SELECT'))keepScroll(render);});return;}
-    const was=ui.board&&ui.board.event&&ui.board.event.status,hadPlayers=ui.board&&ui.board.players&&ui.board.players.length;
-    loadBoard().then(()=>{const a=document.activeElement;if(a&&a.tagName==='SELECT')return;const e2=evNow(),bb=document.getElementById('boardBox');
-      const changed=!ui.board||ui.board.event.status!==was||!hadPlayers;
-      if(bb&&ui.board&&e2&&!changed){keepScroll(()=>{bb.innerHTML=boxHTML(ui.board,e2);});paintSide();}
-      else{if(e2&&ui.board&&ui.board.event.status==='final'){const d=D.events.find(x=>x.id===ui.ev);if(d)d.status='final';}render();}});},5000);
+    pollBoard();},5000);
 }else document.getElementById('view').innerHTML='<p class="lede">Couldn’t load the game. Refresh to try again.</p>';
 window.addEventListener('resize',()=>{if(document.getElementById('cv'))fitCanvas();if(document.getElementById('mcv'))mFit();});

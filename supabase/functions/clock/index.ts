@@ -228,6 +228,7 @@ const dxField = (t: string) => (SMALL_FMT(t) ? 20 : E.FIELD);
 const duName = (fee: number, t = 'Double Up') => `${t} ${feeShort(fee)}`;
 const isQ = (tour: string) => String(tour).startsWith('qf') || isD(tour);
 const qLevel = (tour: string) => String(tour).split(':')[1] || '';
+// (match play has its own pace: its hole times are worked out from a five-minute round, whatever the other events use)
 async function scheduleQuick(s: any, done: string[]) {
   if (!s.qf_on) return;
   const step = s.qf_every_min * 60e3, first = Math.ceil((Date.now() + (s.deadline_min + 1) * 60e3) / step) * step;
@@ -318,7 +319,7 @@ async function scheduleMatch(s: any, done: string[]) {
   const { data: w } = await sb.from('world').select('season').maybeSingle();
   const rows = want.flatMap((at) => QT.map((lv) => ({ lv, at }))).filter(({ lv, at }) => !got.has('mp:' + lv + '|' + at)).map(({ lv, at }) => ({
     tour: 'mp:' + lv, season: w?.season || 1, week: 0, name: 'Match Play', ci: Math.floor(Math.random() * BASE_COURSES), type: 'Match Play',
-    purse: mpBase(s, lv), fee: mpFee(s, lv), pm: 0, starts_at: at, round_min: s.round_min, rounds: 1,
+    purse: mpBase(s, lv), fee: mpFee(s, lv), pm: 0, starts_at: at, round_min: 5, rounds: 1,
   }));
   if (rows.length) { await sb.from('events').upsert(rows, { onConflict: 'tour,starts_at', ignoreDuplicates: true }); done.push(`scheduled ${rows.length} Match Play`); }
 }
@@ -448,7 +449,7 @@ async function scheduleTeam(s: any, done: string[]) {
   const { data: w } = await sb.from('world').select('season').maybeSingle();
   const rows = want.flatMap((at) => QT.map((lv) => ({ lv, at }))).filter(({ lv, at }) => !got.has('tm:' + lv + '|' + at)).map(({ lv, at }) => ({
     tour: 'tm:' + lv, season: w?.season || 1, week: 0, name: 'Team Match Play', ci: Math.floor(Math.random() * BASE_COURSES), type: 'Team Match Play',
-    purse: 0, fee: tmFee(s, lv), pm: 0, starts_at: at, round_min: s.round_min, rounds: 1,
+    purse: 0, fee: tmFee(s, lv), pm: 0, starts_at: at, round_min: 5, rounds: 1,
   }));
   if (rows.length) { await sb.from('events').upsert(rows, { onConflict: 'tour,starts_at', ignoreDuplicates: true }); done.push(`scheduled ${rows.length} Team Match Play`); }
 }
