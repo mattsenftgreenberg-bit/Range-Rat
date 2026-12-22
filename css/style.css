@@ -845,3 +845,5 @@ b.neg{color:var(--bad)}
 .tchamp{background:var(--board);color:var(--board-ink);border-radius:8px;padding:14px 16px;margin-block:4px 16px;border-left:5px solid var(--flag)}.tchamp .eyebrow{color:var(--flag);margin:0}.tchamp h2{font-size:clamp(1.4rem,5.5vw,2rem);line-height:1.1;margin:4px 0 6px}.tchamp p{margin:0}.tchamp.nat{border:2px solid var(--flag)}
 .tboard .muted{color:inherit;opacity:.75}.boards .sch{white-space:normal;display:block;margin-left:0}
 .ctbl td:nth-child(2){white-space:normal}.ctbl td .age{display:block;margin-left:0}.ctbl td:nth-child(2) .tag{display:inline-block;margin-top:2px}
+.nchamp td{white-space:normal;vertical-align:top}.nchamp td .age{display:block;margin-left:0}
+.ctbl .linkbtn,.nchamp .linkbtn{text-align:left}

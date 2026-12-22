@@ -26,3 +26,5 @@ for (let k = 0; k < 3; k++) { await week(); const seas = DB.world[0].season; con
   if (k === 0) for (const g of DB.golfers.filter((g) => g.offers)) g.offers.list[0].college = 'Auburn';
   await C.dailyRefresh(s, done).catch((e: any) => console.log('daily', e.message)); console.log('after signing', hist(sizes()), 'Auburn', act().filter((g) => g.college === 'Auburn').map((g) => g.manager_id || '-').join('')); }
 console.log(DB.managers[0].news.slice(0, 60).map((n: any) => n.t).filter((t: string) => /team|national|qualif|turns 18|signed/i.test(t)).slice(0, 14).join('\n')); console.log(DB.golfers.filter((g) => g.stats?.nct).map((g) => [g.name, g.stats.tw, JSON.stringify(g.stats.nct)]).slice(0, 4)); console.log(DB.ledger.filter((l) => /team prize/.test(l.note)).slice(0, 3));
+
+console.log('champs', DB.college_champs);

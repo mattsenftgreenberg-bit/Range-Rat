@@ -737,6 +737,11 @@ async function finalize(ev: any, s: any, done: string[]) {
     const teams = await teamFinish(ev, F.map(({ ep }: any) => ({ id: ep.golfer_id, team: ep.team, scores: ep.scores || [] })), s.col_team_pct ?? 0.5);
     for (const t of teams) for (const id of t.ids) tm.set(id, t);
     await sb.from('events').update({ meta: { ...ev.meta, teams } }).eq('id', ev.id);
+    // the roll of national champions, for the record books
+    if (ev.type === 'Finale' && !ev.test) {
+      const w = eng.order[0], { data: g } = await sb.from('golfers').select('country,college').eq('id', w.g.id).maybeSingle();
+      await sb.from('college_champs').upsert({ season: ev.season, team: teams[0]?.school || null, team_par: teams[0]?.tot ?? null, golfer_id: w.g.id, golfer: w.g.name, country: g?.country || null, school: g?.college || null, par: w.evPar });
+    }
     const on = eng.players.filter((p: any) => tm.has(p.g.id));
     if (on.length) await sb.from('event_players').upsert(on.map((p: any) => { const t = tm.get(p.g.id); return { event_id: ev.id, golfer_id: p.g.id, extra: { ...(p.ep.extra || {}), tpos: t.pos, tpay: t.each } }; }));
   }
