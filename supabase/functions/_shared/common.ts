@@ -327,12 +327,20 @@ const coFloor = (best: number) => E.clamp((best - 62) * 2.3, 0, 72);
 export const coLift = (raw: any, best: number) => { const f = coFloor(best), o: any = {}; for (const u of 'smlx') o[u] = Math.round(E.clamp(Math.max(raw[u], f - 3 + (raw[u] % 7)), 12, 97)); return o; };
 // Version 2 (golfers who retire from Dec 8, 2026 on): each area's coaching leans on how well he played that
 // area (70% his playing level there, 30% coaching luck), so a great mental player makes a good mental coach.
+// Version 3 (from Dec 22, 2026): each area starts from exactly how well he played it, and luck moves it up or down equally:
+// about 8 points at most in the 60s, 6 in the 70s, 4 in the 80s, 2 in the 90s. Version 2 dragged good players down.
 // Coaches who retired before keep their version 1 ratings (luck plus a floor from his overall level).
-// A coach already coaching (he has a coaching record) without the v2 mark keeps version 1; only a golfer retiring now gets v2.
-export const coachRatings = (g: any, co: any, v: number = g.cr?.v ?? (g.cr ? 1 : 2)) => {
+// A coach already coaching (he has a coaching record) without the v2 mark keeps version 1; only a golfer retiring now gets the newest.
+export const coachRatings = (g: any, co: any, v: number = g.cr?.v ?? (g.cr ? 1 : 3)) => {
   const best = Math.max(g.best || 0, E.ovr(g.sk));
   if (v < 2) return coLift(co, best);
   const raw: any = {};
+  if (v >= 3) {
+    // luck runs from -1 to 1 around an average coaching talent; `min` is a coach's old rating where the rule changed under him
+    for (const u of 'smlx') { const play = E.um(g.sk, u), swing = E.clamp(8 - (play - 65) * 0.2, 2, 10); raw[u] = Math.round(E.clamp(play + swing * E.clamp((co[u] - 51) / 25, -1, 1), 12, 97)); }
+    const o = coLift(raw, best); for (const u of 'smlx') o[u] = Math.max(o[u], g.cr?.min?.[u] || 0);
+    return o;
+  }
   for (const u of 'smlx') { const ks = E.SUB[u], play = ks.reduce((a: number, k: string) => a + (g.sk?.[k] || 0), 0) / ks.length; raw[u] = Math.round(E.clamp(play * 0.7 + co[u] * 0.3, 12, 97)); }
   return coLift(raw, best);
 };
