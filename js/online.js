@@ -776,7 +776,7 @@ const SCORE_NAMES={'-3':'Albatross','-2':'Eagle','-1':'Birdie','0':'Par','1':'Bo
 // each shot: a short swing by the golfer, then the ball's flight
 const swingMs=s=>s.k==='full'?1500:s.k==='chip'?1000:s.k==='putt'?850:s.k==='drop'||s.k==='pick'?0:450;
 // real-ish hang times: a drive is in the air ~4-5 s, a wedge ~3 s, a chip ~2 s; putts roll for 1-2.5 s
-const flightMs=s=>{const d=dist(s.from,s.to);return s.k==='full'||s.k==='chip'?airMs(s)+rollOf(s).ms:s.k==='putt'?Math.min(2600,1100+d*55):s.k==='drop'?500:700;};
+const flightMs=s=>{const d=dist(s.from,s.to);return s.k==='full'||s.k==='chip'?airMs(s)+rollOf(s).ms:s.k==='putt'?Math.min(2600,1100+d*55)*rollOf(s).k:s.k==='drop'?500:700;};
 const shotDur=s=>swingMs(s)+flightMs(s);
 // the pace between shots: a moment over the ball, then a moment to see where it finished (shorter for a tap-in)
 const tapIn=s=>s.k==='putt'&&dist(s.from,s.to)<1.2;
@@ -969,7 +969,26 @@ function shotCtl(sh,to){to=to||sh.to;const dx=to[0]-sh.from[0],dy=to[1]-sh.from[
    run out (a driver most of all), check up, or land past its spot and spin back (a well-struck wedge). Only the way it gets
    there is drawn: the finish, the score and the odds are the game's, untouched. */
 let ROLLH=null;const ROLLS=new WeakMap();
-function rollOf(sh){let R=ROLLS.get(sh);if(R)return R;const d=dist(sh.from,sh.to),h=ROLLH,ux=(sh.to[0]-sh.from[0])/(d||1),uy=(sh.to[1]-sh.from[1])/(d||1);R={r:0,hop:0,L:sh.to,cf:1,ms:0,u:[ux,uy]};
+/* On the ground the ball obeys the land: it is slowed by the turf, pulled down every slope, and curls most as it dies. The finish is fixed by the
+   game, so the roll is worked out backwards in time from where it stopped, trying directions until it starts where (or the way) it should.
+   Needs the 3D land of the hole; without it (the flat map) the ball runs straight. Slopes are eased so nothing ever rolls away. */
+const landOf=h=>{const G=h&&C3&&!C3.fail&&C3.holes&&C3.holes.get(h);return G&&G.userData&&G.userData.H?G.userData:null;};
+const TURF={green:.1,fringe:.16,fairway:.32,tee:.32,rough:.8,fescue:1.2,trees:.9,sand:1.2,water:1};
+function slopeOf(ud,x,z){const e=.7;return [(c3H(ud,x+e,z)-c3H(ud,x-e,z))/(2*e),(c3H(ud,x,z+e)-c3H(ud,x,z-e))/(2*e)];}
+function rollBack(h,ud,end,D,want,start,v0){const ex=end[0]*C3K,ez=-end[1]*C3K,putt=!!start,G=9.8;
+  const run=th=>{let x=ex,z=ez,vx=Math.cos(th)*v0,vz=Math.sin(th)*v0,L=0,dt=putt?.035:.025;const P=[[x,z]];
+    for(let i=0;i<700;i++){const mu=putt?.058:TURF[lieAt(h,[x/C3K,-z/C3K])]||.5,cap=putt?.034:mu*.5,s=slopeOf(ud,x,z),m=Math.hypot(s[0],s[1])||1e-9,k=cap*Math.tanh(m/cap/1.4)/m;let sp=Math.hypot(vx,vz)||1e-9;
+      vx+=(vx/sp*mu+s[0]*k)*G*dt;vz+=(vz/sp*mu+s[1]*k)*G*dt;const q=Math.hypot(vx,vz)||1e-9,lo=putt?.22:.5;if(q<lo&&i>4){vx*=lo/q;vz*=lo/q;}sp=Math.max(q,i>4?lo:0);x-=vx*dt;z-=vz*dt;L+=sp*dt;P.push([x,z]);
+      if(putt?Math.hypot(x-ex,z-ez)>=D:L>=D)break;}
+    return {P,a:Math.atan2(vz,vx),b:Math.atan2(ez-z,ex-x),T:P.length*dt};};
+  const wr=a=>Math.atan2(Math.sin(a),Math.cos(a)),goal=Math.atan2(want[1],want[0]);let th=goal,best=null,be=9;
+  let g=.9,last=9,bt=th;for(let i=0;i<16;i++){const r=run(th),er=wr(goal-(putt?r.b:r.a)),m=Math.abs(er);if(m<be){be=m;best=r;bt=th;}if(m<.006)break;if(m>last*.8)g*=.55;last=m;th=(m>be*1.5?bt:th)+er*g;}
+  if(!best||be>.12)return null;const P=best.P.reverse(),n=P.length-1,N=40,out=[],sx=start?start[0]*C3K-P[0][0]:0,sz=start?-start[1]*C3K-P[0][1]:0;
+  for(let i=0;i<=N;i++){const q=i/N*n,j=Math.min(n-1,Math.floor(q)),t=q-j,w=1-i/N;out.push([(P[j][0]*(1-t)+P[j+1][0]*t+sx*w)/C3K,-(P[j][1]*(1-t)+P[j+1][1]*t+sz*w)/C3K]);}
+  return {tb:out,T:best.T};}
+const tbAt=(tb,v)=>{const q=Math.max(0,Math.min(1,v))*(tb.length-1),j=Math.min(tb.length-2,Math.floor(q)),t=q-j;return [tb[j][0]*(1-t)+tb[j+1][0]*t,tb[j][1]*(1-t)+tb[j+1][1]*t];};
+function rollOf(sh){const h=ROLLH,ud=landOf(h);let R=ROLLS.get(sh);if(R&&(R.g||!ud))return R;const d=dist(sh.from,sh.to),ux=(sh.to[0]-sh.from[0])/(d||1),uy=(sh.to[1]-sh.from[1])/(d||1);R={r:0,hop:0,L:sh.to,cf:1,ms:0,u:[ux,uy],g:!!ud,k:1};
+  if(ud&&sh.k==='putt'&&d>.8){const q=rollBack(h,ud,sh.to,d*C3K,[ux,-uy],sh.from,sh.holed?.55:.08);if(q){R.tb=q.tb;R.k=Math.max(.85,Math.min(1.3,q.T/(Math.sqrt(2*d*C3K/(.058*9.8))*(sh.holed?.86:1))));}}
   if(h&&d>1&&(sh.k==='full'||sh.k==='chip')){const rnd=n=>{const v=Math.sin(sh.from[0]*12.99+sh.from[1]*4.1+sh.to[0]*37.7+sh.to[1]*78.23+n*19.19)*43758.55;return v-Math.floor(v);},t=sh.text||'',end=lieAt(h,sh.to),st=lieAt(h,sh.from),q=sh.q?sh.q[2]:75,a=rnd(1),clean=st==='tee'||st==='fairway'||st==='fringe';let r;
     if(sh.k==='chip')r=Math.min(st==='sand'?5:13,d*(st==='sand'?.16:.3+.16*a));
     else if(/^Driver/.test(t))r=13+a*13;else if(/wood/.test(t))r=9+a*8;else if(/Hybrid/.test(t))r=6+a*7;else if(/^[45]-iron/.test(t))r=4+a*6;else if(/^[67]-iron/.test(t))r=1.5+a*5;
@@ -977,21 +996,26 @@ function rollOf(sh){let R=ROLLS.get(sh);if(R)return R;const d=dist(sh.from,sh.to
       const spin=(/wedge/i.test(t)?.62:.36)+(q-75)/60;r=clean&&end==='green'&&a<spin?-(1.2+rnd(2)*(/wedge/i.test(t)?5.2:3)):.4+rnd(2)*3.2;}
     if(!clean&&sh.k==='full')r=Math.abs(r)+1.5;if(sh.holed&&r<0&&rnd(3)<.4)r=-r;
     r*=end==='water'||end==='sand'?0:end==='trees'||end==='fescue'?.15:end==='rough'?.4:1;r=Math.sign(r)*Math.min(Math.abs(r),d*.45);
+    // downhill it runs on, uphill it pulls up
+    let up=0;if(ud&&r){const s=slopeOf(ud,(sh.to[0]-ux*r*.6)*C3K,-(sh.to[1]-uy*r*.6)*C3K);up=s[0]*ux-s[1]*uy;r*=r>0?Math.max(.45,Math.min(1.8,1-up*4)):Math.max(.5,Math.min(1.5,1+up*4));}
     // it can't have pitched in water or sand, and it only spins back off a green
     for(let i=0;i<5&&r;i++){const l=lieAt(h,[sh.to[0]-ux*r,sh.to[1]-uy*r]);if(l==='water'||(l==='sand')||(r<0&&l!=='green'&&l!=='fringe'))r*=.55;else break;if(i===4)r=0;}
-    if(Math.abs(r)>.3){R.r=r;R.hop=r<0?.7+rnd(4)*.8:0;R.L=[sh.to[0]-ux*r,sh.to[1]-uy*r];R.cf=.82;R.ms=r<0?1250+Math.abs(r)*90:sh.k==='chip'?700+r*75:650+r*52;}}
+    if(Math.abs(r)>.3){R.r=r;R.hop=r<0?.7+rnd(4)*.8:0;R.L=[sh.to[0]-ux*r,sh.to[1]-uy*r];R.cf=.82;R.ms=r<0?1250+Math.abs(r)*90:sh.k==='chip'?700+r*75:650+r*52;R.up=up;
+      // the way it kicks and runs over the ground, and so where it must have pitched
+      if(ud){const back=r<0,D=(back?R.hop-r:r)*C3K,q=D>.8&&rollBack(h,ud,sh.to,D,back?[-ux,uy]:[ux,-uy],null,.12);
+        if(q){const S=q.tb[0],L=back?[S[0]-ux*R.hop,S[1]-uy*R.hop]:S,l=lieAt(h,L);if(l!=='water'&&l!=='sand'&&dist(L,R.L)<2+Math.abs(r)*.8){R.tb=q.tb;R.L=L;}}}}}
   if(h)ROLLS.set(sh,R);return R;}
 const airMs=s=>{const d=dist(s.from,s.to);return s.k==='full'?2050+d*7:1000+d*13;};
 // time (0-1 of the shot after impact) to distance along its path: up to `cf` it is in the air, after that on the ground
-function pathF(sh,p){if(sh.k!=='full'&&sh.k!=='chip')return 1-Math.pow(1-p,1.8);const R=rollOf(sh),tf=1-R.ms/(airMs(sh)+R.ms),u=Math.min(1,p/tf);return p<tf||R.cf===1?R.cf*u*(1.26-.26*u):R.cf+(1-R.cf)*(p-tf)/(1-tf);}
+function pathF(sh,p){if(sh.k==='putt'&&rollOf(sh).tb)return p;if(sh.k!=='full'&&sh.k!=='chip')return 1-Math.pow(1-p,1.8);const R=rollOf(sh),tf=1-R.ms/(airMs(sh)+R.ms),u=Math.min(1,p/tf);return p<tf||R.cf===1?R.cf*u*(1.26-.26*u):R.cf+(1-R.cf)*(p-tf)/(1-tf);}
 const bez=(sh,L,f)=>{const q=shotCtl(sh,L),a=1-f;return [a*a*sh.from[0]+2*a*f*q[0]+f*f*L[0],a*a*sh.from[1]+2*a*f*q[1]+f*f*L[1]];};
-const shotAt=(sh,f)=>{const R=rollOf(sh);if(f<=R.cf)return bez(sh,R.L,f/R.cf);const v=Math.min(1,(f-R.cf)/(1-R.cf));let s;
+const shotAt=(sh,f)=>{const R=rollOf(sh);if(R.tb&&sh.k==='putt')return tbAt(R.tb,f);if(f<=R.cf)return bez(sh,R.L,f/R.cf);const v=Math.min(1,(f-R.cf)/(1-R.cf));if(R.tb){if(R.r>0)return tbAt(R.tb,v);if(v>.27)return tbAt(R.tb,(v-.27)/.73);const q=1-Math.pow(1-v/.27,1.6);return [R.L[0]+R.u[0]*R.hop*q,R.L[1]+R.u[1]*R.hop*q];}let s;
   if(R.r>0)s=R.r*(1-Math.pow(1-v,2.1));
   else{const sm=(a,b)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};s=R.hop*(1-Math.pow(1-Math.min(1,v/.3),1.6))-(R.hop-R.r)*sm(.27,1);}
   return [R.L[0]+R.u[0]*s,R.L[1]+R.u[1]*s];};
 // 0-1 through the air, and the height of its bounces afterwards (metres)
 const airOf=(sh,f)=>Math.min(1,f/rollOf(sh).cf);
-function bounceOf(sh,f){const R=rollOf(sh);if(f<=R.cf||R.cf===1)return 0;const v=(f-R.cf)/(1-R.cf),B=R.r<0?[[0,.24,.42],[.24,.33,.05]]:[[0,.24,1],[.24,.4,.36],[.4,.5,.11]],h=sh.k==='chip'?.28:R.r<0?1.1:Math.min(1.9,.55+R.r*.07);for(const [a,b,k] of B)if(v<b){const t=(v-a)/(b-a);return 4*t*(1-t)*h*k;}return 0;}
+function bounceOf(sh,f){const R=rollOf(sh);if(f<=R.cf||R.cf===1)return 0;const v=(f-R.cf)/(1-R.cf),B=R.r<0?[[0,.24,.42],[.24,.33,.05]]:[[0,.24,1],[.24,.4,.36],[.4,.5,.11]],h=sh.k==='chip'?.28:R.r<0?1.1:Math.min(1.9,.55+R.r*.07)*Math.max(.6,Math.min(1.5,1+(R.up||0)*3));for(const [a,b,k] of B)if(v<b){const t=(v-a)/(b-a);return 4*t*(1-t)*h*k;}return 0;}
 // how high the ball is (in screen pixels) at flight fraction f
 const shotLift=(sh,f,Sc,H)=>sh.k==='putt'||sh.k==='drop'||sh.k==='pick'||f>rollOf(sh).cf?bounceOf(sh,f)*Sc*1.4:Math.sin(Math.PI*airOf(sh,f))*Math.min(H*(sh.k==='full'?.13:.05),dist(sh.from,sh.to)*Sc*(sh.k==='full'?.22:.12));
 // a tracer from the start of the shot to flight fraction f: an arc through the air. Bright and glowing while live, faint afterwards
@@ -1581,13 +1605,30 @@ Object.assign(C3WOODS,{'Azalea Hills':[.1,.04,.84,.02],'Palmetto Stadium':[.34,.
 /* How a major's course looks. sky: 0 summer blue with wooded hills, 1 a grey-blue Atlantic sky over low hills, 2 hazy with dunes. fesc: golden
    grass past the rough. dune: how high the dunes stand (metres). straw: pine needles under the trees. white: bright quartz sand. bush: colours of
    the bushes: azaleas, gorse in flower, bayberry. */
-const C3LOOKS={ridge:{hill:15,rise:1.9,und:1.3,pot:1.35},pines:{und:.75,straw:1,white:1,bush:['#ff5f9e','#ff8ec0','#ffffff','#e23b6d','#c86be0'],bushN:.62},palms:{},links:{und:.55,pot:2,sky:1,fesc:1,dune:7.5,bush:['#ffd21f','#ffdf4a','#7c9a3c'],bushN:1,gorse:240},dunes:{und:.6,sky:2,fesc:1,dune:3.4,bush:['#6f8a4a','#5d7a44','#86924e'],bushN:1,gorse:90,far:46}};
+// how the ground climbs and falls on the courses laid out after real ones: [part of the way to the green, metres above (+) or below (-) the tee,
+// tilt across the hole there: metres per 30 yards, + when the right side is higher]. Straight lines between, eased.
+const C3EL={
+ // the hills here are most of the course: 2 drops about 90 feet, 8 climbs over 60, 10 falls over 100, 18 climbs over 50
+ pines:[[[.42,-6,.5],[.68,-2],[1,2]],[[.45,-9,-1],[.75,-20,-1.4],[1,-27]],[[.6,-1],[.86,-1.5],[1,2.5]],[[.6,-6],[1,-8]],[[.5,6,-1],[1,12]],[[.55,-13],[1,-7]],[[.6,-3],[.9,0],[1,3.5]],[[.5,14,.8],[1,20]],[[.35,-9,-.8],[.68,-17,-1.4],[1,-6]],[[.3,-14,1.6],[.6,-30,2],[1,-32]],[[.45,-7,.6],[.75,-16,.8],[1,-20]],[[.5,-3],[1,-1]],[[.45,-3,1.6],[.8,-5,2],[1,0]],[[.5,2,-1.4],[1,5]],[[.5,2],[.72,-1],[.92,-10],[1,-7]],[[.6,-6],[1,-4,1]],[[.4,3],[1,6]],[[.55,6],[.8,10],[1,17]]],
+ // gentle to begin with, then up and over the big ridge from the 9th to the 16th
+ dunes:[[[.45,-9],[1,-6]],[[.6,1],[1,6]],[[.6,2,.6],[1,3]],[[.6,-2],[1,1.5]],[[.5,1],[1,3.5]],[[.5,3,.8],[1,-3]],[[.6,-1],[1,2,-1]],[[.6,-1.5],[1,1]],[[.45,-4,1.4],[.8,-2,1.2],[1,11]],[[.5,2],[.62,0],[.84,-11],[1,0]],[[.6,-1],[1,7]],[[.45,-12,.8],[1,-9]],[[.6,1],[1,2]],[[.4,-10,1.2],[.8,-8],[1,-4]],[[.55,-12],[1,-13]],[[.5,3],[.85,5],[1,9]],[[.6,-2],[1,-1]],[[.55,1,1],[.85,-4],[1,3]]],
+ // a made-up seaside links: down through the dunes and back up on to the ridges
+ links:[[[.5,-5],[1,-2]],[[.4,-4],[.7,1],[1,4]],[[.5,-5],[1,1.5]],[[.5,3],[1,-2]],[[.55,-6],[1,1]],[[.5,-4,1.2],[1,3]],[[.5,-7],[1,-4]],[[.35,4],[.7,-3],[1,3]],[[.5,-5],[1,0]],[[.5,2],[.75,-4],[1,2.5]],[[.5,-4],[1,-1]],[[.5,-4],[1,3]],[[.4,3],[.7,-3],[1,3.5]],[[.5,-6,-1.2],[1,1]],[[.55,-3],[1,4]],[[.5,-8],[1,-2]],[[.4,-5],[.75,-1],[1,3]],[[.5,-3],[1,2]]],
+ // par 3s off the cliff tops, mostly down
+ cliffs:[-9,3,-14,-7,2,-12,-16,4,-8,-15,-6,5,-11,-7,-13,2,-10,-18].map(v=>[[.45,Math.min(-3,v*.75)],[1,v]])};
+const C3LOOKS={slough:{hill:2.4,rise:.3,und:.55},kettle:{hill:5,rise:1.5,und:.7,kettle:2.4},crown:{hill:8,rise:1.2,und:.9},cliffs:{hill:3,rise:.4,und:.6,el:1},ridge:{hill:15,rise:1.9,und:1.3,pot:1.35},pines:{el:1,hill:3.5,rise:.9,und:1.3,tilt:.03,straw:1,white:1,bush:['#ff5f9e','#ff8ec0','#ffffff','#e23b6d','#c86be0'],bushN:.62},palms:{hill:.8,rise:.7,und:1,tilt:.015,mound:4.2},links:{el:1,hill:3,rise:.5,und:.85,tum:2,pot:2,sky:1,fesc:1,dune:7.5,bush:['#ffd21f','#ffdf4a','#7c9a3c'],bushN:1,gorse:240},dunes:{el:1,hill:3,rise:1,und:.85,tilt:.028,sky:2,fesc:1,dune:3.4,bush:['#6f8a4a','#5d7a44','#86924e'],bushN:1,gorse:90,far:46}};
 const C3LK=new WeakMap(),c3Look=h=>{let l=C3LK.get(h);if(!l){const c=COURSES.find(c=>c.holes.includes(h));l=c&&C3LOOKS[c.look]||{};C3LK.set(h,l);}return l;};
 /* The shape of a green (metres up or down), at a point in the 3D world: a step between two levels that runs across it, never right at the hole, and swales.
    `und` in C3LOOKS says how much; the other courses' greens are nearly level. Scenery only, but putts are drawn bending down these slopes (puttBend). */
 function grnH(h,x,z){const u=c3Look(h).und,sd=Math.floor(hRand(h,71)*900);if(!u)return (c3Noise(x/11,z/11,4096,sd+9)-.5)*.34;
   const a=hRand(h,81)*6.283,ca=Math.cos(a),sa=Math.sin(a),gx=h.green[0]*C3K,gz=-h.green[1]*C3K,pp=(h.pin[0]*C3K-gx)*ca+(-h.pin[1]*C3K-gz)*sa,t0=pp+(pp>0?-1:1)*(3.4+hRand(h,82)*2.4),s=(x-gx)*ca+(z-gz)*sa;
-  return u*(.72*(c3Smooth(-2.3,2.3,s-t0)-.5)+(c3Noise(x/8.5,z/8.5,4096,sd+9)-.5)*1.15);}
+  const lk=c3Look(h),q=lk.tilt?pointAt(h,h.len-1).d:null,ti=q?lk.tilt*Math.max(-15,Math.min(15,(x-gx)*q[0]-(z-gz)*q[1])):0; // higher at the back
+  return ti+u*(.72*(c3Smooth(-2.3,2.3,s-t0)-.5)+(c3Noise(x/8.5,z/8.5,4096,sd+9)-.5)*1.15);}
+// the climb and fall of a hole (metres), a fifth more than life, because pictures flatten hills), smooth everywhere, as a function of a point in the 3D world; level with the water where there is some
+function c3Land(h){const c=COURSES.find(c=>c.holes.includes(h)),E=c&&c3Look(h).el&&C3EL[c.look]&&C3EL[c.look][c.holes.indexOf(h)];if(!E)return null;const K=[[0,0,0],...E],n=Math.max(8,Math.round(h.len/22)),S=[];
+  for(let i=0;i<=n;i++){const f=i/n,q=pointAt(h,f*h.len);let k=0;while(k<K.length-2&&f>K[k+1][0])k++;const a=K[k],b=K[k+1],t=Math.max(0,Math.min(1,(f-a[0])/(b[0]-a[0]))),u=t*.5+t*t*(3-2*t)*.5;S.push([q.p[0]*C3K,-q.p[1]*C3K,(a[1]+(b[1]-a[1])*u)*1.2,((a[2]||0)*(1-u)+(b[2]||0)*u)/27,q.d[1],q.d[0]]);}
+  const f=(x,z)=>{let w=0,v=0,l=0,cr=0;for(const s of S){const dx=x-s[0],dz=z-s[1],d=dx*dx+dz*dz+90,q=1/(d*d);w+=q;v+=q*s[2];l+=q*(dx*s[4]+dz*s[5]);cr+=q*s[3];}return v/w+cr/w*Math.max(-45,Math.min(45,l/w));};
+  const wt=h.water.find(w=>!w.sea)||null;let z0=0;if(wt)z0=f(wt.x*C3K,-wt.y*C3K);else if(h.water.length)z0=Math.min(...K.map(k=>k[1]))*1.2-2.5;return (x,z)=>f(x,z)-z0;}
 // how far to one side a putt starts so that it curls back to where the game says it finished (yards, for shotCtl)
 function puttBend(sh,h){const d=dist(sh.from,sh.to);if(!h||d<.7)return 0;const ux=(sh.to[0]-sh.from[0])/d,uy=(sh.to[1]-sh.from[1])/d,nx=-uy,ny=ux;let g=0;for(const f of [.3,.55,.8]){const x=(sh.from[0]+ux*d*f)*C3K,z=-(sh.from[1]+uy*d*f)*C3K;g+=(grnH(h,x+nx*.6,z-ny*.6)-grnH(h,x-nx*.6,z+ny*.6))/1.2;}return Math.max(-.11*d,Math.min(.11*d,g/3*d*1.35));}
 function c3Init(){if(C3)return C3;loadThree();const g=g3Init();if(!g||g.fail)return null;const T3=g.T3;
@@ -1639,7 +1680,9 @@ function c3Dist(g,arr,ch,ptsY,rng){const P=ptsY.map(p=>[p[0]*C3K,-p[1]*C3K]);let
       if((A[1]>z)!==(B[1]>z)&&x<(B[0]-A[0])*(z-A[1])/(B[1]-A[1])+A[0])ins=!ins;}
     const d=(ins?1:-1)*Math.min(rng,Math.sqrt(best)),k=(j*g.w+i)*4+ch;if(d>arr[k])arr[k]=d;}}
 // the height of the ground (metres) at a point in the 3D world
-function c3H(ud,x,z){const g=ud.grid,H=ud.H,fx=Math.max(0,Math.min(g.w-1.001,x-g.x)),fz=Math.max(0,Math.min(g.h-1.001,z-g.z)),i=Math.floor(fx),j=Math.floor(fz),u=fx-i,v=fz-j,k=j*g.w+i;return (H[k]*(1-u)+H[k+1]*u)*(1-v)+(H[k+g.w]*(1-u)+H[k+g.w+1]*u)*v;}
+function c3H(ud,x,z){const g=ud.grid,H=ud.H,fx=Math.max(0,Math.min(g.w-1.001,x-g.x)),fz=Math.max(0,Math.min(g.h-1.001,z-g.z)),i=Math.floor(fx),j=Math.floor(fz),u=fx-i,v=fz-j,k=j*g.w+i,y=(H[k]*(1-u)+H[k+1]*u)*(1-v)+(H[k+g.w]*(1-u)+H[k+g.w+1]*u)*v;
+  // past the edge of the hole the land settles to its general level instead of carrying the edge on for ever (the sea stays the sea)
+  const o=Math.max(g.x-x,x-g.x-g.w+1,g.z-z,z-g.z-g.h+1);return o<=0||ud.far==null||y<C3WL+.4?y:y+(ud.far+c3Noise(x/150,z/150,4096,7)*5-y)*c3Smooth(0,130,o);}
 function c3Lie(ud,x,z){const g=ud.grid,i=Math.round(x-g.x),j=Math.round(z-g.z);if(i<0||j<0||i>=g.w||j>=g.h)return null;const k=(j*g.w+i)*4;return {fw:ud.A[k],gr:ud.A[k+1],sand:ud.A[k+2],wat:ud.A[k+3],cor:ud.B[k]};}
 const c3Tee=(x,z)=>Math.min(5.5-Math.abs(x),5.2-Math.abs(z+.9)); // the tee box, metres
 function c3Ground(h,G){const LK=c3Look(h),T3=C3.T3,tex=C3.tex,ud=G.userData,b=h.box,mg=26,g={x:Math.floor(b[0]*C3K-mg),z:Math.floor(-b[3]*C3K-mg)};g.w=Math.ceil((b[2]-b[0])*C3K+2*mg)+1;g.h=Math.ceil((b[3]-b[1])*C3K+2*mg)+1;const n=g.w*g.h,A=new Float32Array(n*4).fill(-14),B=new Float32Array(n*4),H=new Float32Array(n);
@@ -1648,13 +1691,16 @@ function c3Ground(h,G){const LK=c3Look(h),T3=C3.T3,tex=C3.tex,ud=G.userData,b=h.
   h.sand.forEach((bk,i)=>c3Dist(g,A,2,c3Blob(h,bk.x,bk.y,bk.r*.98,50+i,.16,1.3+hRand(h,40+i)*.5,hRand(h,30+i)*6.28),14));
   h.water.forEach((w,i)=>c3Dist(g,A,3,c3Blob(h,w.x,w.y,Math.sqrt(w.rx*w.ry),20+i,wAmp(w),w.rx/w.ry,-w.rot),30));
   // relief: long swells in the land, a raised tee and green, bowls for the bunkers, banks down to the water
-  const sd=Math.floor(hRand(h,71)*900),gx=h.green[0]*C3K,gz=-h.green[1]*C3K,hill=(x,z)=>(c3Noise(x/92,z/92,4096,sd+41)*.72+c3Noise(x/41,z/41,4096,sd+47)*.28)*LK.hill,hillG=LK.hill?hill(gx,gz):0,hillT=LK.hill?hill(0,0)+1.2:0;
+  const sd=Math.floor(hRand(h,71)*900),gx=h.green[0]*C3K,gz=-h.green[1]*C3K,land=c3Land(h),hill=(x,z)=>(c3Noise(x/92,z/92,4096,sd+41)*.72+c3Noise(x/41,z/41,4096,sd+47)*.28)*LK.hill+(land?land(x,z):0),hillG=LK.hill?hill(gx,gz):0,hillT=LK.hill?hill(0,0)+1.2:0;
   for(let j=0;j<g.h;j++)for(let i=0;i<g.w;i++){const k=j*g.w+i,x=g.x+i,z=g.z+j,yd=[x/C3K,-z/C3K],pr=project(h,yd),dG=Math.hypot(x-gx,z-gz)/C3K,cor=(h.tree-Math.min(pr.d,dG))*C3K;B[k*4]=Math.max(-30,cor);
     if(h.isl)A[k*4+3]=Math.min(A[k*4+3],(dG-h.isl)*C3K);
     const fw=A[k*4],gr=A[k*4+1],s=A[k*4+2],w=A[k*4+3],tee=c3Tee(x,z);
     let y=c3Noise(x/62,z/62,4096,sd)*2.6+c3Noise(x/25,z/25,4096,sd+3)*.8*(1-.75*c3Smooth(-4,5,fw))+Math.pow(c3Smooth(4,-22,cor),1.3)*2.2;
     // dunes: steep-sided humps past the rough, and a tumbling fairway between them
-    if(LK.dune){const q=c3Noise(x/31,z/31,4096,sd+21),q2=c3Noise(x/13,z/13,4096,sd+27);y+=c3Smooth(3,-16,cor)*(Math.pow(c3Smooth(.3,.8,q),1.4)*LK.dune+(q2-.4)*LK.dune*.22)+c3Smooth(-2,6,fw)*(c3Noise(x/15,z/15,4096,sd+33)-.5)*Math.min(1.1,LK.dune*.16);}
+    if(LK.dune){const q=c3Noise(x/31,z/31,4096,sd+21),q2=c3Noise(x/13,z/13,4096,sd+27);y+=c3Smooth(3,-16,cor)*(Math.pow(c3Smooth(.3,.8,q),1.4)*LK.dune+(q2-.4)*LK.dune*.22)+c3Smooth(-2,6,fw)*(c3Noise(x/15,z/15,4096,sd+33)-.5)*(LK.tum||Math.min(1.1,LK.dune*.16));}
+    // grass banks for the crowd along both sides; and kettles, hollows left in the land
+    if(LK.mound)y+=LK.mound*c3Smooth(7,-3,cor)*(1-c3Smooth(-9,-26,cor)*.8)*c3Smooth(-3,-11,fw)*(.45+1.1*c3Noise(x/36,z/36,4096,sd+51))*(1-c3Smooth(-18,-4,w));
+    if(LK.kettle)y-=LK.kettle*c3Smooth(.6,.84,c3Noise(x/27,z/27,4096,sd+55))*c3Smooth(-6,-16,gr);
     y*=1-c3Smooth(-26,-2,w);const tg=c3Smooth(-13,0,gr);y=y*(1-tg*.9)+tg*(.85+grnH(h,x,z))*(1-.8*c3Smooth(-5,0,w));
     const tt=c3Smooth(-5,-.2,tee);y=y*(1-tt)+.55*tt;
     if(s>-5){const pot=LK.pot||1,lip=.2*Math.exp(-Math.pow((s+1.3)/1.5,2));y+=lip*pot-(.2*c3Smooth(-1,1,s)+.6*c3Smooth(-.3,3.6/pot,s))*pot;}
@@ -1663,6 +1709,7 @@ function c3Ground(h,G){const LK=c3Look(h),T3=C3.T3,tex=C3.tex,ud=G.userData,b=h.
     if(w>-3)y=y*(1-c3Smooth(-3,0,w))+C3WL*c3Smooth(-2.4,0,w)-1.5*c3Smooth(0,5,w);
     H[k]=y;}
   for(let j=0;j<g.h;j++)for(let i=0;i<g.w;i++){const k=j*g.w+i,l=H[j*g.w+Math.max(0,i-1)],r=H[j*g.w+Math.min(g.w-1,i+1)],u=H[Math.max(0,j-1)*g.w+i],d=H[Math.min(g.h-1,j+1)*g.w+i];B[k*4+1]=H[k];B[k*4+2]=(l-r)*.5;B[k*4+3]=(u-d)*.5;}
+  {let q=0,m=0;for(let i=0;i<g.w;i+=6)for(const k of [i,(g.h-1)*g.w+i])if(H[k]>C3WL+.4){q+=H[k];m++;}for(let j=0;j<g.h;j+=6)for(const k of [j*g.w,j*g.w+g.w-1])if(H[k]>C3WL+.4){q+=H[k];m++;}ud.far=m?q/m-2.5:0;}
   Object.assign(ud,{grid:g,A,B,H});
   const half=a=>{const o=new Uint16Array(a.length),f=T3.DataUtils.toHalfFloat;for(let i=0;i<a.length;i++)o[i]=f(a[i]);const t=new T3.DataTexture(o,g.w,g.h,T3.RGBAFormat,T3.HalfFloatType);t.magFilter=t.minFilter=T3.LinearFilter;t.needsUpdate=true;return t;};
   ud.tA=half(A);ud.tB=half(B);
