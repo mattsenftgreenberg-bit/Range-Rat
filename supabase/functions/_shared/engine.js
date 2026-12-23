@@ -307,6 +307,39 @@ function fullText(g,h,from,lieFrom,to,lieTo,mis,L){
   return pre+' '+post;
 }
 
+/* ---------- the run-out ----------
+   Where there is land (the server gives the engine the real shape of each hole; the solo game has none), a full shot that comes down short of the
+   green rolls over it: kicked by the slope it lands on, on and on down a hill, up short against one, and never coming to rest on a slope too steep
+   for the grass to hold a ball. On level ground it finishes exactly where the swing sent it. Everything in yards and seconds; TURFMU is how hard
+   each lie slows a ball, which is also the steepest slope it will sit on. The path it took is kept with the shot (`rl`, equal steps of time over
+   `rt` seconds) so the page draws what happened. */
+let LAND=null;const setLand=f=>{LAND=f;};
+const TURFMU={fairway:.1,tee:.1,fringe:.13,green:.15,rough:.25,trees:.42,fescue:.42,sand:1,water:1},RUNB=.012,RUNG=10.72;
+const runOf=(club,a)=>/^Driver/.test(club)?13+a*13:/wood/.test(club)?9+a*8:/Hybrid/.test(club)?6+a*7:/^[45]-iron/.test(club)?4+a*6:/^[67]-iron/.test(club)?2+a*5:1.5+a*3.5;
+function runOut(h,from,to,club,lieFrom){
+  const S=LAND&&LAND(h),end=lieAt(h,to);if(!S||end==='green'||end==='sand'||end==='water')return null;
+  const L=dist(from,to);if(L<20)return null;const ux=(to[0]-from[0])/L,uy=(to[1]-from[1])/L;
+  let r=runOf(club,R())*(end==='rough'?.6:end==='trees'||end==='fescue'?.25:1)*(lieFrom==='tee'||lieFrom==='fairway'||lieFrom==='fringe'?1:1.15);r=Math.min(r,L*.3);
+  for(let i=0;i<6;i++){const l=lieAt(h,[to[0]-ux*r,to[1]-uy*r]);if(l!=='water'&&l!=='sand')break;r=i===5?0:r*.6;}
+  // the speed it lands with: what carries it exactly to `to` over level ground
+  let v=0;for(let s=0;s<r;s+=.5){const m=TURFMU[lieAt(h,[to[0]-ux*s,to[1]-uy*s])]||.25;v=Math.sqrt(v*v+RUNG*(m+RUNB*v));}
+  let x=to[0]-ux*r,y=to[1]-uy*r,vx=ux*v,vy=uy*v,lie=end,far=9,t=0,gone=0;const P=[[x,y]],dt=.05;
+  for(;t<16;t+=dt){
+    if(far>=1){lie=lieAt(h,[x,y]);far=0;if(lie==='sand')break;}
+    const s=S(x,y).map(q=>q*.85),mu=TURFMU[lie]+(gone>55?.004*(gone-55):0),sp=Math.hypot(vx,vy),sl=Math.hypot(s[0],s[1]);
+    if(sp<.3&&sl<=mu)break;
+    let ax=-s[0]*RUNG,ay=-s[1]*RUNG;const f=(mu+RUNB*sp)*RUNG*dt;
+    vx+=ax*dt;vy+=ay*dt;const q=Math.hypot(vx,vy);if(q<=f){if(sl<=mu){break;}vx=vy=0;const k=(sl-mu)*RUNG*dt/sl;vx=-s[0]*k;vy=-s[1]*k;}else{vx*=(q-f)/q;vy*=(q-f)/q;}
+    const nx=x+vx*dt,ny=y+vy*dt;if(h.water.length&&lieAt(h,[nx,ny])==='water')break; // the longer grass at the edge holds it
+    const d=Math.hypot(vx,vy)*dt;x=nx;y=ny;far+=d;gone+=d;P.push([x,y]);
+  }
+  if(P.length<4)return {p:to};
+  const n=Math.min(24,Math.max(6,Math.ceil(P.length*dt/.35))),r1=v=>Math.round(v*10)/10,rl=[];for(let i=0;i<=n;i++){const q=P[Math.round(i/n*(P.length-1))];rl.push([r1(q[0]),r1(q[1])]);}
+  // what the slope did to it, in words, when it did a lot
+  const dx=rl[n][0]-to[0],dy=rl[n][1]-to[1],on=dx*ux+dy*uy,side=dx*uy-dy*ux,say=on>14?'The slope takes it on.':on<-9?'It dies into the hill.':Math.abs(side)>9?`The slope takes it ${side>0?'right':'left'}.`:'';
+  return {p:rl[n],rl,rt:r1(P.length*dt),say};
+}
+
 // ctx.duo: two golfers sharing one ball ([{g,st},{g,st}], the first tees off), hitting in turn; each shot then says who played it (by)
 function playHole(g,st,h,ctx){
   const duo=ctx.duo,fx=duo&&duo.map(x=>effective(x.g,x.st,ctx)),w=ctx.wind,shots=[];let e=duo?fx[0]:effective(g,st,ctx),turn=0;
@@ -322,7 +355,7 @@ function playHole(g,st,h,ctx){
       const a=R()*6.283,np=[h.pin[0]+Math.cos(a)*left/3,h.pin[1]+Math.sin(a)*left/3];
       shots.push({k:'putt',from:pos,to:np,text:`Putt from ${Math.round(ft)} feet stays out. ${Math.round(left)<=1?'A foot':Math.round(left)+' feet'} left.`});pos=np;continue;
     }
-    let land,text,kind,sq;
+    let land,text,kind,sq,run=null;
     if(d<=45&&lie!=='tee'){
       next();const c=chip(g,e,pos,h,lie);n++;kind='chip';
       if(c.holed){shots.push({k:'chip',from:pos,to:h.pin,holed:true,q:[0,0,99,''],text:lie==='sand'?'Holes the bunker shot!':'Chips in!'});holeOut=true;break;}
@@ -331,7 +364,8 @@ function playHole(g,st,h,ctx){
     }else{
       next();const t=chooseTarget(g,e,h,pos,lie,w,st,ctx),sw=swing(g,e,pos,t,lie,w);n++;kind='full';land=sw.p;
       if(dist(land,h.pin)<.35){shots.push({k:'full',from:pos,to:h.pin,holed:true,q:sw.q,text:`${clubName(g,sw.L,lie)} from ${Math.round(d)} yards. It's in the hole!`});holeOut=true;break;}
-      sq=sw.q;text=fullText(g,h,pos,lie,land,lieAt(h,land),sw.mis,sw.L);
+      run=runOut(h,pos,land,clubName(g,sw.L,lie),lie);if(run)land=run.p;
+      sq=sw.q;text=fullText(g,h,pos,lie,land,lieAt(h,land),sw.mis,sw.L)+(run&&run.say?' '+run.say:'');
     }
     let nl=lieAt(h,land);
     if(nl==='water'){
@@ -339,7 +373,7 @@ function playHole(g,st,h,ctx){
       let drop=pos;for(let t=1;t>=0;t-=.02){const q=lerp(pos,land,t);if(lieAt(h,q)!=='water'){drop=lerp(pos,land,Math.max(0,t-.02));if(lieAt(h,drop)==='water')drop=q;break;}}
       nl=lieAt(h,drop);shots.push({k:'drop',from:land,to:drop,text:'Takes a penalty drop.'});pos=drop;lie=nl==='water'?'rough':nl;continue;
     }
-    shots.push({k:kind,from:pos,to:land,text,q:sq});pos=land;lie=nl;
+    shots.push(run&&run.rl?{k:kind,from:pos,to:land,text,q:sq,rl:run.rl,rt:run.rt}:{k:kind,from:pos,to:land,text,q:sq});pos=land;lie=nl;
   }
   return{score:n,shots:duo?shots.slice():shots,putts,wet,holeOut};
 }
@@ -510,4 +544,4 @@ function cupScore(cup,card,ci){
   return{T,m1,m2,order};
 }
 
-export { lieAt, dist, R, mulberry32, gaussR, gauss, hash, clamp, avg, sum, pick, HOLES, PTS, PAYF, SLOTS, UMB, SUB, SUBW, SUBN, KEYS, um, ovr, TOURS, isCol, UP, DOWN, CLASS, WEEKS, calendar, NAMES, CN, CONFS, COLLEGES, confOf, pool, COURSES, MAJOR_AT, makeEvent, beginRound, simHole, endRound, finishEvent, pairsOn, pairUp, suddenDeath, initState, playHole, afterHole, windOf, rollProspect, starters, ratingFor, winProbs, oddsLabel, FIELD, CUT, CUP_N, CUP3, CUP4, cupPick, cupDraw1, cupDraw2, cupPairs, cupMatch, cupScore, cupLeg, cupTable, cupPrev };
+export { lieAt, dist, R, mulberry32, gaussR, gauss, hash, clamp, avg, sum, pick, HOLES, PTS, PAYF, SLOTS, UMB, SUB, SUBW, SUBN, KEYS, um, ovr, TOURS, isCol, UP, DOWN, CLASS, WEEKS, calendar, NAMES, CN, CONFS, COLLEGES, confOf, pool, COURSES, MAJOR_AT, makeEvent, beginRound, simHole, endRound, finishEvent, pairsOn, pairUp, suddenDeath, initState, playHole, setLand, afterHole, windOf, rollProspect, starters, ratingFor, winProbs, oddsLabel, FIELD, CUT, CUP_N, CUP3, CUP4, cupPick, cupDraw1, cupDraw2, cupPairs, cupMatch, cupScore, cupLeg, cupTable, cupPrev };

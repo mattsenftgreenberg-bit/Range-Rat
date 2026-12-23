@@ -755,7 +755,7 @@ const shotDur=s=>swingMs(s)+flightMs(s);
 // the pace between shots: a moment over the ball, then a moment to see where it finished (shorter for a tap-in)
 const tapIn=s=>s.k==='putt'&&dist(s.from,s.to)<1.2;
 // (a hole shared by two moves along: shorter pauses, and his partner's shots a bit quicker still; `v` is the speed joinShots gave it)
-const preMs=(s,tee)=>(s.k==='drop'||s.k==='pick'?250:tapIn(s)?(s.v?250:450):tee?1200:s.v?500:800)/(s.v||1),restMs=s=>(s.v?(s.holed?1100:s.k==='drop'?450:tapIn(s)?500:800):s.holed?1500:s.k==='drop'?700:1200)/(s.v||1),POSTMS=2000;
+const preMs=(s,tee)=>(s.k==='drop'||s.k==='pick'?250:tapIn(s)?(s.v?250:450):tee?1200:s.v?500:800)/(s.v||1),restMs=s=>(s.v?(s.holed?1100:s.k==='drop'?450:tapIn(s)?500:s.rl?450:800):s.holed?1500:s.k==='drop'?700:s.rl?650:1200)/(s.v||1),POSTMS=2000;
 // how far through the swing (0-1) and the flight (0-1) a shot is, from its overall progress t
 const shotPhase=(s,t)=>{const sw=swingMs(s),tot=sw+flightMs(s),ms=t*tot;return {sw:sw?Math.min(1,ms/sw):1,f:Math.max(0,Math.min(1,(ms-sw)/(tot-sw)))};};
 const hkey=(r,h)=>r*18+h;
@@ -962,6 +962,10 @@ function rollBack(h,ud,end,D,want,start,v0){const ex=end[0]*C3K,ez=-end[1]*C3K,p
   return {tb:out,T:best.T};}
 const tbAt=(tb,v)=>{const q=Math.max(0,Math.min(1,v))*(tb.length-1),j=Math.min(tb.length-2,Math.floor(q)),t=q-j;return [tb[j][0]*(1-t)+tb[j+1][0]*t,tb[j][1]*(1-t)+tb[j+1][1]*t];};
 function rollOf(sh){const h=ROLLH,ud=landOf(h);let R=ROLLS.get(sh);if(R&&(R.g||!ud))return R;const d=dist(sh.from,sh.to),ux=(sh.to[0]-sh.from[0])/(d||1),uy=(sh.to[1]-sh.from[1])/(d||1);R={r:0,hop:0,L:sh.to,cf:1,ms:0,u:[ux,uy],g:!!ud,k:1};
+  // a shot the game itself ran out over the land (runOut in core.js): draw exactly the way it went, a long run in under half the time it really takes, with a shorter pause after it (restMs), so a hole still fits its slot
+  if(sh.rl&&sh.rl.length>3){const Q=sh.rl.map(q=>q.slice()),n=Q.length-1;for(let i=1;i<n;i++)for(const k of [0,1])Q[i][k]=(sh.rl[i-1][k]+2*sh.rl[i][k]+sh.rl[i+1][k])/4;Q[n]=sh.to;const tb=[];
+    for(let i=0;i<=40;i++){const q=i/40*n,j=Math.min(n-1,Math.floor(q)),t=q-j,a=Q[Math.max(0,j-1)],b=Q[j],c=Q[j+1],e=Q[Math.min(n,j+2)];tb.push([0,1].map(k=>b[k]+.5*t*(c[k]-a[k]+t*(2*a[k]-5*b[k]+4*c[k]-e[k]+t*(3*(b[k]-c[k])+e[k]-a[k])))));}
+    R.L=Q[0];R.tb=tb;R.r=Math.max(.5,dist(Q[0],sh.to));R.cf=.82;R.ms=Math.min(4600,550+sh.rt*380);if(ud){const s=slopeOf(ud,Q[0][0]*C3K,-Q[0][1]*C3K);R.up=s[0]*ux-s[1]*uy;}ROLLS.set(sh,R);return R;}
   if(ud&&sh.k==='putt'&&d>.8){const q=rollBack(h,ud,sh.to,d*C3K,[ux,-uy],sh.from,sh.holed?.55:.08);if(q){R.tb=q.tb;R.k=Math.max(.85,Math.min(1.3,q.T/(Math.sqrt(2*d*C3K/(.058*9.8))*(sh.holed?.86:1))));}}
   if(h&&d>1&&(sh.k==='full'||sh.k==='chip')){const rnd=n=>{const v=Math.sin(sh.from[0]*12.99+sh.from[1]*4.1+sh.to[0]*37.7+sh.to[1]*78.23+n*19.19)*43758.55;return v-Math.floor(v);},t=sh.text||'',end=lieAt(h,sh.to),st=lieAt(h,sh.from),q=sh.q?sh.q[2]:75,a=rnd(1),clean=st==='tee'||st==='fairway'||st==='fringe';let r;
     if(sh.k==='chip')r=Math.min(st==='sand'?5:13,d*(st==='sand'?.16:.3+.16*a));

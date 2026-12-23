@@ -2,6 +2,7 @@
 // Each call does whatever is due, oldest first, inside a small time budget:
 // set up the world, lock fields at the entry deadline, play rounds, pay out finished events,
 // run the daily refresh at midnight New York time, and close the season at the end of each month.
+import { land } from '../_shared/land.js';
 import { CUP_NAME, cupHole, cupNext, finalizeCup, isW, lockCup } from '../_shared/cup.ts';
 import { NAT_NAME, clearLeftovers, collegeField, collegeSetup, joinSchool, recruit, spendNil, teamFinish } from '../_shared/college.ts';
 import {
@@ -11,6 +12,7 @@ import {
   styleOf, styleLikes, rivalNeeds, rivalFit, relOf, relBump, scoutReport, publicWorth, FRANCHISE, rivalWill,
 } from '../_shared/common.ts';
 
+E.setLand(land(E.COURSES)); // full shots run out over the real shape of the ground
 const ZONE = Math.round(E.FIELD * 0.2);
 const lastDay = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 // A season is one week, Monday to Sunday; Sunday is the Finale.
@@ -343,7 +345,7 @@ function ordinal(n: number) { return n + (['th', 'st', 'nd', 'rd'][n % 10 > 3 ||
 // One nine-hole match. Holes after the 9th are sudden death.
 function mpMatch(A: any, B: any, course: any, wind: any) {
   const sa = E.initState(A, 1, 0, 0), sb2 = E.initState(B, 1, 0, 0), holes: number[][] = [], shots: any[] = [];
-  const pack = (r: any) => r.shots.map((x: any) => ({ k: x.k, from: x.from.map(r1), to: x.to.map(r1), text: x.text, holed: !!x.holed, ...(x.q ? { q: x.q } : {}) }));
+  const pack = (r: any) => r.shots.map((x: any) => ({ k: x.k, from: x.from.map(r1), to: x.to.map(r1), text: x.text, holed: !!x.holed, ...(x.q ? { q: x.q } : {}), ...(x.rl ? { rl: x.rl, rt: x.rt } : {}) }));
   let diff = 0, h = 0;
   while (true) {
     const hole = course.holes[h % 18], tight = (h >= 6 && Math.abs(diff) <= 1) || h >= 9;
@@ -460,7 +462,7 @@ async function scheduleTeam(s: any, done: string[]) {
 // One nine-hole best-ball match between two sides of golfers. Holes after the 9th are sudden death.
 function tmMatch(A: any[], B: any[], course: any, wind: any) {
   const st = [A.map((g) => E.initState(g, 1, 0, 0)), B.map((g) => E.initState(g, 1, 0, 0))], side = [A, B];
-  const pack = (r: any) => r.shots.map((x: any) => ({ k: x.k, from: x.from.map(r1), to: x.to.map(r1), text: x.text, holed: !!x.holed, ...(x.q ? { q: x.q } : {}) }));
+  const pack = (r: any) => r.shots.map((x: any) => ({ k: x.k, from: x.from.map(r1), to: x.to.map(r1), text: x.text, holed: !!x.holed, ...(x.q ? { q: x.q } : {}), ...(x.rl ? { rl: x.rl, rt: x.rt } : {}) }));
   const holes: number[][] = [], members: number[][][] = [], shots: any[] = [];
   let diff = 0, h = 0;
   while (true) {
@@ -687,7 +689,7 @@ async function simRound(ev: any) {
   if (r >= 2 && E.pairsOn(ev)) for (const pr of E.pairUp(eng.players.map((p: any) => ({ id: p.g.id, s: p.ep.scores || [], cut: p.cut })), r) as string[][]) if (pr.some((id) => keep.has(id))) pr.forEach((id) => keep.add(id));
   const row = (p: any, res: any, rd: number, h: number) => ({
     event_id: ev.id, golfer_id: p.g.id, round: rd, hole: h, mood: r1(p.st.mood), run: p.st.run,
-    shots: res.shots.map((x: any) => ({ k: x.k, from: x.from.map(r1), to: x.to.map(r1), text: x.text, holed: !!x.holed, ...(x.q ? { q: x.q } : {}), ...(x.by ? { by: x.by } : {}) })),
+    shots: res.shots.map((x: any) => ({ k: x.k, from: x.from.map(r1), to: x.to.map(r1), text: x.text, holed: !!x.holed, ...(x.q ? { q: x.q } : {}), ...(x.rl ? { rl: x.rl, rt: x.rt } : {}), ...(x.by ? { by: x.by } : {}) })),
   });
   for (let h = 0; h < E.HOLES; h++) {
     eng.hole = h;
