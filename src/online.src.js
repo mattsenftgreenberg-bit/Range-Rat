@@ -265,7 +265,7 @@ board(){const b=ui.board,e=evNow();
   if(!e)return '<section class="sec"><p class="muted">Loading the board…</p></section>';
   const back='<button class="btn sm" data-act="go" data-v="events">← Events</button>';
   const ph=phase(e);
-  const head=`<section class="intro"><p class="eyebrow">${isMajor(e)?'Major championship \u00b7 ':''}${T(e.tour).name}${e.test?' \u00b7 test event':''}</p><h1>${esc(e.name)}</h1><p class="lede">${COURSES[e.ci].name}: ${COURSES[e.ci].blurb} Starts ${when(e.starts_at)}. ${isT(e)?`Teams of ${(S().tm_size||2)===2?"two":S().tm_size}, best ball: each hole the team's lowest score counts. Nine holes a match, knockout. ${e.status==='open'?`Pot so far ${fmt$(e.fee*tmTeams(e).teams)}`:`Pot ${fmt$(e.purse)}`}.`:isM(e)?`Knockout match play, nine holes a match. ${e.status==='open'?`Pot so far ${fmt$((e.purse||0)+e.fee*((ui.preview&&ui.preview.eid===e.id)?ui.preview.rows.length:0))}`:`Pot ${fmt$(e.purse)}`}.`:isD(e)?`Two rounds. Buy-in ${fmt$(e.fee)}. ${DXDESC[dxFmt(e)]}`:isQ(e)?`Two rounds, no cut. ${e.status==='open'?`Pot so far ${fmt$(qfBase(e.tour.slice(3))+S().qf_add*((ui.preview&&ui.preview.eid===e.id)?ui.preview.rows.length:0))}`:`Pot ${fmt$(e.purse)}`}.`:isW(e)?`24 nations, four golfers each, four rounds of different games. Purse ${fmt$(e.purse)}.`:isCol(e.tour)?`${nR(e)*18} holes, no cut. ${e.type==='Finale'?`The top ${TM_N} schools play for the national title, team and individual.`:'Two prizes: the team title, school against school with the best four of five scores counting, and the individual title.'} Purse ${fmt$(e.purse)}, plus ${fmt$(Math.round(e.purse*(S().col_team_pct??.5)))} for the teams.`:`Purse ${fmt$(e.purse)}.`}${!isQ(e)&&S().ace_bonus>0?` Any hole in one by a manager's golfer earns a ${fmt$(S().ace_bonus)} bonus.`:''}</p>${back}</section>`;
+  const head=`<section class="intro"><p class="eyebrow">${isMajor(e)?'Major championship \u00b7 ':''}${T(e.tour).name}${e.test?' \u00b7 test event':''}</p><h1>${esc(e.name)}</h1><p class="lede">${COURSES[e.ci].name}: ${COURSES[e.ci].blurb}${playsHTML(e.ci)} Starts ${when(e.starts_at)}. ${isT(e)?`Teams of ${(S().tm_size||2)===2?"two":S().tm_size}, best ball: each hole the team's lowest score counts. Nine holes a match, knockout. ${e.status==='open'?`Pot so far ${fmt$(e.fee*tmTeams(e).teams)}`:`Pot ${fmt$(e.purse)}`}.`:isM(e)?`Knockout match play, nine holes a match. ${e.status==='open'?`Pot so far ${fmt$((e.purse||0)+e.fee*((ui.preview&&ui.preview.eid===e.id)?ui.preview.rows.length:0))}`:`Pot ${fmt$(e.purse)}`}.`:isD(e)?`Two rounds. Buy-in ${fmt$(e.fee)}. ${DXDESC[dxFmt(e)]}`:isQ(e)?`Two rounds, no cut. ${e.status==='open'?`Pot so far ${fmt$(qfBase(e.tour.slice(3))+S().qf_add*((ui.preview&&ui.preview.eid===e.id)?ui.preview.rows.length:0))}`:`Pot ${fmt$(e.purse)}`}.`:isW(e)?`24 nations, four golfers each, four rounds of different games. Purse ${fmt$(e.purse)}.`:isCol(e.tour)?`${nR(e)*18} holes, no cut. ${e.type==='Finale'?`The top ${TM_N} schools play for the national title, team and individual.`:'Two prizes: the team title, school against school with the best four of five scores counting, and the individual title.'} Purse ${fmt$(e.purse)}, plus ${fmt$(Math.round(e.purse*(S().col_team_pct??.5)))} for the teams.`:`Purse ${fmt$(e.purse)}.`}${!isQ(e)&&S().ace_bonus>0?` Any hole in one by a manager's golfer earns a ${fmt$(S().ace_bonus)} bonus.`:''}</p>${back}</section>`;
   if(isB(e)&&ph!=='open')return head+mpView(e);
   if(isW(e)&&ph==='open')return head+`<section class="sec"><p>Teams are picked in ${until(new Date(deadline(e)).toISOString())}.</p></section>`+cupPreHTML(e);
   if(isW(e)&&ph==='closed')return head+`<section class="teebox"><p class="eyebrow">The teams are in</p><h2>Tees off in</h2><div class="teeclock" id="teeClock" data-at="${e.starts_at}">${clockTxt(e.starts_at)}</div></section>`+(b&&b.cup?cupHTML(b,e):'');
@@ -393,6 +393,9 @@ function coachSellHTML(g){const val=g.cr&&g.cr.o?coachValC(g.cr.o):5000;
   return g.ask?`<p>Listed at ${fmt$(g.ask)} (worth about ${fmt$(val)} as a coach). Other managers can hire him from the transfer market any time.</p><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><input id="askIn" type="number" min="1000" step="500" value="${g.ask}"><button class="btn sm" data-act="list">Change price</button><button class="btn sm" data-act="unlist">Take him off the market</button></div>`
   :`<p class="muted">As a coach he's worth about ${fmt$(val)}: less than a player, since he'll never compete again, but he earns lesson fees from other rosters and coaches your own golfers for free. List him and other managers can buy him.</p><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><input id="askIn" type="number" min="1000" step="500" value="${val}"><button class="btn sm" data-act="list">List him</button></div>`;}
 
+// what an average Premier golfer shoots a round on each course, against par (from simulated rounds; run them again if a course's play changes). Null: not worth saying
+const COURSE_AVG=[0,2,-2,1.5,null,4,1,1.5,1.5];
+function playsHTML(ci){const v=COURSE_AVG[ci];return v==null?'':` <b>${v>=3?'Plays very hard':v>=1.5?'Plays hard':v>=1?'Plays a little hard':v>-1?'Plays fair':'Plays easy'}:</b> an average Premier golfer shoots about ${v?fmtPar(v):'level par'} a round here.`;}
 /* ---------- the live board ---------- */
 async function loadBoard(){if(!ui.ev)return;const {data,error}=await SB.rpc('event_board',{eid:ui.ev});if(!error&&data){ui.raw=data;if(data.now)ui.clk=Date.parse(data.now)-Date.now();if(ui.watch){await loadWatch();syncAnim();}ui.board=holdBoard();}}
 // ---- no spoilers: while a golfer is being watched live, the board waits for the hole in the 3D view to finish ----
@@ -933,7 +936,7 @@ function drawCourse(c,W,H,h,X,Y,Sc){const MAP=mapOf(h);
 // the shape of a shot seen from above: a gentle curve (draw or fade) for full shots, nearly straight for chips, straight putts
 function shotCtl(sh,to){to=to||sh.to;const dx=to[0]-sh.from[0],dy=to[1]-sh.from[1],l=Math.hypot(dx,dy)||1;
   let k=Math.sin((sh.from[0]*12.99+sh.to[1]*78.23+l)*.7)*43758.55;k=k-Math.floor(k);
-  const bend=sh.k==='full'?(k-.5)*.22:sh.k==='chip'?(k-.5)*.06:sh.k==='putt'&&l>2?(k-.5)*.13:0; // putts take a little break
+  const bend=sh.k==='full'?(k-.5)*.22:sh.k==='chip'?(k-.5)*.06:sh.k==='putt'?ROLLH&&c3Look(ROLLH).und?puttBend({from:sh.from,to},ROLLH)/l:l>2?(k-.5)*.13:0:0; // putts take the break of the green, where it has one
   return [(sh.from[0]+to[0])/2-dy/l*bend*l,(sh.from[1]+to[1])/2+dx/l*bend*l];}
 /* ---------- how the ball behaves when it comes down ----------
    The game decides where every shot finishes. This works back from there to where it must have pitched, so it can bounce and
@@ -1552,8 +1555,15 @@ Object.assign(C3WOODS,{'Azalea Hills':[.1,.04,.84,.02],'Palmetto Stadium':[.34,.
 /* How a major's course looks. sky: 0 summer blue with wooded hills, 1 a grey-blue Atlantic sky over low hills, 2 hazy with dunes. fesc: golden
    grass past the rough. dune: how high the dunes stand (metres). straw: pine needles under the trees. white: bright quartz sand. bush: colours of
    the bushes: azaleas, gorse in flower, bayberry. */
-const C3LOOKS={pines:{straw:1,white:1,bush:['#ff5f9e','#ff8ec0','#ffffff','#e23b6d','#c86be0'],bushN:.62},palms:{},links:{pot:2,sky:1,fesc:1,dune:7.5,bush:['#ffd21f','#ffdf4a','#7c9a3c'],bushN:1,gorse:240},dunes:{sky:2,fesc:1,dune:3.4,bush:['#6f8a4a','#5d7a44','#86924e'],bushN:1,gorse:90,far:46}};
-const c3Look=h=>{const c=COURSES.find(c=>c.holes.includes(h));return c&&C3LOOKS[c.look]||{};};
+const C3LOOKS={ridge:{hill:15,rise:1.9,und:1.3,pot:1.35},pines:{und:.75,straw:1,white:1,bush:['#ff5f9e','#ff8ec0','#ffffff','#e23b6d','#c86be0'],bushN:.62},palms:{},links:{und:.55,pot:2,sky:1,fesc:1,dune:7.5,bush:['#ffd21f','#ffdf4a','#7c9a3c'],bushN:1,gorse:240},dunes:{und:.6,sky:2,fesc:1,dune:3.4,bush:['#6f8a4a','#5d7a44','#86924e'],bushN:1,gorse:90,far:46}};
+const C3LK=new WeakMap(),c3Look=h=>{let l=C3LK.get(h);if(!l){const c=COURSES.find(c=>c.holes.includes(h));l=c&&C3LOOKS[c.look]||{};C3LK.set(h,l);}return l;};
+/* The shape of a green (metres up or down), at a point in the 3D world: a step between two levels that runs across it, never right at the hole, and swales.
+   `und` in C3LOOKS says how much; the other courses' greens are nearly level. Scenery only, but putts are drawn bending down these slopes (puttBend). */
+function grnH(h,x,z){const u=c3Look(h).und,sd=Math.floor(hRand(h,71)*900);if(!u)return (c3Noise(x/11,z/11,4096,sd+9)-.5)*.34;
+  const a=hRand(h,81)*6.283,ca=Math.cos(a),sa=Math.sin(a),gx=h.green[0]*C3K,gz=-h.green[1]*C3K,pp=(h.pin[0]*C3K-gx)*ca+(-h.pin[1]*C3K-gz)*sa,t0=pp+(pp>0?-1:1)*(3.4+hRand(h,82)*2.4),s=(x-gx)*ca+(z-gz)*sa;
+  return u*(.72*(c3Smooth(-2.3,2.3,s-t0)-.5)+(c3Noise(x/8.5,z/8.5,4096,sd+9)-.5)*1.15);}
+// how far to one side a putt starts so that it curls back to where the game says it finished (yards, for shotCtl)
+function puttBend(sh,h){const d=dist(sh.from,sh.to);if(!h||d<.7)return 0;const ux=(sh.to[0]-sh.from[0])/d,uy=(sh.to[1]-sh.from[1])/d,nx=-uy,ny=ux;let g=0;for(const f of [.3,.55,.8]){const x=(sh.from[0]+ux*d*f)*C3K,z=-(sh.from[1]+uy*d*f)*C3K;g+=(grnH(h,x+nx*.6,z-ny*.6)-grnH(h,x-nx*.6,z+ny*.6))/1.2;}return Math.max(-.11*d,Math.min(.11*d,g/3*d*1.35));}
 function c3Init(){if(C3)return C3;loadThree();const g=g3Init();if(!g||g.fail)return null;const T3=g.T3;
   let rd;try{rd=new T3.WebGLRenderer({antialias:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});}catch(e){C3={fail:true};return C3;}
   if(!rd.capabilities.isWebGL2){C3={fail:true};return C3;}
@@ -1612,16 +1622,18 @@ function c3Ground(h,G){const LK=c3Look(h),T3=C3.T3,tex=C3.tex,ud=G.userData,b=h.
   h.sand.forEach((bk,i)=>c3Dist(g,A,2,c3Blob(h,bk.x,bk.y,bk.r*.98,50+i,.16,1.3+hRand(h,40+i)*.5,hRand(h,30+i)*6.28),14));
   h.water.forEach((w,i)=>c3Dist(g,A,3,c3Blob(h,w.x,w.y,Math.sqrt(w.rx*w.ry),20+i,wAmp(w),w.rx/w.ry,-w.rot),30));
   // relief: long swells in the land, a raised tee and green, bowls for the bunkers, banks down to the water
-  const sd=Math.floor(hRand(h,71)*900),gx=h.green[0]*C3K,gz=-h.green[1]*C3K;
+  const sd=Math.floor(hRand(h,71)*900),gx=h.green[0]*C3K,gz=-h.green[1]*C3K,hill=(x,z)=>(c3Noise(x/92,z/92,4096,sd+41)*.72+c3Noise(x/41,z/41,4096,sd+47)*.28)*LK.hill,hillG=LK.hill?hill(gx,gz):0,hillT=LK.hill?hill(0,0)+1.2:0;
   for(let j=0;j<g.h;j++)for(let i=0;i<g.w;i++){const k=j*g.w+i,x=g.x+i,z=g.z+j,yd=[x/C3K,-z/C3K],pr=project(h,yd),dG=Math.hypot(x-gx,z-gz)/C3K,cor=(h.tree-Math.min(pr.d,dG))*C3K;B[k*4]=Math.max(-30,cor);
     if(h.isl)A[k*4+3]=Math.min(A[k*4+3],(dG-h.isl)*C3K);
     const fw=A[k*4],gr=A[k*4+1],s=A[k*4+2],w=A[k*4+3],tee=c3Tee(x,z);
     let y=c3Noise(x/62,z/62,4096,sd)*2.6+c3Noise(x/25,z/25,4096,sd+3)*.8*(1-.75*c3Smooth(-4,5,fw))+Math.pow(c3Smooth(4,-22,cor),1.3)*2.2;
     // dunes: steep-sided humps past the rough, and a tumbling fairway between them
     if(LK.dune){const q=c3Noise(x/31,z/31,4096,sd+21),q2=c3Noise(x/13,z/13,4096,sd+27);y+=c3Smooth(3,-16,cor)*(Math.pow(c3Smooth(.3,.8,q),1.4)*LK.dune+(q2-.4)*LK.dune*.22)+c3Smooth(-2,6,fw)*(c3Noise(x/15,z/15,4096,sd+33)-.5)*Math.min(1.1,LK.dune*.16);}
-    y*=1-c3Smooth(-26,-2,w);const tg=c3Smooth(-13,0,gr);y=y*(1-tg*.9)+tg*(.85+(c3Noise(x/11,z/11,4096,sd+9)-.5)*.34)*(1-.8*c3Smooth(-5,0,w));
+    y*=1-c3Smooth(-26,-2,w);const tg=c3Smooth(-13,0,gr);y=y*(1-tg*.9)+tg*(.85+grnH(h,x,z))*(1-.8*c3Smooth(-5,0,w));
     const tt=c3Smooth(-5,-.2,tee);y=y*(1-tt)+.55*tt;
     if(s>-5){const pot=LK.pot||1,lip=.2*Math.exp(-Math.pow((s+1.3)/1.5,2));y+=lip*pot-(.2*c3Smooth(-1,1,s)+.6*c3Smooth(-.3,3.6/pot,s))*pot;}
+    // big hills: the green stands up on a shelf of its own, the tee on a level step, and the land comes down to meet any water
+    if(LK.hill){const gg=c3Smooth(-15,-1.5,gr),tt2=c3Smooth(-16,-1,tee);let v=hill(x,z)*(1-gg)+(hillG+LK.rise)*gg;v=v*(1-tt2)+hillT*tt2;y+=v*(1-c3Smooth(-34,-3,w));}
     if(w>-3)y=y*(1-c3Smooth(-3,0,w))+C3WL*c3Smooth(-2.4,0,w)-1.5*c3Smooth(0,5,w);
     H[k]=y;}
   for(let j=0;j<g.h;j++)for(let i=0;i<g.w;i++){const k=j*g.w+i,l=H[j*g.w+Math.max(0,i-1)],r=H[j*g.w+Math.min(g.w-1,i+1)],u=H[Math.max(0,j-1)*g.w+i],d=H[Math.min(g.h-1,j+1)*g.w+i];B[k*4+1]=H[k];B[k*4+2]=(l-r)*.5;B[k*4+3]=(u-d)*.5;}
@@ -1641,9 +1653,9 @@ function c3Ground(h,G){const LK=c3Look(h),T3=C3.T3,tex=C3.tex,ud=G.userData,b=h.
   for(const z of Z)for(const xx of X){ps[c++]=xx;ps[c++]=c3H(ud,xx,z);ps[c++]=z;}for(let j=0;j<Z.length-1;j++)for(let i=0;i<X.length-1;i++){const k=j*X.length+i,m=k+X.length;ix.push(k,m,k+1,k+1,m,m+1);}
   const geo=new T3.BufferGeometry();geo.setAttribute('position',new T3.BufferAttribute(ps,3));const nr=new Float32Array(ps.length);for(let i=1;i<nr.length;i+=3)nr[i]=1;geo.setAttribute('normal',new T3.BufferAttribute(nr,3));geo.setIndex(ix.length&&ps.length/3>65535?new T3.BufferAttribute(new Uint32Array(ix),1):new T3.BufferAttribute(new Uint16Array(ix),1));
   const mat=new T3.MeshPhongMaterial({shininess:14,specular:new T3.Color(0,0,0)}),end=h.pts[h.pts.length-1],ang=Math.atan2(end[0]-h.pts[0][0],end[1]-h.pts[0][1]);
-  mat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,{uA:{value:ud.tA},uB:{value:ud.tB},uS:{value:ts},uN:{value:tex.noise},uG:{value:tex.turf},uO:{value:new T3.Vector2(g.x-.5,g.z-.5)},uSz:{value:new T3.Vector2(g.w,g.h)},uDir:{value:new T3.Vector2(Math.cos(ang+.62),Math.sin(ang+.62))},uGD:{value:new T3.Vector2(Math.cos(gRot+.6),Math.sin(gRot+.6))},uLk:{value:new T3.Vector3(LK.fesc||0,LK.straw||0,LK.white||0)}});
+  mat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,{uA:{value:ud.tA},uB:{value:ud.tB},uS:{value:ts},uN:{value:tex.noise},uG:{value:tex.turf},uO:{value:new T3.Vector2(g.x-.5,g.z-.5)},uSz:{value:new T3.Vector2(g.w,g.h)},uDir:{value:new T3.Vector2(Math.cos(ang+.62),Math.sin(ang+.62))},uGD:{value:new T3.Vector2(Math.cos(gRot+.6),Math.sin(gRot+.6))},uLk:{value:new T3.Vector3(LK.fesc||0,LK.straw||0,LK.white||0)},uUn:{value:LK.und||0}});
     sh.vertexShader='varying vec3 vW;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvW=position;');
-    sh.fragmentShader=`varying vec3 vW;uniform sampler2D uA,uB,uS,uN,uG;uniform vec2 uO,uSz,uDir,uGD;uniform vec3 uLk;
+    sh.fragmentShader=`varying vec3 vW;uniform sampler2D uA,uB,uS,uN,uG;uniform vec2 uO,uSz,uDir,uGD;uniform vec3 uLk;uniform float uUn;
 float ed(float s,float w){return smoothstep(-w,w,s);}
 float stripe(float v,float w){float f=abs(fract(v/w)-.5)*2.-.5,a=clamp(fwidth(v/w)*2.,.05,1.);return mix(smoothstep(-a,a,f),.5,smoothstep(.5,1.,a));}
 `+sh.fragmentShader.replace('#include <map_fragment>',`
@@ -1674,7 +1686,7 @@ float stripe(float v,float w){float f=abs(fract(v/w)-.5)*2.-.5,a=clamp(fwidth(v/
   float bk=smoothstep(-1.1,-.05,wet+(n3.r-.5)*.8);col=mix(col,${c3GL('#5a5636')}*(.6+.6*g1.g),bk);col*=mix(1.,.35,smoothstep(0.,2.5,wet));
   float shd=mix(1.,texture2D(uS,suv+(n3.rg-.5)*.9/uSz).r,inB);shd=mix(shd,mix(.35,1.,smoothstep(.3,.62,n2.b)),(1.-kC)*.55*(1.-uLk.x));col*=mix(.72,1.,shd);
   float soft=(1.-kF)*(1.-kR)*(1.-kS);diffuseColor.rgb=col;`)
-      .replace('#include <normal_fragment_maps>',`{vec3 wn=vec3(B.z*inB,1.,B.w*inB);wn.xz+=(n3.rg-.5)*(.1+.5*soft)+(vec2(g1.g,g2.r)-.45)*.5*soft;wn.xz+=(vec2(n3.b,n3.a)-.5)*.34*kS;normal=normalize((viewMatrix*vec4(wn,0.)).xyz);}`)
+      .replace('#include <normal_fragment_maps>',`{float sl=inB*(1.+uUn*(.55+1.5*smoothstep(-7.,0.,A.y))); /* slopes lit a little stronger than life, so they can be read */ vec3 wn=vec3(B.z*sl,1.,B.w*sl);wn.xz+=(n3.rg-.5)*(.1+.5*soft)+(vec2(g1.g,g2.r)-.45)*.5*soft;wn.xz+=(vec2(n3.b,n3.a)-.5)*.34*kS;normal=normalize((viewMatrix*vec4(wn,0.)).xyz);}`)
       .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.directDiffuse*=shd;');};
   const mesh=new T3.Mesh(geo,mat);mesh.receiveShadow=true;mesh.frustumCulled=false;G.add(mesh);
   // water: a still surface with ripples, mirroring sky and the trees behind it
@@ -1833,7 +1845,10 @@ function drawHole3D(dt){const A=ui.anim,cv=document.getElementById('cv');if(!cv|
   // the golfer, standing to his ball, swinging
   const M=G3.M,swingShot=sh.k!=='drop'&&sh.k!=='pick',T=moving?swingT(P,true):1;let ballLocal=null;
   if(M){c3.scene.add(M.rig);M.root.visible=true;M.rig.visible=swingShot&&(moving||A.phase==='wait');if(M.rig.visible){const cal=g3PoseModel(T,sh.k,sh,gcol,wg,moving?A.t*shotDur(sh):shotDur(sh)+(A.w||0));ballLocal=cal.ball;
-      const a=Math.atan2(-dir.z,dir.x);M.rig.rotation.set(0,a,0);const off=cal.ball.clone().setY(0).applyAxisAngle(new T3.Vector3(0,1,0),a);M.rig.position.set(from.x-off.x,gy(from)+(sh.k==='putt'?0:.004),from.z-off.z);M.rig.updateMatrixWorld(true);}}
+      const a=Math.atan2(-dir.z,dir.x);M.rig.rotation.set(0,a,0);const off=cal.ball.clone().setY(0).applyAxisAngle(new T3.Vector3(0,1,0),a);const ft=from.clone().sub(off),y0=gy(from)+(sh.k==='putt'?0:.004),ol=off.length();
+      // on a slope he stands with it: tipped about the ball so his feet and the ball are both on the ground
+      if(ol>.2){const an=Math.max(-.16,Math.min(.16,Math.atan2(gy(ft)-gy(from),ol))),v=off.clone().negate(),q=new T3.Quaternion().setFromAxisAngle(v.clone().cross(new T3.Vector3(0,1,0)).normalize(),an);M.rig.quaternion.premultiply(q);v.applyQuaternion(q);M.rig.position.set(from.x+v.x,y0+v.y,from.z+v.z);}
+      else M.rig.position.set(from.x-off.x,y0,from.z-off.z);M.rig.updateMatrixWorld(true);}}
   // the ball and its tracer
   const flying=moving&&P.f>0,landed=!moving,bp=flying||landed?c3BallAt(sh,landed?1:e):from.clone().setY(gy(from)+(ballLocal?ballLocal.y-.0215:0));bp.y+=.0215;
   const holedNow=sh.holed&&(landed||P.f>.92);c3.ball.visible=!holedNow;c3.ball.position.copy(bp);
