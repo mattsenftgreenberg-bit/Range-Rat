@@ -843,7 +843,7 @@ function goneTxt(sh,f){if(sh.k==='drop'||sh.k==='pick'||f<=0)return '';const D=d
 let shudH='';
 function paintShud(){const el=document.getElementById('shud'),A=ui.anim;if(!el)return;if(!ui.w3d||(C3&&C3.fail)||!A||!A.cur){if(!el.hidden)el.hidden=true;return;}
   const h=A.h,sh=A.cur.shots[A.si],mv=A.phase==='shot',P=mv?shotPhase(sh,A.t):{f:1},p=mv?(P.f>0?shotAt(sh,pathF(sh,P.f)):sh.from):sh.to,done=A.phase==='post'||A.phase==='idle',d=dist(p,h.pin),lie=lieAt(h,sh.from),wh=sh.by&&ui.board&&(ui.board.players||[]).find(q=>q.id===sh.by);
-  let H=`<div class="sh1"><b>${done?`Hole ${A.cur.hole+1}`:sh.k==='drop'?'Penalty':sh.k==='pick'?'Picks up':`${sh.n&&wh?esc(lastN(wh.name))+' \u00b7 ':'Shot '}${sh.n?ordS(sh.n):A.si+1}`}</b><span>Par ${h.par}</span></div>`;
+  let H=`<div class="sh1"><b>${done?`Hole ${A.cur.hole+1}`:sh.k==='drop'?'Penalty':sh.k==='pick'?'Picks up':sh.n&&wh?esc(lastN(wh.name)):'Shot '+(sh.n||A.si+1)}</b><span>${!done&&sh.n&&wh?ordS(sh.n)+' shot':'Par '+h.par}</span></div>`;
   if(done){const v=madeOn(A.cur),e=evA(),k=hkey(A.cur.round,A.cur.hole)+1,left=!ui.fplay&&A.live&&A.phase==='idle'&&e.status!=='final'&&k!==18*nR(e)&&(ui.feed||[]).some(x=>hkey(x.round,x.hole)===k)?Math.ceil((holeAt(e,k)-srvNow())/1000):0;
     H+=A.cur.sc?`${A.cur.with.map(id=>`<div class="sh3"><span>${esc(lastN(nameIn(id)))}</span><b>${A.cur.sc[id]?SCORE_NAMES[A.cur.sc[id]-h.par]||'A '+A.cur.sc[id]:''}</b></div>`).join('')}${left>0?`<p>Next hole in ${left}</p>`:''}`:`<div class="sh2">${v?SCORE_NAMES[v-h.par]||'A '+v:'Done'}</div>${left>0?`<p>Next hole in ${left}</p>`:''}`;}
   else{const inn=sh.holed&&!mv;H+=`<div class="sh2">${inn?'In the hole':`${farTxt(d,lie==='green'||sh.k==='putt')}<small>to hole</small>`}</div>`;
