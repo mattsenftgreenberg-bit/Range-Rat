@@ -21,5 +21,7 @@ class Q { t: string; f: any[] = []; op = 'select'; body: any; o: any; ord: any[]
     const count = R.length; for (const [k, d] of [...this.ord].reverse()) R = R.slice().sort((a, b) => a[k] < b[k] ? -d : a[k] > b[k] ? d : 0);
     if (this.rg) R = R.slice(this.rg[0], this.rg[1] + 1); if (this.lim) R = R.slice(0, this.lim); if (this.op === 'select') R = R.slice(0, 1000); R = cl(R);
     if (this.one) return { data: R[0] ?? null, error: this.one === 's' && !R.length ? { message: 'none ' + this.t } : null, count }; return { data: R, error: null, count }; }
-  then(a: any, b: any) { return new Promise((r) => r(this.run())).then(a, b); } }
+  // "alias:col->a->b" in a select, as PostgREST gives it
+  alias(o: any) { const L = String(this.cols || '').match(/\w+:\w+(?:->\w+)+/g); if (!L || !o?.data) return o; for (const r of [].concat(o.data) as any[]) for (const x of L) { const [n, path] = x.split(':'); r[n] = path.split('->').reduce((v: any, k: string) => v?.[k], r) ?? null; } return o; }
+  then(a: any, b: any) { return new Promise((r) => r(this.alias(this.run()))).then(a, b); } }
 export const createClient = () => ({ from: (t: string) => new Q(t), rpc: async (n: string, a: any) => { if (n === 'adjust_cash') { const m = DB.managers.find((x) => x.id === a.mid); m.cash += a.amt; (DB.ledger ??= []).push(cl(a)); return { data: m.cash, error: null }; } return { data: null, error: null }; } });

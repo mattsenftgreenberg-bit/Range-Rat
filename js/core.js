@@ -383,9 +383,25 @@ function endRound(ev){
   if(ev.round===1&&!ev.noCut){const s=act.map(p=>p.evPar).sort((a,b)=>a-b);ev.cutLine=s[Math.min(s.length,CUT)-1];act.forEach(p=>{if(p.evPar>ev.cutLine)p.cut=true;});}
 }
 function playRound(ev){for(;ev.hole<HOLES;ev.hole++)simHole(ev);endRound(ev);}
+/* ---- playing partners: from round 3 on, tour events with a cut send golfers out in twos by where they stand (1st with 2nd, and so on; with an odd number the last man
+   plays alone). L is [{id,s:[scores by round],cut}], r the round (2 or 3). Ties go to the better last round, then the one before. Page and server both use this. ---- */
+const pairsOn=e=>!String(e.tour).includes(':')&&!isCol(e.tour)&&(e.rounds||4)===4;
+function pairUp(L,r){
+  const t=x=>(x||[]).reduce((a,v)=>a+v,0),S=L.filter(p=>!p.cut&&(p.s||[]).length>=r).map(p=>({id:p.id,b:(p.s||[]).slice(0,r).map(t)}));
+  S.forEach(p=>{p.t=t(p.b);});S.sort((a,b)=>{if(a.t!==b.t)return a.t-b.t;for(let i=r-1;i>=0;i--)if(a.b[i]!==b.b[i])return a.b[i]-b.b[i];return a.id<b.id?-1:1;});
+  const out=[];for(let i=0;i<S.length;i+=2)out.push(S.slice(i,i+2).map(p=>p.id));return out;
+}
+/* ---- sudden death on the 18th for everyone level at the top: returns each extra hole and the winner (null when nobody's tied) ---- */
+function suddenDeath(ev){
+  const act=ev.players.filter(p=>!p.cut),min=Math.min(...act.map(p=>p.evPar)),h=ev.course.holes[HOLES-1],holes=[];let t=act.filter(p=>p.evPar===min);if(t.length<2)return null;
+  const all=t.slice();for(let i=0;i<10&&t.length>1;i++){const res=t.map(p=>playHole(p.g,p.st,h,{wind:windOf(ev,p),pressure:true})),m=Math.min(...res.map(x=>x.score));holes.push(t.map((p,j)=>({p,res:res[j]})));t=t.filter((p,j)=>res[j].score===m);}
+  return{all,holes,win:t[0]};
+}
 function finishEvent(ev){
   const act=ev.players.filter(p=>!p.cut),min=Math.min(...act.map(p=>p.evPar)),tied=act.filter(p=>p.evPar===min);ev.playoff=null;
-  if(tied.length>1){let t=tied.slice();const h=ev.course.holes[HOLES-1];
+  const given=tied.find(p=>p.poWin); // a playoff that has already been played out
+  if(given){given.won=true;ev.playoff={winner:given,losers:tied.filter(p=>p!==given)};}
+  else if(tied.length>1){let t=tied.slice();const h=ev.course.holes[HOLES-1];
     for(let i=0;i<10&&t.length>1;i++){const sc=t.map(p=>playHole(p.g,p.st,h,{wind:windOf(ev,p),pressure:true}).score),m=Math.min(...sc);t=t.filter((p,j)=>sc[j]===m);}
     t[0].won=true;ev.playoff={winner:t[0],losers:tied.filter(p=>p!==t[0])};}
   else tied[0].won=true;

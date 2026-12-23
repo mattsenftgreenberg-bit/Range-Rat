@@ -710,7 +710,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     const { data: w } = await sb.from('world').select('season').single();
     const c = E.calendar(tour, w!.season)[Math.floor(Math.random() * 7)];
     const { data, error } = await sb.from('events').insert({ tour, season: w!.season, week: 0, name: 'Test: ' + c.name, ci: c.ci, type: c.type, purse: c.purse, fee: 0, pm: c.pm, test: true,
-      starts_at: new Date(Date.now() + mins * 60e3).toISOString(), round_min: s.round_min }).select('id').single();
+      starts_at: new Date(Date.now() + mins * 60e3).toISOString(), round_min: s.round_min, late_min: E.isCol(tour) ? null : Math.max(Number(s.round_min), Number(s.late_min) || 0) }).select('id').single();
     if (error) no(error.message);
     return { id: data!.id };
   },

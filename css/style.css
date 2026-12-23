@@ -944,3 +944,10 @@ b.neg{color:var(--bad)}
 .wend{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:16px;text-align:center;background:rgba(12,22,17,.72);color:#fff;border-radius:inherit}
 .wend small{font-family:var(--display);text-transform:uppercase;letter-spacing:.08em;font-size:1rem;opacity:.85}.wend b{font-family:var(--display);font-size:2.3rem;line-height:1.05}.wend p{margin:0;font-size:1.05rem;color:#fff}.wend .wwait{opacity:.8;font-size:.95rem}
 .wend div{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:8px}.wend .btn:not(.primary){color:#fff;border-color:rgba(255,255,255,.6)}
+
+/* playoffs and pairings */
+.shud .sh3{display:flex;justify-content:space-between;gap:8px;font-family:var(--display);font-size:1.12rem;line-height:1.3}.shud .sh3 span{opacity:.85}
+.poboard{border-color:var(--flag);margin-bottom:14px}.poboard table{table-layout:auto}
+.prow{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:7px 4px;border-bottom:1px solid var(--line);line-height:1.3}.prow.me{background:color-mix(in srgb,var(--flag) 16%,transparent)}.prow span{min-width:0;overflow-wrap:anywhere}
+.shud .sh1 b{min-width:0;overflow:hidden;text-overflow:ellipsis}.shud .sh1 b,.shud .sh1 span{white-space:nowrap}
+.pairs{margin-top:18px}
