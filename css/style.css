@@ -951,3 +951,13 @@ b.neg{color:var(--bad)}
 .prow{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:7px 4px;border-bottom:1px solid var(--line);line-height:1.3}.prow.me{background:color-mix(in srgb,var(--flag) 16%,transparent)}.prow span{min-width:0;overflow-wrap:anywhere}
 .shud .sh1 b{min-width:0;overflow:hidden;text-overflow:ellipsis}.shud .sh1 b,.shud .sh1 span{white-space:nowrap}
 .pairs{margin-top:18px}
+/* books */
+.bkfs{display:flex;flex-wrap:wrap;gap:10px}.bkf{display:flex;flex-direction:column;gap:3px;flex:1 1 140px;min-width:0;font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.bkf select{width:100%;max-width:none;min-width:0;font-size:1rem;text-transform:none;letter-spacing:0}
+.bksh{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.bksh h2{margin:0}.bksh b,.bkv{font-variant-numeric:tabular-nums}
+.bkl{display:flex;flex-direction:column;margin-block:8px}.bkl.num{margin-top:14px}
+.bkr{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:9px 2px;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left}
+button.bkr{cursor:pointer}button.bkr:hover{background:color-mix(in srgb,var(--fill) 10%,transparent)}
+.bkr.sub{padding:5px 2px 5px 18px;border-top-style:dotted}.bkr.sub b{font-weight:500}
+.bkn{min-width:0;overflow-wrap:anywhere}.bkn b,.bkn small,.bkv b,.bkv small{display:block}.bkr small{color:var(--muted);font-size:.82rem}.bkv{text-align:right;flex:none;white-space:nowrap}
+.bknote{margin-top:8px}.bktip{margin:12px 0 0}.bktot{margin:14px 0 0}

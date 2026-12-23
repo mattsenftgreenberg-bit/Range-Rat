@@ -2513,11 +2513,29 @@ function recapLink(){if(!ui.rcList){loadRecaps();return '';}if(!ui.rcList.length
   return `<section class="sec nudge"><p><b>Your Season ${s} recap</b> is ready: every golfer’s results and the season’s money.</p><button class="btn sm primary" data-act="go" data-v="recap">See the recap</button></section>`;}
 /* ---------- the books: what every golfer has cost and earned you, and the ledger behind it ---------- */
 const BKA=[['s','Short game'],['m','Irons'],['l','Long game'],['x','Head']];
-async function loadBooks(force){if(ui.bkLoading||(!force&&ui.books&&Date.now()-ui.books.at<60000))return;ui.bkLoading=true;
-  const rows=[];try{for(let from=0;from<20000;from+=1000){const {data,error}=await SB.from('ledger').select('id,amount,kind,note,at,golfer_id,area').eq('manager_id',D.user.id).order('at',{ascending:false}).range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;}}catch(e){ui.bkLoading=false;ui.books={at:Date.now(),rows,err:e.message,gs:{}};if(ui.view==='books')render();return;}
-  const gs={};D.golfers.forEach(g=>gs[g.id]=g);const need=[...new Set(rows.map(r=>r.golfer_id).filter(id=>id&&!gs[id]))];
-  for(let i=0;i<need.length;i+=150){const {data}=await SB.from('golfers').select('id,name,country,manager_id,stable,retired,tour,yr,cr').in('id',need.slice(i,i+150));(data||[]).forEach(g=>gs[g.id]=g);}
-  ui.books={at:Date.now(),rows,gs};ui.bkLoading=false;if(ui.view==='books')render();}
+const BKP=[['s','This season'],['m','Last 4 seasons'],['a','All time']];
+const bkSince=()=>{const p=ui.bkp||'a',ss=D.world&&D.world.season_start;if(p==='a'||!ss)return null;return new Date(Date.parse(ss+'T05:00:00Z')-(p==='m'?21*864e5:0)).toISOString();};
+async function loadBooks(force){const p=ui.bkp||'a',C=ui.bkAll??={},have=C[p];ui.books=have||null;if(ui.bkLoading===p||(!force&&have&&Date.now()-have.at<60000))return;ui.bkLoading=p;
+  let B;try{const {data,error}=await SB.rpc('my_books',{since:bkSince()});if(error)throw error;const gs={};(data.gs||[]).forEach(g=>gs[g.id]=g);D.golfers.forEach(g=>gs[g.id]=g);
+    B={at:Date.now(),gs,ev:(data.ev||[]).map(e=>({...e,fee:+e.fee,won:+e.won,n:+e.n,w:+e.w,pd:+e.pd,hp:+e.hp})),money:(data.money||[]).map(m=>({golfer_id:m.g,kind:m.k,area:m.a,amount:+m.v}))};}
+  catch(e){B=have||{at:Date.now(),err:e.message};}
+  C[p]=B;if(ui.bkLoading===p)ui.bkLoading=null;if((ui.bkp||'a')===p){ui.books=B;if(ui.view==='books')render();}}
+// the ledger, a page at a time, for whatever filters are on
+const bkLedKey=()=>[ui.bkp||'a',ui.bkg||'',ui.bkk||'all',ui.bkc||'all'].join('|');
+async function loadLed(more){const k=bkLedKey(),L=ui.bkLed&&ui.bkLed.k===k?ui.bkLed:null;if(L&&(L.busy||(!more&&Date.now()-L.at<60000)))return;
+  const off=more&&L?L.rows.length:0,N=ui.bkLed={k,rows:L?L.rows:[],n:L?L.n:null,sum:L?L.sum:0,at:Date.now(),busy:true};
+  const {data,error}=await SB.rpc('my_ledger',{since:bkSince(),gid:ui.bkg||null,fam:(ui.bkk||'all')==='all'?null:ui.bkk,cat:(ui.bkc||'all')==='all'?null:ui.bkc,lim:50,off});
+  N.busy=false;if(error)N.err=error.message;else{const seen=new Set(off?N.rows.map(r=>r.id):[]);N.rows=off?[...N.rows,...data.rows.filter(r=>!seen.has(r.id))]:data.rows;N.n=+data.n;N.sum=+data.sum;}
+  if(ui.bkLed===N&&ui.view==='books')keepScroll(render);}
+// the kinds of event the books are split into (the server's bk_cat gives each ledger line its key)
+const BKC=[['Daily specials',[['du','Double Up'],['tu','Triple Up'],['wta','Winner Take All'],['so','Shootout'],['p3','Par 3 Challenge'],['sk','Skins']]],
+  ['Quick events',[['qf','Quick-Fire Open'],['mp','Match Play'],['tm','Team Match Play']]],['Tour events',[['tour','Regular events'],['maj','Majors'],['fin','Finales'],['cup','World Team Cup']]]];
+const bkCn=c=>{for(const [,l] of BKC)for(const [k,n] of l)if(k===c)return n;return /^du/.test(c)?`Double Up $${c.slice(2)}`:c;};
+const bkIn=(c,k)=>k===c||(c==='du'&&/^du/.test(k));
+const bkEv=(ev,c)=>{const z={n:0,w:0,pd:0,hp:0,fee:0,won:0};for(const e of ev)if(c==='all'||bkIn(c,e.c))for(const k in z)z[k]+=e[k];z.net=z.won-z.fee;z.avg=z.n?z.net/z.n:0;return z;};
+const bkStakes=ev=>[...new Set(ev.map(e=>e.c).filter(c=>/^du./.test(c)))].sort((a,b)=>{const v=x=>parseFloat(x.slice(2))*(/M$/.test(x)?1e6:/K$/.test(x)?1e3:1);return v(a)-v(b);});
+const bkLine=z=>[z.n?`${z.n.toLocaleString()} played`:'',z.hp?`paid ${Math.round(z.pd/z.hp*100)}%`:'',z.w?`${z.w.toLocaleString()} won`:''].filter(Boolean).join(' · ');
+const bkRow=(act,v,name,z,cls='')=>`<button class="bkr${cls}" data-act="${act}" data-v="${v}"><span class="bkn"><b>${name}</b><small>${bkLine(z)||(z.fee>0&&!z.won?'Playing now or about to':'&nbsp;')}</small></span><span class="bkv"><b class="${z.net<0?'neg':z.net>0?'pos':''}">${z.net>0?'+':''}${fmt$(z.net)}</b>${z.n?`<small>${z.avg>0?'+':''}${fmt$(z.avg)} each</small>`:''}</span></button>`;
 // one golfer's (or the whole roster's) profit and loss, from his ledger lines
 function bkSum(rows){const z={buy:0,train:0,ta:{s:0,m:0,l:0,x:0,old:0},clubs:0,caddy:0,entry:0,prize:0,bonus:0,nil:0,coach:0,sold:0,other:0,n:rows.length};
   for(const r of rows){const a=r.amount;switch(r.kind){
@@ -2527,7 +2545,7 @@ function bkSum(rows){const z={buy:0,train:0,ta:{s:0,m:0,l:0,x:0,old:0},clubs:0,c
     case 'entry':case 'refund':z.entry-=a;break;/* a refund (withdrawing) takes the fee back off */
     case 'prize':z.prize+=a;break;case 'bonus':z.bonus+=a;break;case 'nil':z.nil+=a;break;case 'coaching':z.coach+=a;break;
     default:z.other+=a;}}
-  z.spent=z.buy+z.train+z.clubs+z.caddy+z.entry;z.earned=z.prize+z.bonus+z.nil+z.coach+z.sold;z.net=z.earned-z.spent+z.other;return z;}
+  z.spent=z.buy+z.train+z.clubs+z.caddy+z.entry;z.earned=z.prize+z.bonus+z.nil+z.coach+z.sold;z.net=z.earned-z.spent;return z;}
 const bkNow=g=>!g?'':g.manager_id!==D.user.id?(g.retired?'Retired':`Now with ${g.stable||'another roster'}`):g.retired?'Your coach':isCol(g.tour)?'College':T(g.tour).name;
 const bkMoney=(v,sign)=>v?`<span class="${sign&&v<0?'neg':sign&&v>0?'pos':''}">${sign&&v>0?'+':''}${fmt$(v)}</span>`:'<span class="muted">–</span>';
 const BKK=[['all','Everything'],['train','Training'],['gear','Clubs & caddy'],['entry','Entry fees'],['win','Winnings & bonuses'],['transfer','Buying & selling'],['other','Other']];
@@ -2592,29 +2610,54 @@ function storeHTML(){const st=S();if(!st.store_on)return '';
 <div class="storeg">${packs.map(([k,p,a])=>`<div class="sitem"><b class="money">${fmt$(a)}</b><span class="muted small">game cash</span><button class="btn sm primary" data-act="storeBuy" data-v="${k}"${ui.busy?' disabled':''}>${usd(p)}</button></div>`).join('')}
 ${bundle}<div class="sitem wide"><b>Club pack</b><span class="muted small">Takes one set of a golfer's clubs from ${EQL[0]} straight to ${EQL[2]}, two upgrades in one. The clubs stay with him if he's sold.</span>${club}</div></div>${flash()}</section>`;}
 function storePage(){const on=S().store_on;return `<section class="intro"><p class="eyebrow">Pro shop</p><h1>Store</h1><p class="lede">Apparel for your golfers, paid with game cash${on?', plus game cash and club packs paid by card':''}.</p></section>${apparelHTML()}${on?storeHTML():''}`;}
-function booksHTML(){loadBooks();const B=ui.books;
-  const intro=`<section class="intro"><p class="eyebrow">${esc(D.me.name)}</p><h1>Books</h1><p class="lede">Every dollar you've spent on your golfers and every dollar they've brought in, golfer by golfer, with the full ledger underneath.</p></section>`;
-  if(!B)return intro+'<section class="sec"><p class="muted">Loading your books…</p></section>';
-  if(B.err)return intro+`<section class="sec"><p class="hand">Couldn't load the ledger: ${esc(B.err)}</p></section>`;
-  const by={};B.rows.forEach(r=>{(by[r.golfer_id||'none']??=[]).push(r);});
-  const ids=Object.keys(by).filter(k=>k!=='none'&&B.gs[k]);
-  const list=ids.map(id=>({g:B.gs[id],z:bkSum(by[id])})).sort((a,b)=>(b.g.manager_id===D.user.id)-(a.g.manager_id===D.user.id)||b.z.spent-a.z.spent);
-  const all=bkSum(ids.flatMap(id=>by[id])),sel=ui.bkg&&B.gs[ui.bkg]?ui.bkg:null,one=sel?bkSum(by[sel]||[]):null,Z=one||all,g1=sel?B.gs[sel]:null;
-  const tmax=Math.max(1,...BKA.map(([u])=>Z.ta[u]),Z.ta.old);
-  const card=`<section class="sec bk-top">
-  <div class="row bk-h"><h2>${g1?`${flagHTML(g1.country)}${esc(g1.name)}`:'All your golfers'}</h2>${g1?`<span class="muted small">${esc(bkNow(g1))}</span><button class="btn sm" data-act="bkg" data-v="">← All golfers</button>${g1.manager_id===D.user.id?`<button class="btn sm" data-act="golfer" data-v="${g1.id}">His page</button>`:''}`:''}</div>
-  <div class="bk-pl"><div><span>Spent</span><b class="neg">${fmt$(Z.spent)}</b></div><div><span>Brought in</span><b class="pos">${fmt$(Z.earned)}</b></div><div><span>${Z.net>=0?'Profit':'Loss'}</span><b class="${Z.net>=0?'pos':'neg'}">${Z.net>=0?'+':''}${fmt$(Z.net)}</b></div></div>
-  <div class="bk-cols"><div class="bk-box"><h3>Spending</h3><dl>
+function booksHTML(){loadBooks();const B=ui.books,intro='<section class="intro evin"><h1>Books</h1></section>';
+  const per=`<label class="bkf">When<select id="bkP" data-change="bkP">${BKP.map(([k,l])=>`<option value="${k}"${(ui.bkp||'a')===k?' selected':''}>${l}</option>`).join('')}</select></label>`;
+  if(!B)return intro+`<section class="sec bk-top"><div class="bkfs">${per}</div><p class="muted">Adding up your books…</p></section>`;
+  if(B.err)return intro+`<section class="sec"><p class="hand">Couldn't load your books: ${esc(B.err)}</p></section>`;
+  const mine=g=>g.manager_id===D.user.id,sel=ui.bkg&&(B.gs[ui.bkg]||D.golfers.find(g=>g.id===ui.bkg))?ui.bkg:null,g1=sel?B.gs[sel]||D.golfers.find(g=>g.id===sel):null;
+  const nm=(a,b)=>a.name.localeCompare(b.name),all=Object.values(B.gs),grp=(t,l)=>l.length?`<optgroup label="${t}">${l.sort(nm).map(g=>`<option value="${g.id}"${g.id===sel?' selected':''}>${esc(g.name)}</option>`).join('')}</optgroup>`:'';
+  const who=`<label class="bkf">Golfer<select id="bkG" data-change="bkG"><option value="">All golfers</option>${grp('On your roster',all.filter(g=>mine(g)&&!g.retired))}${grp('Your coaches',all.filter(g=>mine(g)&&g.retired))}${grp('No longer yours',all.filter(g=>!mine(g)))}</select></label>`;
+  const Z=bkSum(sel?B.money.filter(m=>m.golfer_id===sel):B.money),ev=sel?B.ev.filter(e=>e.g===sel):B.ev;
+  const tabs=[['e','By event'],...(sel?[]:[['g','By golfer']]),['m','In & out'],['l','Ledger']],t=tabs.some(x=>x[0]===ui.bkt)?ui.bkt:'e';
+  const top=`<section class="sec bk-top"><div class="bkfs">${who}${per}</div>
+  ${g1?`<div class="row bk-h"><h2>${flagHTML(g1.country)}${esc(g1.name)}</h2><span class="muted small">${esc(bkNow(g1))}</span>${mine(g1)?`<button class="btn sm" data-act="golfer" data-v="${g1.id}">His page</button>`:''}</div>`:''}
+  <div class="bk-pl"><div><span>Spent</span><b class="neg">${fmtS(Z.spent)}</b></div><div><span>Brought in</span><b class="pos">${fmtS(Z.earned)}</b></div><div><span>${Z.net>=0?'Profit':'Loss'}</span><b class="${Z.net>=0?'pos':'neg'}">${Z.net>=0?'+':'−'}${fmtS(Math.abs(Z.net))}</b></div></div></section>${pTabs('bkt',t,tabs)}`;
+  return intro+top+(t==='g'?bkGolfers(B):t==='m'?bkMoneyHTML(Z,g1):t==='l'?bkLedger(B,sel):bkEvents(ev,Z,sel));}
+// profit and loss on every kind of event
+function bkEvents(ev,Z,sel){const act=sel?'bkcl':'bkcg',st=bkStakes(ev),season=Z.prize+Z.bonus-ev.reduce((a,e)=>a+e.won,0);
+  const secs=BKC.map(([h,l])=>{const rows=l.map(([c,n])=>({c,n,z:bkEv(ev,c)})).filter(x=>x.z.n||x.z.net||x.z.won),bon=h==='Tour events'&&season?season:0;if(!rows.length&&!bon)return '';
+    const tot=rows.reduce((a,x)=>a+x.z.net,0)+bon;
+    return `<section class="sec bksec"><div class="bksh"><h2>${h}</h2><b class="${tot<0?'neg':'pos'}">${tot>0?'+':''}${fmt$(tot)}</b></div><div class="bkl">${rows.sort((a,b)=>b.z.net-a.z.net).map(x=>bkRow(x.c==='tm'?'bkcl':act,x.c,x.n,x.z)+(x.c==='du'&&st.length>1?st.map(c=>bkRow(act,c,`$${c.slice(2)} entry`,bkEv(ev,c),' sub')).join(''):'')).join('')}${bon?`<div class="bkr flat"><span class="bkn"><b>Season bonuses</b><small>For finishing high in the season standings</small></span><span class="bkv"><b class="pos">+${fmt$(bon)}</b></span></div>`:''}</div></section>`;}).join('');
+  // what he's best and worst at, by the average result, once he has played it a few times
+  let tip='';if(sel){const L=BKC[0][1].map(([c,n])=>({n,z:bkEv(ev,c)})).filter(x=>x.z.n>=3&&x.z.fee>0).map(x=>({...x,r:x.z.net/x.z.fee})).sort((a,b)=>b.r-a.r);
+    const say=x=>`<b>${x.n}</b> (${x.r>=0?'makes':'loses'} ${fmtC(Math.abs(x.r))} per $1 entered)`;
+    if(L.length>1)tip=`<p class="bktip">Best daily special: ${say(L[0])}. Weakest: ${say(L[L.length-1])}.</p>`;}
+  return (secs?tip+secs:'<section class="sec"><p class="muted">No events in this time yet.</p></section>')+`<p class="muted small bknote">Each amount is prizes minus entry fees. “Paid” is how often ${sel?'he':'your golfers'} finished in the money. Tap a row to see ${sel?'every payment behind it':'which golfers do best at it'}.</p>`;}
+const fmtC=v=>v<1?Math.round(v*100)+'¢':'$'+v.toFixed(2);
+// every golfer ranked, overall or on one kind of event
+// after a tap in a long list, bring the tabs back to the top of the screen
+const bkUp=()=>{const t=document.querySelector('.ptabs');if(t&&t.getBoundingClientRect().top<0)t.scrollIntoView();};
+const BKS=[['net','Most profit'],['low','Least profit'],['avg','Best average'],['pd','Paid most often'],['n','Most played']];
+function bkGolfers(B){const c=ui.bkc&&ui.bkc!=='all'&&ui.bkc!=='tm'?ui.bkc:'all',w=ui.bkw||'mine',s0=ui.bks||'net',s=c==='all'&&!['net','low'].includes(s0)?'net':s0,st=bkStakes(B.ev);
+  const evs={},mon={};B.ev.forEach(e=>e.g&&(evs[e.g]??=[]).push(e));B.money.forEach(m=>m.golfer_id&&(mon[m.golfer_id]??=[]).push(m));
+  const opt=(k,l)=>`<option value="${k}"${c===k?' selected':''}>${l}</option>`;
+  let L=Object.values(B.gs).filter(g=>w==='all'||(g.manager_id===D.user.id)===(w==='mine')).map(g=>{const e=bkEv(evs[g.id]||[],c);if(c!=='all')return {g,z:e};const m=bkSum(mon[g.id]||[]);return {g,m,z:{...e,net:m.net}};}).filter(x=>c==='all'?x.m.n:x.z.n||x.z.fee||x.z.won);
+  const F={net:x=>x.z.net,low:x=>-x.z.net,avg:x=>x.z.avg,pd:x=>x.z.hp?x.z.pd/x.z.hp:-1,n:x=>x.z.n}[s];L.sort((a,b)=>F(b)-F(a)||b.z.net-a.z.net||a.g.name.localeCompare(b.g.name));
+  return `<section class="sec bksec"><div class="bkfs"><label class="bkf">Money from<select id="bkC" data-change="bkC">${opt('all','Everything')}${BKC.map(([h,l])=>`<optgroup label="${h}">${l.filter(x=>x[0]!=='tm').map(([k,n])=>opt(k,n)+(k==='du'&&st.length>1?st.map(d=>opt(d,'\u2003$'+d.slice(2)+' entry')).join(''):'')).join('')}</optgroup>`).join('')}</select></label>
+  <label class="bkf">Order<select id="bkS" data-change="bkS">${BKS.filter(x=>c!=='all'||x[0]==='net'||x[0]==='low').map(([k,l])=>`<option value="${k}"${s===k?' selected':''}>${l}</option>`).join('')}</select></label>
+  <label class="bkf">Show<select id="bkW" data-change="bkW">${[['mine','Your golfers'],['gone','No longer yours'],['all','Everyone']].map(([k,l])=>`<option value="${k}"${w===k?' selected':''}>${l}</option>`).join('')}</select></label></div>
+  ${L.length?`<div class="bkl num">${L.map(({g,z,m})=>c==='all'?`<button class="bkr" data-act="bkg" data-v="${g.id}"><span class="bkn"><b>${flagHTML(g.country)}${esc(g.name)}</b><small>Spent ${fmtS(m.spent)} · brought in ${fmtS(m.earned)}</small></span><span class="bkv"><b class="${m.net<0?'neg':m.net>0?'pos':''}">${m.net>0?'+':''}${fmt$(m.net)}</b><small>${esc(bkNow(g))}</small></span></button>`:bkRow('bkg',g.id,flagHTML(g.country)+esc(g.name),z)).join('')}</div>`:`<p class="muted">Nobody has ${c==='all'?'any money in or out':`played ${/^du/.test(c)?'a '+bkCn(c):'one of these'}`} in this time.</p>`}
+  <p class="muted small bknote">${c==='all'?'Everything: buying, training, clubs, caddies and entries against prizes, bonuses, NIL deals and sales.':'Prizes minus entry fees on these events only.'} Tap a golfer for his own books.</p></section>`;}
+const fmtS=v=>v>=1e6?'$'+(v/1e6).toFixed(v>=1e7?1:2).replace(/\.?0+$/,'')+'M':v>=1e3?'$'+Math.round(v/1e3)+'K':fmt$(v);
+function bkMoneyHTML(Z,g1){const tmax=Math.max(1,...BKA.map(([u])=>Z.ta[u]),Z.ta.old);
+  return `<section class="sec bksec"><div class="bk-cols"><div class="bk-box"><h3>Spending</h3><dl>
    <dt>${g1?'Bought him':'Buying golfers'}</dt><dd>${bkMoney(Z.buy)}</dd><dt>Training (lessons)</dt><dd>${bkMoney(Z.train)}</dd><dt>Clubs</dt><dd>${bkMoney(Z.clubs)}</dd><dt>Caddies</dt><dd>${bkMoney(Z.caddy)}</dd><dt>Entry fees</dt><dd>${bkMoney(Z.entry)}</dd><dt class="tot">Total</dt><dd class="tot">${bkMoney(Z.spent)}</dd></dl></div>
    <div class="bk-box"><h3>Income</h3><dl><dt>Prize money</dt><dd>${bkMoney(Z.prize)}</dd><dt>Bonuses</dt><dd>${bkMoney(Z.bonus)}</dd><dt>NIL deals</dt><dd>${bkMoney(Z.nil)}</dd>${Z.coach?`<dt>Coaching fees</dt><dd>${bkMoney(Z.coach)}</dd>`:''}<dt>${g1?'Sold him':'Selling golfers'}</dt><dd>${bkMoney(Z.sold)}</dd><dt class="tot">Total</dt><dd class="tot">${bkMoney(Z.earned)}</dd></dl></div>
-   <div class="bk-box"><h3>Training by area</h3><div class="bk-bars">${BKA.map(([u,l])=>`<span>${l}</span><span class="track"><i style="width:${Z.ta[u]/tmax*100}%"></i></span><b>${fmt$(Z.ta[u])}</b>`).join('')}${Z.ta.old?`<span class="muted">Before Dec 3</span><span class="track"><i class="old" style="width:${Z.ta.old/tmax*100}%"></i></span><b>${fmt$(Z.ta.old)}</b>`:''}</div><p class="muted small">Lessons are tagged by area from Dec 3 on. Older lessons weren't, so they sit in their own line.</p></div></div></section>`;
-  const tbl=sel?'':`<section class="sec"><h2>Golfer by golfer</h2><p class="muted small">Tap a golfer for his own books and ledger. Golfers you've sold stay on the list: what they cost and earned while they were yours.</p><div class="scroll"><table class="tbl bk-tbl"><thead><tr><th>Golfer</th><th class="num">Bought</th><th class="num">Training</th><th class="num">Clubs</th><th class="num">Caddy</th><th class="num">Entries</th><th class="num">Brought in</th><th class="num">Sold</th><th class="num">Net</th></tr></thead><tbody>${list.map(({g,z})=>`<tr class="${g.manager_id===D.user.id?'':'gone'}"><td><button class="linkbtn" data-act="bkg" data-v="${g.id}">${flagHTML(g.country)}${esc(g.name)}</button><small class="age">${esc(bkNow(g))}</small></td><td class="num">${bkMoney(z.buy)}</td><td class="num">${bkMoney(z.train)}</td><td class="num">${bkMoney(z.clubs)}</td><td class="num">${bkMoney(z.caddy)}</td><td class="num">${bkMoney(z.entry)}</td><td class="num">${bkMoney(z.prize+z.bonus+z.nil+z.coach)}</td><td class="num">${bkMoney(z.sold)}</td><td class="num"><b>${bkMoney(z.net,true)}</b></td></tr>`).join('')}</tbody><tfoot><tr><td><b>All golfers</b></td><td class="num">${bkMoney(all.buy)}</td><td class="num">${bkMoney(all.train)}</td><td class="num">${bkMoney(all.clubs)}</td><td class="num">${bkMoney(all.caddy)}</td><td class="num">${bkMoney(all.entry)}</td><td class="num">${bkMoney(all.prize+all.bonus+all.nil+all.coach)}</td><td class="num">${bkMoney(all.sold)}</td><td class="num"><b>${bkMoney(all.net,true)}</b></td></tr></tfoot></table></div>
-  ${by.none?(()=>{const n=bkSum(by.none),team=by.none.filter(r=>r.kind==='entry'||r.kind==='prize').reduce((a,r)=>a+r.amount,0),rest=by.none.reduce((a,r)=>a+r.amount,0)-team;return `<p class="muted small">Not tied to one golfer: team events ${bkMoney(team,true)}${rest?`, refunds and commissioner changes ${bkMoney(rest,true)}`:''}. These are in the ledger below but not in the golfer totals.</p>`;})():''}</section>`;
-  const k=ui.bkk||'all',L=(sel?by[sel]||[]:B.rows).filter(r=>k==='all'||bkKind(r)===k),lim=ui.bklim||100;
-  const ledger=`<section class="sec"><h2>Ledger${g1?` · ${esc(g1.name)}`:''}</h2><div class="row" style="justify-content:flex-start;flex-wrap:wrap">${BKK.map(([v,l])=>`<button class="btn sm${k===v?' on':''}" data-act="bkk" data-v="${v}">${l}</button>`).join('')}</div>
-  ${L.length?`<div class="scroll tall"><table class="tbl bk-led"><thead><tr><th>When</th>${sel?'':'<th>Golfer</th>'}<th>What</th><th>Details</th><th class="num">Amount</th></tr></thead><tbody>${L.slice(0,lim).map(r=>{const g=r.golfer_id&&B.gs[r.golfer_id];return `<tr><td class="small nowrap">${new Date(r.at).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/New_York'})}</td>${sel?'':`<td class="small">${g?`<button class="linkbtn" data-act="bkg" data-v="${g.id}">${esc(g.name)}</button>`:'<span class="muted">–</span>'}</td>`}<td class="small">${esc(bkLabel(r))}</td><td class="small">${esc(r.note||'')}</td><td class="num">${bkMoney(r.amount,true)}</td></tr>`;}).join('')}</tbody></table></div>
-  <p class="muted small">${L.length>lim?`Showing the latest ${lim} of ${L.length}. <button class="linkbtn" data-act="bkmore">Show more</button>`:`${L.length} line${L.length===1?'':'s'}.`} Total ${bkMoney(L.reduce((a,r)=>a+r.amount,0),true)}.</p>`:'<p class="muted">Nothing here yet.</p>'}</section>`;
-  return intro+card+tbl+ledger;}
+   <div class="bk-box"><h3>Training by area</h3><div class="bk-bars">${BKA.map(([u,l])=>`<span>${l}</span><span class="track"><i style="width:${Z.ta[u]/tmax*100}%"></i></span><b>${fmt$(Z.ta[u])}</b>`).join('')}${Z.ta.old?`<span class="muted">Before Dec 3</span><span class="track"><i class="old" style="width:${Z.ta.old/tmax*100}%"></i></span><b>${fmt$(Z.ta.old)}</b>`:''}</div>${Z.ta.old?`<p class="muted small">Lessons before Dec 3 weren't tagged by area, so they sit in their own line.</p>`:''}</div></div>
+  ${Z.other?`<p class="muted small bknote">Not counted above: ${bkMoney(Z.other,true)} from the Store, apparel, name changes and commissioner changes.</p>`:''}</section>`;}
+function bkLedger(B,sel){const k=ui.bkk||'all',c=ui.bkc||'all';loadLed();const L=ui.bkLed&&ui.bkLed.k===bkLedKey()?ui.bkLed:null,st=bkStakes(B.ev),opt=(v,l)=>`<option value="${v}"${c===v?' selected':''}>${l}</option>`;
+  const body=!L||L.n==null?`<p class="${L&&L.err?'hand':'muted'}">${L&&L.err?esc(L.err):'Loading…'}</p>`:!L.n?'<p class="muted">Nothing here with these filters.</p>':`<p class="bktot">${L.n.toLocaleString()} payment${L.n===1?'':'s'}, ${bkMoney(L.sum,true)} in all</p><div class="bkl led">${L.rows.map(r=>`<div class="bkr flat"><span class="bkn"><b>${esc(bkLabel(r))}</b><small>${esc(r.note||'')}</small></span><span class="bkv"><b class="${r.amount<0?'neg':r.amount>0?'pos':''}">${r.amount>0?'+':''}${fmt$(r.amount)}</b><small>${new Date(r.at).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/New_York'})}</small></span></div>`).join('')}</div>${L.rows.length<L.n?`<button class="btn sm" data-act="bkmore"${L.busy?' disabled':''}>${L.busy?'Loading…':'Show 50 more'}</button>`:''}`;
+  return `<section class="sec bksec"><div class="bkfs"><label class="bkf">Type<select id="bkK" data-change="bkK">${BKK.map(([v,l])=>`<option value="${v}"${k===v?' selected':''}>${l}</option>`).join('')}</select></label><label class="bkf">Event<select id="bkC" data-change="bkC">${opt('all','Any')}${BKC.map(([h,l])=>`<optgroup label="${h}">${l.map(([v,n])=>opt(v,n)+(v==='du'&&st.length>1?st.map(d=>opt(d,'\u2003$'+d.slice(2)+' entry')).join(''):'')).join('')}</optgroup>`).join('')}</select></label></div>${body}</section>`;}
 /* ---------- your results: every finished event your golfers played, at a glance ---------- */
 async function loadRes(force){if(ui.resL||(!force&&ui.res&&Date.now()-ui.res.at<45000))return;ui.resL=true;
   const {data,error}=await SB.rpc('my_results',{since:new Date(Date.now()-36*36e5).toISOString()});ui.resL=false;
@@ -3100,9 +3143,11 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   if(a==='annPost'){const n=document.getElementById('annText');return act('adminAnnounce',{text:n?n.value:''});}
   if(a==='annClear')return act('adminAnnounce',{text:''});
   if(a==='resMore'){ui.resN=(ui.resN||10)+10;return keepScroll(render);}
-  if(a==='bkg'){ui.bkg=v||null;ui.bkk='all';ui.bklim=100;if(ui.view!=='books'){ui.view='books';loadBooks(true);}render();window.scrollTo(0,0);return;}
-  if(a==='bkk'){ui.bkk=v;ui.bklim=100;return render();}
-  if(a==='bkmore'){ui.bklim=(ui.bklim||100)+200;return render();}
+  if(a==='bkg'){ui.bkg=v||null;ui.bkk=ui.bkc='all';ui.bkt='e';if(ui.view!=='books'){ui.view='books';loadBooks(true);}render();window.scrollTo(0,0);return;}
+  if(a==='bkt'){ui.bkt=v;if(v==='l')ui.bkk='all';if(v==='l'||v==='g')ui.bkc='all';return keepScroll(render);}
+  if(a==='bkcg'){ui.bkt='g';ui.bkc=v;render();return bkUp();}
+  if(a==='bkcl'){ui.bkt='l';ui.bkk='all';ui.bkc=v;render();return bkUp();}
+  if(a==='bkmore'){loadLed(true);return keepScroll(render);}
   if(a==='sseason'){ui.sseason=+v;ui.stand=null;ui.wr=false;return render();}
   if(a==='wr'){ui.wr=v==='1';if(ui.wr)loadWR(true);render();return window.scrollTo(0,0);}
   if(a==='wrGo'){ui.wr=true;return go('standings');}
@@ -3161,7 +3206,8 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   if(a==='atest')return act('adminTest',{tour:val('tTour'),mins:+val('tMin')},()=>{ui.msg='Test event created. It appears on the Events page.';});
   if(a==='alog')return act('adminLog',{},r=>{ui.log=r.log;});
 });
-document.addEventListener('change',ev=>{const n=ev.target,c=n.dataset&&n.dataset.change;if(['evT','resF','nf'].includes(c)){ui[c]=n.value;ui.nLim=15;n.blur();return keepScroll(render);}
+document.addEventListener('change',ev=>{const n=ev.target,c=n.dataset&&n.dataset.change;if(['bkP','bkG','bkC','bkS','bkW','bkK'].includes(c)){const f=n.value;n.blur();if(c==='bkG'){ui.bkg=f||null;if(ui.bkt==='g'&&f)ui.bkt='e';}else ui[{bkP:'bkp',bkC:'bkc',bkS:'bks',bkW:'bkw',bkK:'bkk'}[c]]=f;return keepScroll(render);}
+  if(['evT','resF','nf'].includes(c)){ui[c]=n.value;ui.nLim=15;n.blur();return keepScroll(render);}
   if(n.id==='gname'||n.id==='gcountry'||n.id==='gcollege')keepPros();
   if(!c)return;const g=G();
   if(c==='st18'){ui.st18=n.checked;return;}
@@ -3213,7 +3259,7 @@ const TIPS={scout:'Scouting shows you a junior. Like him? Sign him. Not sure? Sc
  golfer:'This is your golfer\u2019s page: his ratings, clubs and training. Pick an area under Today on the range to give him a session. A coach makes each session count for more.',
  events:'Pick an event that fits his tour and tap Enter. Fees come out of your bank; prize money goes back in. You can watch live while he plays.',
  market:'Everything here is for sale. Tap a golfer\u2019s name for his full ratings, or tap Make offer to haggle.',
- books:'Your money in and out, newest first. Prize money, fees and lessons all show up here.',
+ books:'Your profit and loss. By event shows which kinds of event make you money; By golfer ranks your golfers, overall or on one kind of event.',
  stable:'This is your roster. Tap a golfer\u2019s name to train him, or follow the Getting started steps above.'};
 function tutHTML(){if(!tutOn())return '';const st=tutSteps(),n=st.filter(x=>x.done).length,nx=st.find(x=>!x.done),open=ui.tutOpen;
   const tip=TIPS[ui.view]&&nx?`<p class="tuttip"><b>Tip:</b> ${TIPS[ui.view]}</p>`:'';
