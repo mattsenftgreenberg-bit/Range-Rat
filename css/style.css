@@ -893,3 +893,22 @@ b.neg{color:var(--bad)}
 .rgnav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
 .cupover{margin-top:16px}.cupover tbody td:nth-child(2){white-space:normal;overflow:visible;line-height:1.2}.cupover td .flag{margin-right:.35em}
 .nchamp td:first-child{white-space:nowrap}
+
+/* the college leaderboard: one board, three tabs */
+.cbtabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--board-line);border-radius:6px;overflow:hidden}
+.cbtabs button{background:none;border:0;border-left:1px solid var(--board-line);color:inherit;font-family:var(--display);font-size:.95rem;letter-spacing:.04em;text-transform:uppercase;padding:11px 4px;cursor:pointer}
+.cbtabs button:first-child{border-left:0}.cbtabs button[aria-pressed=true]{background:var(--board-ink);color:var(--board);font-weight:700}
+.cbnote{margin:4px 2px 0;font-size:.88rem;opacity:.8}
+.cboard .row{justify-content:flex-start;gap:8px;flex-wrap:wrap}.cboard .row h2{flex:1}
+.cboard .cbs{display:block;font-size:.72em;opacity:.75;text-transform:none;letter-spacing:.02em}
+.cboard .tdet .muted{color:inherit;opacity:.75}
+.board.cboard tr.gap td{padding:4px 0;letter-spacing:.3em}
+.cbmine{display:grid;gap:10px;margin-top:4px}@media (min-width:760px){.cbmine{grid-template-columns:1fr 1fr}}
+.cbmine article{border:1px solid var(--board-line);border-radius:6px;padding:10px 12px}
+.cbmine header{display:flex;align-items:center;gap:6px;font-family:var(--display);font-size:1.1rem}.cbmine header b{flex:1;min-width:0;overflow-wrap:anywhere}
+.cbmine header .btn{align-self:center;margin:0}
+.cbtwo{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}.cbtwo>div+div{border-left:1px solid var(--board-line);padding-left:12px}
+.cbtwo small,.cbtwo em{display:block;font-size:.8rem;opacity:.8;font-style:normal;line-height:1.3}
+.cbtwo b,.cbtwo span{font-family:var(--display);font-size:1.45rem;line-height:1.25}.cbtwo span{margin-left:.5em;opacity:.9}.cbtwo span.under{opacity:1;color:var(--board-under)}
+.cboard td.nm,.cboard .tname{text-transform:none;letter-spacing:0}.cboard .cbs .btn,.cboard td.nm .btn.xs{margin-top:2px}
+@media (max-width:420px){.cbtabs button{font-size:.84rem;letter-spacing:0;padding:12px 2px;white-space:nowrap}.cboard .tname{padding:3px 0}}
