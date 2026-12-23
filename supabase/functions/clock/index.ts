@@ -140,15 +140,15 @@ async function ensureWorld(s: any, done: string[]) {
 }
 
 // ---------- the calendar ----------
-// courses 0-2 are the everyday ones; the last course (Crown Point) is kept for the majors
-const BASE_COURSES = 3, MAJOR_CI = 3;
-// every tour's major: Wednesday night, on Crown Point, with a bigger purse and more points
+// courses 0-2 are the everyday ones; each major has a course of its own (MAJOR_AT in the engine)
+const BASE_COURSES = 3;
+// every tour's major: Wednesday night, on its own course, with a bigger purse and more points
 // The four majors (Premier Tour only, one each Wednesday, in turn by season): a golfer's wins are kept under these names
 export const MAJORS = ['The Crown Jewel', 'The National Open', 'The Links Championship', "The Players' Cup"];
 const majorName = (season: number) => MAJORS[((season - 2) % 4 + 4) % 4]; // in turn from season 2 (the old Premier Tour Signature events were renamed to match)
 function majorOf(tour: string, season: number) {
   const T = E.TOURS[tour], mult = 2;
-  return { name: majorName(season), ci: MAJOR_CI, type: 'Major', purse: Math.round(T.purse * mult / 1000) * 1000, fee: Math.round(T.fee * Math.pow(mult, 1.3) / 50) * 50, pm: 1.4 };
+  return { name: majorName(season), ci: (E.MAJOR_AT as any)[majorName(season)] ?? 3, type: 'Major', purse: Math.round(T.purse * mult / 1000) * 1000, fee: Math.round(T.fee * Math.pow(mult, 1.3) / 50) * 50, pm: 1.4 };
 }
 // One event per tour every night of the season (weeknights only if `weekends` is off), 6 to 10pm New York time.
 // Fills any night a tour has no event yet, so it also tops up a season already under way. The last night is the Finale.

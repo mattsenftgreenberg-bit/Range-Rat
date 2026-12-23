@@ -40,7 +40,7 @@ export const DEFAULTS: Record<string, any> = {
   // college golf by school: the team purse, as a share of the individual one
   col_team_pct: 0.5,
   // the World Team Cup, Saturdays on the Premier Tour
-  cup_on: true, cup_purse: 4000000,
+  cup_on: true, cup_purse: 4000000, cup_bonus: 2000000,
   dx_fee_jr: 1000, dx_fee_col: 2000, dx_fee_p3: 3000, dx_fee_p2: 5000, dx_fee_p1: 10000, dx_fee_c2: 3000, dx_fee_c1: 5000,
   mp_hole_mult: 1.9, tm_on: true, tm_fee_jr: 1000, tm_fee_col: 2000, tm_fee_p3: 4000, tm_fee_c2: 5000, tm_fee_p2: 8000, tm_fee_c1: 12000, tm_fee_p1: 20000, tm_hole_mult: 4.5, tm_size: 2,
   mp_on: true, mp_fee_jr: 250, mp_fee_col: 500, mp_fee_p3: 1000, mp_fee_c2: 1250, mp_fee_p2: 2000, mp_fee_c1: 3000, mp_fee_p1: 5000, mp_base: 0,

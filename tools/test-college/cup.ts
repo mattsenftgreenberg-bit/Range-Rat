@@ -28,5 +28,6 @@ for (const c of DB.cup_champs) { const L = E.cupLeg(c.season), legs = DB.cup_leg
   const a = new Set(legs.flatMap((l) => l.teams.filter((t: any) => t.k === 'US1').flatMap((t: any) => t.ids))), b = legs.flatMap((l) => l.teams.filter((t: any) => t.k === 'US2').flatMap((t: any) => t.ids)); warn(!b.some((i) => a.has(i)), 'both USA teams');
   warn(c.golfers.every((g: any) => (DB.golfers.find((x) => x.id === g.id).stats.wcw || []).some((w: any) => w.s === c.season)), 'title on record');
   console.log(`Cup ${L.from}-${L.to}: ${c.name} ${c.pts}, then ${c.runner}; event winners ${legs.map((l) => l.teams.find((t: any) => t.pos === 1).n).join(', ')}; ${c.golfers.length} golfers`); }
+{ const L = DB.ledger.filter((l: any) => /winners' bonus/.test(l.note)), want = DB.cup_champs.reduce((n: number, c: any) => n + c.golfers.filter((g: any) => DB.golfers.find((x) => x.id === g.id).manager_id).length, 0); warn(L.length === want, 'bonuses paid ' + L.length + ' of ' + want); for (const c of DB.cup_champs) for (const l of L) warn(l.amt > 0 && l.amt <= 5e5, 'bonus size'); console.log('bonuses', L.slice(0, 3).map((l: any) => l.amt + " " + l.note)); }
 warn(DB.cup_champs.length === 4, 'one champion per Cup ' + DB.cup_champs.length);
 console.log(DB.managers.flatMap((m) => m.news.map((n: any) => n.t)).filter((t: string) => /champions|event \d/.test(t)).slice(0, 4));

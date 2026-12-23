@@ -42,7 +42,7 @@ const TOURS={
 const isCol=t=>!!t&&t.slice(0,3)==='col',TORDER=['col0','col1','col2','p3','p2','p1','c2','c1'];
 const UP={p3:'p2',p2:'p1',c2:'c1'},DOWN={p1:'p2',p2:'p3',c1:'c2'};
 const CLASS=['Freshman','Sophomore','Junior','Senior'];
-const WEEKS=8,FIT=['m','l','s','x','m'];
+const WEEKS=8,FIT=['m','l','s','x','m','l','x','m','s'];
 const EVN=[['Cypress Slough Classic','Blackwater Championship','Slough Summer Open'],['Longleaf Open','Ridge Runner Classic','Longleaf Championship'],['Kettle Hollow Invitational','Sandpit Shootout','The Hollow Cup'],['Crown Point Major','Crown Point Major','Crown Point Major'],['Par 3 Challenge','Par 3 Challenge','Par 3 Challenge']];
 const CALS={};
 /* Each tour's season: eight events with different purses, entry fees, points and courses. Fixed per tour and season. */
@@ -129,20 +129,44 @@ function buildHole(rng,sp,c){
   for(let i=0;i<260;i++){const p=[h.box[0]+rng()*(h.box[2]-h.box[0]),h.box[1]+rng()*(h.box[3]-h.box[1])];if(project(h,p).d>h.tree+4&&!h.water.some(w=>inEll(w,p)))h.trees.push([p[0],p[1],3+rng()*3]);}
   return h;
 }
+/* A hole laid out by hand (the majors' courses): everything stands exactly where the plan says. Distances in yards.
+   b  where the hole turns: [fraction of its length, new heading in degrees, right is +]
+   w  water: [how far along, how far right (+) or left (-) of the middle, half-width across, half-length along]; 'sea' as a fifth entry for open sea
+   s  bunkers: [how far along, right or left, radius]     g  bunkers round the green: [clock position (12 is past it, 6 short), radius]
+   lt single trees: [along, right or left, size]          isl an island green: the ground's radius    fw, gr, tree  this hole's own widths */
+function madeHole(rng,sp,c){
+  const par=sp.par,len=sp.len,pts=[[0,0]];let a=0,s0=0;
+  for(const [f,deg] of [...(sp.b||[]),[1,0]]){const s1=len*f,q=pts[pts.length-1];pts.push([q[0]+Math.sin(a)*(s1-s0),q[1]+Math.cos(a)*(s1-s0)]);s0=s1;a=deg*Math.PI/180;}
+  const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+dist(pts[i-1],pts[i]));
+  const h={par,len,pts,cum,gr:sp.gr||c.gr,fw:sp.fw||(par===3?9:c.fw),tree:sp.tree||c.tree,sand:[],water:[],trees:[]};if(c.wild)h.wild=true;if(sp.isl)h.isl=sp.isl;
+  h.green=pts[pts.length-1];const pa=rng()*6.283,prad=(.2+rng()*.4)*h.gr;h.pin=[h.green[0]+Math.cos(pa)*prad,h.green[1]+Math.sin(pa)*prad];
+  h.fs0=par===3?len-h.gr-32:Math.min(170,len*.42);h.fs1=len-h.gr-9;
+  const off=(s,o)=>{const q=pointAt(h,Math.min(s,len)),x=Math.max(0,s-len);return{p:[q.p[0]+q.d[0]*x+q.d[1]*o,q.p[1]+q.d[1]*x-q.d[0]*o],d:q.d};};
+  for(const [s,o,rx,ry,sea] of sp.w||[]){const q=off(s,o);h.water.push({x:q.p[0],y:q.p[1],rx,ry,d:q.d,rot:Math.atan2(q.d[0],q.d[1]),...(sea?{sea:true}:{})});}
+  for(const [s,o,rr] of sp.s||[]){const q=off(s,o);h.sand.push({x:q.p[0],y:q.p[1],r:rr});}
+  const e=pointAt(h,len).d;for(const [ck,rr] of sp.g||[]){const t=ck/12*2*Math.PI,dd=h.gr+rr+1,f=Math.cos(t)*dd,o=Math.sin(t)*dd;h.sand.push({x:h.green[0]+e[0]*f+e[1]*o,y:h.green[1]+e[1]*f-e[0]*o,r:rr});}
+  h.sand=h.sand.filter(b=>!wetAt(h,[b.x,b.y]));
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const p of pts){x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);}
+  const pad=h.tree+22;h.box=[x0-pad,y0-pad*.6,x1+pad,y1+pad];
+  if(!c.wild)for(let i=0;i<260;i++){const p=[h.box[0]+rng()*(h.box[2]-h.box[0]),h.box[1]+rng()*(h.box[3]-h.box[1])];if(project(h,p).d>h.tree+4&&!wetAt(h,p))h.trees.push([p[0],p[1],3+rng()*3]);}
+  for(const [s,o,z] of sp.lt||[]){const q=off(s,o);h.trees.push([q.p[0],q.p[1],z||5]);}
+  return h;
+}
+const wetAt=(h,p)=>!(h.isl&&dist(p,h.green)<=h.isl)&&h.water.some(w=>inEll(w,p));
 function pointAt(h,s){const P=h.pts,C=h.cum;let i=0;if(s>=C[C.length-1])i=P.length-2;else if(s>0)while(C[i+1]<s)i++;
   const a=P[i],b=P[i+1],L=C[i+1]-C[i],d=[(b[0]-a[0])/L,(b[1]-a[1])/L],t=s-C[i];return{p:[a[0]+d[0]*t,a[1]+d[1]*t],d};}
 function project(h,p){let bd=1e9,bs=0;const P=h.pts,C=h.cum;for(let i=0;i<P.length-1;i++){const a=P[i],b=P[i+1],L=C[i+1]-C[i];
   const t=clamp(((p[0]-a[0])*(b[0]-a[0])+(p[1]-a[1])*(b[1]-a[1]))/(L*L),0,1),d=dist(p,[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);if(d<bd){bd=d;bs=C[i]+t*L;}}return{d:bd,s:bs};}
 function inEll(w,p){const rx=p[0]-w.x,ry=p[1]-w.y,al=rx*w.d[0]+ry*w.d[1],la=rx*w.d[1]-ry*w.d[0];return (la*la)/(w.rx*w.rx)+(al*al)/(w.ry*w.ry)<=1;}
 function lieAt(h,p){
-  for(const w of h.water)if(inEll(w,p))return'water';
+  if(h.water.length&&wetAt(h,p))return'water';
   const dg=dist(p,h.green);if(dg<=h.gr)return'green';
   for(const b of h.sand)if(Math.hypot(p[0]-b.x,p[1]-b.y)<=b.r)return'sand';
   if(dg<=h.gr+3)return'fringe';
   const pr=project(h,p);
   if(pr.s<10&&pr.d<6)return'tee';
   if(pr.s>=h.fs0&&pr.s<=h.fs1&&pr.d<=h.fw)return'fairway';
-  if(pr.d>h.tree&&dg>h.tree)return'trees';
+  if(pr.d>h.tree&&dg>h.tree)return h.wild?'fescue':'trees';
   return'rough';
 }
 const COURSE_SPECS=[
@@ -161,12 +185,28 @@ const COURSE_SPECS=[
    {par:4,len:425,dog:.5,water:'right',fs:1,gs:2},{par:3,len:230,water:'left',gs:2},{par:5,len:600,dog:-.3,dog2:-.4,fs:2,gs:2},{par:4,len:390,dog:.7,gs:3,fs:1},{par:4,len:470,dog:-.2,water:'pond',fs:1,gs:2},{par:3,len:160,water:'carry',gs:3},{par:5,len:530,dog:.4,water:'front',fs:2,gs:2},{par:4,len:345,dog:-.9,water:'front',gs:3,fs:1},{par:4,len:475,dog:.3,water:'left',fs:2,gs:2}]},
  /* the Par 3 Challenge course (online): eighteen par 3s, used only for Thursday's Par 3 Challenge */
  {name:'Gull Rock',seed:3303,tree:30,fw:9,gr:10,blurb:'Eighteen par 3s on the cliffs: water, sand and small greens. Every swing is an iron into the green, and an ace is always on.',rewards:'Irons',
-  holes:[{par:3,len:165,water:'carry',gs:2,dog:0},{par:3,len:140,gs:3,dog:.4},{par:3,len:205,water:'left',gs:2,dog:-.4},{par:3,len:125,water:'front',gs:3,dog:.2},{par:3,len:185,gs:2,dog:-.2},{par:3,len:230,water:'right',gs:2,dog:0},{par:3,len:150,water:'carry',gs:3,dog:.4},{par:3,len:115,gs:4,dog:-.4},{par:3,len:195,water:'pond',gs:2,dog:.2},{par:3,len:175,water:'front',gs:2,dog:-.2},{par:3,len:135,water:'left',gs:3,dog:0},{par:3,len:215,gs:2,dog:.4},{par:3,len:160,water:'carry',gs:2,dog:-.4},{par:3,len:120,water:'front',gs:4,dog:.2},{par:3,len:200,water:'right',gs:2,dog:-.2},{par:3,len:145,gs:3,dog:0},{par:3,len:235,water:'carry',gs:2,dog:.4},{par:3,len:170,water:'front',gs:3,dog:-.4}]}
+  holes:[{par:3,len:165,water:'carry',gs:2,dog:0},{par:3,len:140,gs:3,dog:.4},{par:3,len:205,water:'left',gs:2,dog:-.4},{par:3,len:125,water:'front',gs:3,dog:.2},{par:3,len:185,gs:2,dog:-.2},{par:3,len:230,water:'right',gs:2,dog:0},{par:3,len:150,water:'carry',gs:3,dog:.4},{par:3,len:115,gs:4,dog:-.4},{par:3,len:195,water:'pond',gs:2,dog:.2},{par:3,len:175,water:'front',gs:2,dog:-.2},{par:3,len:135,water:'left',gs:3,dog:0},{par:3,len:215,gs:2,dog:.4},{par:3,len:160,water:'carry',gs:2,dog:-.4},{par:3,len:120,water:'front',gs:4,dog:.2},{par:3,len:200,water:'right',gs:2,dog:-.2},{par:3,len:145,gs:3,dog:0},{par:3,len:235,water:'carry',gs:2,dog:.4},{par:3,len:170,water:'front',gs:3,dog:-.4}]},
+ /* the four majors' own courses (online), laid out by hand; see madeHole for how to read them. The order is fixed: events keep the number */
+ {name:'Peconic Hills',made:1,look:'dunes',wild:1,seed:1891,tree:29,fw:16,gr:9.5,gust:[9,16],blurb:'Open, windswept hills near the ocean. Generous fairways, waist-high golden grass past the rough, and small firm greens that shrug off anything less than a perfect iron.',rewards:'Long game',
+  holes:[{par:4,len:399,b:[[.55,16]],s:[[262,20,8],[282,23,8],[248,-22,7]],g:[[4,6],[8,6]]},{par:3,len:252,g:[[4,7],[5.2,6],[8,7],[9.4,6]]},{par:4,len:500,b:[[.6,-5]],s:[[298,-21,8],[328,21,8]],g:[[7.6,7],[4,6]]},{par:4,len:475,b:[[.55,9]],s:[[278,19,8],[298,22,7],[384,-18,7]],g:[[8,6],[3.6,6]]},{par:5,len:589,b:[[.45,6],[.7,-5]],s:[[300,21,9],[334,-20,8],[466,18,8],[492,-17,7]],g:[[5,6],[7,6],[2,5]]},{par:4,len:491,b:[[.58,12]],w:[[392,27,15,19]],s:[[264,-20,8],[290,21,8]],g:[[8,6],[4,6]]},{par:3,len:189,g:[[7.3,8],[8.7,7],[4.2,6],[2.8,6]]},{par:4,len:439,b:[[.55,-7]],s:[[274,-19,7],[294,20,8],[312,22,7]],g:[[5,6],[9,6]]},{par:4,len:485,b:[[.55,-14]],s:[[300,-20,8]],g:[[5.4,7],[6.9,7],[3.6,6]]},
+   {par:4,len:415,s:[[256,19,7]],g:[[9,6],[3,6]]},{par:3,len:159,gr:8.5,g:[[3.6,6],[5,6],[7.4,6],[9,5]]},{par:4,len:469,b:[[.5,5]],s:[[288,-20,8],[306,20,8]],g:[[4,6],[8.5,6]]},{par:4,len:374,b:[[.6,-5]],s:[[264,-19,7],[284,19,7]],g:[[5,6],[7.5,6]]},{par:4,len:519,b:[[.5,10]],s:[[300,21,8],[320,-20,8]],g:[[4,6],[8,6]]},{par:4,len:409,b:[[.55,8]],s:[[268,19,8],[285,22,8],[301,20,7]],g:[[4.6,6],[6,6],[7.4,6],[9.2,5]]},{par:5,len:616,b:[[.4,-8],[.68,6]],s:[[300,-20,8],[330,19,8],[440,-18,8],[460,17,7],[524,16,7]],g:[[5,6],[6.8,6],[8.6,6],[3.4,5]]},{par:3,len:180,g:[[6.6,6],[8,6],[9.4,6],[3.8,6]]},{par:4,len:485,b:[[.52,-15]],s:[[288,-20,8],[310,19,8]],g:[[4,7],[7.4,6],[9,6]]}]},
+ {name:'Ballymorrin Links',made:1,look:'links',wild:1,seed:1862,tree:31,fw:15,gr:12,gust:[11,18],blurb:'A true seaside links on the Irish coast: tumbling dunes, deep little pot bunkers, hardly a tree, and the wind straight off the Atlantic.',rewards:'Nerve and wind play',
+  holes:[{par:4,len:420,b:[[.6,6]],s:[[255,-14,4],[268,13,4],[330,-15,4]],g:[[5,4],[7,4],[9,4]]},{par:5,len:530,b:[[.5,-10],[.75,4]],s:[[262,15,4],[278,17,4],[300,-14,4],[430,12,4],[446,-13,4]],g:[[4,4],[8,4]]},{par:3,len:175,g:[[4,4],[5.4,4],[6.6,4],[8,4]]},{par:4,len:445,b:[[.55,-9]],s:[[270,-15,4],[288,-17,4],[300,14,4]],g:[[5,4],[8,4],[9.5,4]]},{par:4,len:390,b:[[.6,8]],w:[[195,-352,300,900,'sea']],s:[[240,13,4],[262,15,4]],g:[[3,4],[4.5,4],[7,4]]},{par:4,len:485,b:[[.6,5]],w:[[240,-352,300,900,'sea']],s:[[285,14,4],[305,16,4],[400,-13,4]],g:[[5,4],[7.5,4]]},{par:3,len:155,gr:10,w:[[78,-338,300,900,'sea']],g:[[2.5,4],[4,4],[5.5,4],[7,4]]},{par:5,len:555,b:[[.45,12],[.72,3]],s:[[265,-14,4],[285,15,4],[420,-13,4],[440,14,4],[470,-14,4]],g:[[5,4],[7,4],[3,4]]},{par:4,len:430,b:[[.6,-8]],w:[[360,0,60,3.5]],s:[[265,14,4],[285,-14,4]],g:[[4,4],[8,4]]},
+   {par:4,len:405,b:[[.55,10]],s:[[245,15,4],[262,-14,4],[330,13,4]],g:[[5,4],[6.5,4],[9,4]]},{par:4,len:465,s:[[275,-14,4],[292,14,4],[390,12,4]],g:[[4.5,4],[7.5,4]]},{par:3,len:190,g:[[3.5,4],[5,4],[7,4],[8.5,4],[12,4]]},{par:5,len:520,b:[[.5,-12],[.7,-20]],s:[[262,-15,4],[280,14,4],[405,13,4],[425,-13,4]],g:[[4,4],[8,4],[6,4]]},{par:4,len:440,b:[[.6,-6]],w:[[220,352,300,900,'sea']],s:[[270,-14,4],[290,-16,4]],g:[[5,4],[8,4]]},{par:4,len:375,b:[[.58,-7]],w:[[188,350,300,900,'sea']],s:[[235,-13,4],[250,13,4],[300,-13,4]],g:[[6,4],[7.5,4],[9,4]]},{par:3,len:225,w:[[112,344,300,900,'sea']],g:[[6.5,4],[8,4],[9.5,4]]},{par:5,len:580,b:[[.45,-6],[.7,5]],w:[[290,356,300,900,'sea']],s:[[270,-15,4],[290,-14,4],[440,-13,4],[460,12,4]],g:[[7,4],[8.5,4],[4.5,4]]},{par:4,len:455,b:[[.6,4]],w:[[385,0,60,3.5]],s:[[270,14,4],[288,-15,4],[305,15,4]],g:[[5,4],[7,4],[9,4]]}]},
+ {name:'Palmetto Stadium',made:1,look:'palms',seed:1980,tree:36,fw:14,gr:9.5,blurb:'Water, waste bunkers and nowhere to hide. It all builds to the island green at the 17th: 137 yards, and all of it carry.',rewards:'Irons',
+  holes:[{par:4,len:423,b:[[.55,10]],w:[[140,30,11,60]],s:[[298,20,9],[322,22,9]],g:[[7,6],[9,6],[4,6]]},{par:5,len:532,b:[[.5,-16],[.75,-10]],s:[[288,19,8],[306,-19,7]],g:[[5,7],[7.5,7],[2,5]]},{par:3,len:177,g:[[6.6,7],[8.5,6],[4,5]]},{par:4,len:384,b:[[.5,-8]],w:[[356,4,32,8],[250,33,13,62]],s:[[264,-18,8]],g:[[12,5],[10,5]]},{par:4,len:471,b:[[.55,12]],s:[[254,-20,8],[271,-22,8],[288,-21,8],[305,-19,8]],g:[[4,7],[8,7]]},{par:4,len:393,b:[[.6,-6]],s:[[268,18,8],[300,-18,7]],g:[[5.4,6],[7.4,6],[3,5],[9.5,5]]},{par:4,len:442,w:[[320,-33,12,105]],s:[[288,18,9]],g:[[4,7],[8,6]]},{par:3,len:219,g:[[4.5,7],[7.5,7],[10,6],[2,6]]},{par:5,len:583,b:[[.42,10],[.7,-8]],w:[[398,0,44,6]],s:[[300,-19,8],[450,18,9]],g:[[5,6],[7,6],[10,6]]},
+   {par:4,len:424,b:[[.55,-14]],s:[[260,-19,9],[278,-21,9],[296,-19,9]],g:[[4,7],[6.6,6]]},{par:5,len:558,b:[[.5,6],[.72,14]],w:[[448,31,17,72]],s:[[298,18,8]],g:[[8,8],[6.2,7],[10,6]]},{par:4,len:302,w:[[240,-29,12,60]],s:[[226,17,7],[246,18,6]],g:[[3,6]]},{par:3,len:181,w:[[120,-30,22,66],[163,-19,8,14]],g:[[3,6],[12,5]]},{par:4,len:481,w:[[225,-31,14,115]],s:[[326,18,8]],g:[[8,7],[4,6]]},{par:4,len:470,b:[[.6,8]],s:[[284,-18,8],[412,14,9]],g:[[5,7],[7.5,7]]},{par:5,len:523,b:[[.5,-14],[.7,-20]],w:[[486,31,16,80],[549,10,30,9]],s:[[298,17,8]],g:[[9,7]],lt:[[452,-14,6]]},{par:3,len:137,gr:11.5,isl:16.5,tree:46,w:[[108,0,56,84]],s:[[123.6,3,2.6]]},{par:4,len:462,b:[[.55,-13]],w:[[170,-31,14,112],[372,-32,16,108]],g:[[3.5,6],[2,5]]}]},
+ {name:'Azalea Hills',made:1,look:'pines',seed:1934,tree:40,fw:20,gr:10.5,blurb:'Tall pines, white sand and azaleas in bloom. Wide off the tee and merciless at the greens, with water on five of the last eight holes to decide it on Sunday.',rewards:'Short game',
+  holes:[{par:4,len:445,b:[[.5,8]],s:[[302,24,9]],g:[[9,7]]},{par:5,len:585,b:[[.42,-14],[.62,-32]],s:[[318,25,9]],g:[[4.8,8],[7.2,8]]},{par:4,len:350,s:[[284,-23,6],[296,-26,6],[307,-22,6],[318,-27,5]],g:[[7.6,7]]},{par:3,len:240,g:[[5,8],[8.6,7]]},{par:4,len:495,b:[[.55,-17]],s:[[300,-23,8],[317,-25,7]],g:[[12,6]]},{par:3,len:180,g:[[7,8]]},{par:4,len:450,fw:14,tree:30,g:[[4.8,6],[6,6],[7.2,6],[11,6],[1,6]]},{par:5,len:570,b:[[.5,5],[.72,-10]],s:[[305,23,9]]},{par:4,len:460,b:[[.55,-16]],g:[[7.8,8],[9.4,7]]},
+   {par:4,len:495,b:[[.45,-26]],s:[[392,5,10]],g:[[3,8]]},{par:4,len:520,b:[[.55,-9]],w:[[516,-24,11,22]],g:[[1.5,6]]},{par:3,len:155,gr:9,w:[[125,0,60,7]],g:[[6,4],[10.8,5],[1.2,5]]},{par:5,len:545,b:[[.45,-20],[.62,-42]],w:[[521,0,34,5.5],[425,-31,6,80]],g:[[9.6,6],[11.1,6],[12.6,6],[2,6]]},{par:4,len:440,b:[[.6,-8]]},{par:5,len:550,fw:22,w:[[519,0,36,10],[588,8,32,10]],g:[[3.4,7]]},{par:3,len:170,w:[[92,-12,26,56],[150,-26,11,24]],g:[[2.5,7],[4.2,7],[9.5,5]]},{par:4,len:440,g:[[5.1,7],[6.9,7]]},{par:4,len:465,b:[[.55,17]],fw:15,tree:30,s:[[298,-19,8],[317,-16,8]],g:[[7.6,7],[3.4,8]]}]}
 ];
-const COURSES=COURSE_SPECS.map(c=>{const rng=mulberry32(c.seed);const holes=c.holes.map(sp=>buildHole(rng,sp,c));return{name:c.name,blurb:c.blurb,rewards:c.rewards,holes,par:sum(holes.map(h=>h.par)),yards:sum(holes.map(h=>h.len))}});
+const COURSES=COURSE_SPECS.map(c=>{const rng=mulberry32(c.seed);const holes=c.holes.map(sp=>(c.made?madeHole:buildHole)(rng,sp,c));return{...(c.look?{look:c.look}:{}),...(c.gust?{gust:c.gust}:{}),name:c.name,blurb:c.blurb,rewards:c.rewards,holes,par:sum(holes.map(h=>h.par)),yards:sum(holes.map(h=>h.len))}});
+
+// where each major is played
+const MAJOR_AT={'The National Open':5,'The Links Championship':6,"The Players' Cup":7,'The Crown Jewel':8};
 
 /* ---- shots ---- */
-const LIE={tee:{c:1,a:1},fairway:{c:.9,a:1},fringe:{c:.9,a:1},green:{c:.9,a:1},rough:{c:.84,a:1.3},sand:{c:.72,a:1.5},trees:{c:.5,a:1.7}};
+const LIE={tee:{c:1,a:1},fairway:{c:.9,a:1},fringe:{c:.9,a:1},green:{c:.9,a:1},rough:{c:.84,a:1.3},sand:{c:.72,a:1.5},trees:{c:.5,a:1.7},fescue:{c:.66,a:1.55}};
 const NOEQ={s:0,m:0,l:0},c5=v=>clamp(v,5,99);
 /* A caddy (eq.x, levels 0-3, online only) lifts the mental game on the course: course management, nerve, composure, bounce-back and riding a hot streak. */
 const CADDY=1.5,mentalOf=(g,k)=>Math.min(99,g.sk[k]+((g.eq&&g.eq.x)||0)*CADDY);
@@ -208,6 +248,7 @@ function cost(h,p,risk){
   if(lie==='rough')return base+.2;
   if(lie==='sand')return base+(d<40?.35:.5)*Math.sqrt(risk);
   if(lie==='trees')return base+.8*risk;
+  if(lie==='fescue')return base+.5*risk;
   if(lie==='water')return base+1.3*risk;
   return base;
 }
@@ -230,7 +271,7 @@ function chooseTarget(g,e,h,pos,lie,wind,st,ctx){
   return best;
 }
 function chip(g,e,from,h,lie){
-  const d=dist(from,h.pin),sk=c5((lie==='sand'?g.sk.bunker:d>20?g.sk.pitch:g.sk.chip)+e.s),lf={sand:1.7,rough:1.3,trees:1.6}[lie]||1;
+  const d=dist(from,h.pin),sk=c5((lie==='sand'?g.sk.bunker:d>20?g.sk.pitch:g.sk.chip)+e.s),lf={sand:1.7,rough:1.3,trees:1.6,fescue:1.55}[lie]||1;
   if(R()<(.045-.0004*sk)*lf+(e.mood<0?-e.mood*.03:0))return{p:lerp(from,h.pin,.35+R()*.25),mis:'chunk'};
   if(R()<(.004+sk*.00025)*(d<25?1:.5)/lf)return{holed:true};
   const gz=gauss(),r=Math.abs(gz)*d*(.2-.0014*sk)*lf+.25,a=R()*6.283;
@@ -258,6 +299,7 @@ function fullText(g,h,from,lieFrom,to,lieTo,mis,L){
     case'rough':post=mis==='chunk'?'Catches it heavy. Short, in the rough.':pick(['Drifts into the rough.','Settles in the rough.']);break;
     case'sand':post=dist(to,h.green)<h.gr+18?'Finds the greenside bunker.':'Catches the fairway bunker.';break;
     case'trees':post=mis==='wild'?'Sprays it deep into the trees.':'Runs into the trees.';break;
+    case'fescue':post=mis==='wild'?'Sprays it deep into the long grass.':'Runs into the long grass.';break;
     case'water':post='Splash. That one is wet.';break;
     default:post='Safely in play.';
   }
@@ -284,7 +326,7 @@ function playHole(g,st,h,ctx){
       next();const c=chip(g,e,pos,h,lie);n++;kind='chip';
       if(c.holed){shots.push({k:'chip',from:pos,to:h.pin,holed:true,q:[0,0,99,''],text:lie==='sand'?'Holes the bunker shot!':'Chips in!'});holeOut=true;break;}
       land=c.p;sq=c.mis?[0,-.8,20,'f']:c.q;const nl=lieAt(h,land),ft=Math.round(dist(land,h.pin)*3);
-      text=c.mis?'Chunks it. Still short.':nl==='green'?(lie==='sand'?`Splashes out to ${ft} feet.`:d>20?`Pitches to ${ft} feet.`:`Chips to ${ft} feet.`):nl==='water'?'Skulls it into the water.':`Chip runs through into the ${nl==='sand'?'bunker':nl}.`;
+      text=c.mis?'Chunks it. Still short.':nl==='green'?(lie==='sand'?`Splashes out to ${ft} feet.`:d>20?`Pitches to ${ft} feet.`:`Chips to ${ft} feet.`):nl==='water'?'Skulls it into the water.':`Chip runs through into the ${nl==='sand'?'bunker':nl==='fescue'?'long grass':nl}.`;
     }else{
       next();const t=chooseTarget(g,e,h,pos,lie,w,st,ctx),sw=swing(g,e,pos,t,lie,w);n++;kind='full';land=sw.p;
       if(dist(land,h.pin)<.35){shots.push({k:'full',from:pos,to:h.pin,holed:true,q:sw.q,text:`${clubName(g,sw.L,lie)} from ${Math.round(d)} yards. It's in the hole!`});holeOut=true;break;}
@@ -320,7 +362,7 @@ function makeEvent(ci,entries){
   beginRound(ev);return ev;
 }
 function beginRound(ev){
-  ev.hole=0;ev.wind={mph:Math.round(3+R()*13),dir:R()*6.283};
+  ev.hole=0;ev.wind={mph:Math.round(ev.course&&ev.course.gust?ev.course.gust[0]+R()*(ev.course.gust[1]-1):3+R()*13),dir:R()*6.283};
   const act=ev.players.filter(p=>!p.cut);
   if(ev.round>=2){const s=act.slice().sort((a,b)=>b.evPar-a.evPar);s.forEach((p,i)=>p.slot=Math.min(2,Math.floor(i*3/s.length)));}
   else act.forEach(p=>p.slot=ev.round===0?p.slot0:2-p.slot0);

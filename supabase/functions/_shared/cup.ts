@@ -60,19 +60,21 @@ export async function finalizeCup(ev: any, s: any, done: string[]) {
   const news: Record<string, string[]> = {};
   const win = teams[0], L = E.cupLeg(ev.season), last = L.leg === 3;
   // this event's points join the overall table; after the third event its leader is the champion nation
-  let table: any[] = [], champ: any = null, crew = new Set<string>();
+  let table: any[] = [], champ: any = null, each = 0, crew = new Set<string>();
   if (!ev.test) {
     const mine = teams.map((t: any) => ({ k: t.k, n: t.n, c: t.c, pos: t.pos, tot: t.tot, ids: ids4.get(t.k) }));
     const { error } = await sb.from('cup_legs').upsert({ season: ev.season, series: L.series, leg: L.leg, event_id: ev.id, teams: mine }); if (error) throw new Error('cup leg: ' + error.message);
     table = E.cupTable([...await legsOf(ev.season), { season: ev.season, teams: mine }]);
-    if (last) { champ = table[0]; crew = new Set(champ.ids); }
+    if (last) { champ = table[0]; crew = new Set(champ.ids); each = Math.round((s.cup_bonus || 0) / crew.size); }
   }
   if (champ) {
     // everyone who played for the champions in any of the three events shares the title
     const { data: cg } = await sb.from('golfers').select('id,name,manager_id,stats').in('id', champ.ids);
     await sb.from('cup_champs').upsert({ season: ev.season, series: L.series, nation: champ.k, name: champ.n, flag: champ.c, pts: champ.tot, runner: table[1]?.n || null, golfers: (cg || []).map((g: any) => ({ id: g.id, n: g.name })) });
-    for (const g of cg || []) { if (!gm.has(g.id)) { const st = { ...(g.stats || {}) }; st.wcw = [...(st.wcw || []), { s: ev.season, n: champ.n }]; await sb.from('golfers').update({ stats: st }).eq('id', g.id); }
-      if (g.manager_id) (news[g.manager_id] ??= []).push(`${champ.n} are ${CUP_NAME} champions, with ${E_pt(champ.tot)} points over three events. ${g.name} has the title on his record.`); }
+    for (const g of cg || []) { if (!gm.has(g.id)) { const st = { ...(g.stats || {}) }; st.wcw = [...(st.wcw || []), { s: ev.season, n: champ.n }]; st.earn = (st.earn || 0) + each; await sb.from('golfers').update({ stats: st }).eq('id', g.id); }
+      if (!g.manager_id) continue;
+      if (each > 0) await cash(g.manager_id, each, 'prize', `${g.name}: ${CUP_NAME} champions with ${champ.n}, winners' bonus`);
+      (news[g.manager_id] ??= []).push(`${champ.n} are ${CUP_NAME} champions, with ${E_pt(champ.tot)} points over three events. ${g.name} has the title on his record${each > 0 ? ` and gets ${fmt$(each)} of the winners' bonus` : ''}.`); }
   }
   for (const p of eps || []) {
     const g: any = gm.get(p.golfer_id); if (!g || (!g.manager_id && p.team !== win.k && !crew.has(g.id))) continue;
@@ -80,7 +82,7 @@ export async function finalizeCup(ev: any, s: any, done: string[]) {
     if (!ev.test) {
       const st = { ...(g.stats || {}) }; st.wcup = (st.wcup || 0) + 1; st.earn = (st.earn || 0) + t.each; st.aces = (st.aces || 0) + (X.aces || 0);
       if (t.pos === 1) st.wce = [...(st.wce || []), { s: ev.season, n: t.n }];
-      if (crew.has(g.id)) st.wcw = [...(st.wcw || []), { s: ev.season, n: champ.n }];
+      if (crew.has(g.id)) { st.wcw = [...(st.wcw || []), { s: ev.season, n: champ.n }]; st.earn += each; }
       await sb.from('golfers').update({ stats: st, ...(t.pos === 1 ? { conf: Math.max(g.conf || 0, 2) } : {}) }).eq('id', g.id);
     }
     if (!g.manager_id) continue;
