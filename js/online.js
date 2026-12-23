@@ -753,7 +753,7 @@ const hkey=(r,h)=>r*18+h;
 function watchHTML(b,e){if(!ui.watch)return '';const p=b.players.find(x=>x.id===ui.watch);if(!p)return '';const A=ui.anim||{};
   return `<section class="round" id="watchBox"><div>
   <div class="holebar"><span><b id="hTitle">${esc(p.name)}</b></span><span id="hMeta"></span><span class="wind"><i id="windArrow">↑</i><span id="windTxt"></span></span></div>
-  <div class="cvw"><canvas id="cv" aria-label="The hole being played"></canvas><div class="shud" id="shud" hidden></div></div>
+  <div class="cvw"><canvas id="cv" aria-label="The hole being played"></canvas><div class="shud" id="shud" hidden></div><div class="wend" id="wEnd" hidden></div></div>
   <div class="ctrl"><button class="btn sm" data-act="wPause" id="pauseBtn">${A.paused?'Play':'Pause'}</button>${[1,2,4].map(s=>`<button class="btn sm${(A.speed||1)===s?' on':''}" data-act="wSpeed" data-v="${s}">${s}×</button>`).join('')}<span class="sp"></span><button class="btn sm" data-act="w3d" id="w3dBtn">${ui.w3d?'Map':'3D'}</button><button class="btn sm${A.live!==false?' on':''}" data-act="wLive">Live</button><button class="btn sm" data-act="wStop">Close</button></div>
  </div><div>
   <div class="status"><span class="lab">${flagHTML(p.country)}${esc(p.name)}</span><span class="tag" id="posTag"></span><span class="tag" id="moodTag"></span><span id="runTag"></span></div>
@@ -838,6 +838,15 @@ function paintShud(){const el=document.getElementById('shud'),A=ui.anim;if(!el)r
   else{const inn=sh.holed&&!mv;H+=`<div class="sh2">${inn?'In the hole':`${farTxt(d,lie==='green'||sh.k==='putt')}<small>to hole</small>`}</div>`;
     const c=clubOf(sh,h);if(mv){if(c)H+=`<p><b>${c}</b>${sh.k==='drop'||sh.k==='pick'?'':' '+(LIEN[lie]||'')}</p>`;if(wh)H+=`<p>${esc(lastN(wh.name))} to hit</p>`;}else H+=`<p>${esc(shotLine(sh))}</p>`;}
   if(el.hidden)el.hidden=false;if(H!==shudH||!el.firstChild){shudH=H;el.innerHTML=H;}}
+// still watching an event live that hasn't had its final result yet
+const watchingOn=()=>{const A=ui.anim;return !!(ui.view==='board'&&ui.watch&&!ui.fplay&&A&&A.live!==false&&!A.paused&&ui.raw&&ui.raw.event&&ui.raw.event.status!=='final');};
+// when he has no more holes to play: how he did, over the last picture (his final place once the result is in)
+let wendH='';
+function paintEnd(){const el=document.getElementById('wEnd'),A=ui.anim,b=ui.board;if(!el)return;let H='';
+  if(!ui.fplay&&A&&A.live&&A.phase==='idle'&&A.cur&&b&&b.players&&b.event){const e=evA(),p=b.players.find(x=>x.id===ui.watch),k=hkey(A.cur.round,A.cur.hole),fin=b.event.status==='final',end=k>=18*(e.rounds||4)-1;
+    if(p&&(end||p.cut)&&!(ui.feed||[]).some(x=>hkey(x.round,x.hole)>k)){const pars=COURSES[e.ci].holes.map(h=>h.par),par=q=>(q.scores||[]).reduce((a,r)=>a+r.reduce((c,v,i)=>c+v-pars[i],0),0),cup=isW(e),win=!cup&&fin&&b.players.find(q=>q.pos_n===1),won=win&&win.id===p.id,money=(Number(p.pay)||0)+(p.managed?aceBon(e.tour,acesIn(p)):0)+((p.extra&&Number(p.extra.tpay))||0),nx=p.cut&&!fin&&b.players.find(q=>q.mine&&!q.cut&&q.id!==p.id),now=!fin&&!p.cut&&!cup&&ui.posMap&&ui.posMap.get(p.id);
+      H=`<small>${esc(p.name)}</small><b>${p.cut?'Missed the cut':won?'He won it!':fin&&!cup?`Finished ${esc(p.pos||'')}`:'Round over'}</b><p>${fmtPar(par(p))}${fin&&money&&!cup?` \u00b7 ${fmt$(money)}`:''}${now?` \u00b7 ${esc(now.replace(/ at .*$/,''))} for now`:''}</p>${win&&!won?`<p>Won by ${esc(win.name)} at ${fmtPar(par(win))}</p>`:''}${!fin&&!p.cut?'<p class="wwait">Adding up the final results\u2026</p>':`<div>${nx?`<button class="btn sm primary" data-act="watch" data-v="${nx.id}">Watch ${esc(nx.name)}</button>`:''}<button class="btn sm${nx?'':' primary'}" data-act="wDone">${fin?'See the full result':'See the leaderboard'}</button></div>`}`;}}
+  if(H!==wendH||(H&&!el.firstChild)){wendH=H;el.innerHTML=H;}if(el.hidden!==!H)el.hidden=!H;const sh=document.getElementById('shud');if(H&&sh&&!sh.hidden)sh.hidden=true;}
 // the yards ticking up beside the ball as it flies
 function drawGone(c,W,H,x,y,u,txt){if(!txt)return;c.save();c.font=`700 ${Math.round(u*3.3)}px 'Barlow Condensed','Arial Narrow',sans-serif`;c.textBaseline='middle';c.lineJoin='round';const w=c.measureText(txt).width,r=x+u*1.6+w<W-u?1:-1;x=Math.max(u,Math.min(W-u-w,r>0?x+u*1.6:x-u*1.6-w));y=Math.max(u*2,Math.min(H-u*2,y-u*1.2));c.lineWidth=u*.5;c.strokeStyle='rgba(10,24,17,.85)';c.fillStyle='#fff';c.textAlign='left';c.strokeText(txt,x,y);c.fillText(txt,x,y);c.restore();}
 function frame(ts){const A=ui.anim;if((ui.view!=='board'&&!(ui.fplay&&ui.view==='first'))||!ui.watch||!A||!document.getElementById('cv')){rafOn=false;return;}
@@ -845,7 +854,7 @@ function frame(ts){const A=ui.anim;if((ui.view!=='board'&&!(ui.fplay&&ui.view===
   if(gap>4000&&!A.paused&&A.live&&!ui.fplay&&A.cur){syncAnim(true);ROLLH=A.h;}// back from another tab: rejoin where he is now
   else if(A.live&&!ui.fplay&&(A.phase==='idle'||!A.cur)&&!A.paused){syncAnim();ROLLH=A.h;}
   if(A.cur&&A.cur.shots.length){
-    stepA(dt);ROLLH=A.h;paintShud();
+    stepA(dt);ROLLH=A.h;paintShud();paintEnd();
     A.panel=null;let d3=false;if(ui.w3d)try{d3=drawHole3D(dt);}catch(er){console.error('3D view off: '+(er&&er.message));C3={fail:true};}if(!d3)drawMap(dt);const cvp=document.getElementById('cv');if(A.panel&&cvp&&(A.phase==='shot'||A.phase==='wait')){const q=A.panel;drawShotPanels(cvp.getContext('2d'),cvp.width,cvp.height,q.u,q.sh,q.P,q.live,q.col,q.who,q.noSwing);}
   }
   requestAnimationFrame(frame);}
@@ -2998,6 +3007,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   if(a==='mHole'&&ui.ma){ui.ma.live=false;const lb=document.querySelector('[data-act=mLive]');if(lb)lb.classList.remove('on');mpBegin(+v);return;}
   if(a==='mpIf'){const [eid,n]=v.split('|');ui.mpIf={eid,n:+n};return keepScroll(render);}
   if(a==='watch'){ui.watch=v;ui.anim=null;loadWatch().then(()=>{syncAnim();render();window.scrollTo(0,0);});return;}
+  if(a==='wDone'){ui.watch=null;ui.anim=null;if(ui.raw)ui.board=holdBoard();render();window.scrollTo(0,0);return;}
   if(a==='wStop'){ui.watch=null;ui.anim=null;if(ui.raw)ui.board=holdBoard();return render();}
   if(a==='recapX'){try{localStorage.setItem('rrRecap',String(D.world.season));}catch(e){}render();return;}
   if(a==='w3d'){ui.w3d=!ui.w3d;try{localStorage.setItem('rr3d',ui.w3d?'1':'0');}catch(e){}if(ui.anim)ui.anim.cam=null;const b=document.getElementById('w3dBtn');if(b)b.textContent=ui.w3d?'Map':'3D';return;}
@@ -3247,7 +3257,8 @@ if(SB){
   ['pointerdown','keydown','wheel','touchstart','scroll'].forEach(t=>addEventListener(t,wake,{passive:true,capture:true}));
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){lastAct=Date.now()-10*60e3-1;wake();}});
   setInterval(()=>{if(D.user&&D.me&&!ui.busy&&!['auth','join','pick','first','scout','admin','news'].includes(ui.view)&&!document.hidden&&!idleFor(10)){const a=document.activeElement;if(a&&/INPUT|SELECT/.test(a.tagName))return;load(true).then(()=>{if(ui.view!=='board')render();}).catch(()=>{});}},30000);
-  setInterval(()=>{if(ui.view!=='board'||document.hidden||idleFor(30))return;const e=evNow();
+  // someone watching a round without touching the screen isn't idle: keep going until the result is in
+  setInterval(()=>{if(ui.view!=='board'||document.hidden||(idleFor(30)&&!watchingOn()))return;const e=evNow();
     if(e&&isB(e)&&phase(e)!=='open'){loadMp().then(mpPoll);return;}
     if(e&&phase(e)==='open'){(Date.now()%15000<5000?loadPreview(e):Promise.resolve()).then(()=>{const a=document.activeElement;if(!(a&&a.tagName==='SELECT'))keepScroll(render);});return;}
     pollBoard();},5000);
