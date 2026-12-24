@@ -975,12 +975,16 @@ function puttPace(ud,tb,holed){const M=64,P=[[0,0]];let L=0;for(let i=1;i<tb.len
   const T=[0];let F0=0;for(let i=1;i<=M;i++){T.push(T[i-1]+2/(V[i]+V[i-1]));const f=j=>Math.pow((M-j)/M,.69)*(1-v0)+v0;F0+=2/(f(i)+f(i-1));}
   const tm=[];let j=1;for(let i=0;i<=80;i++){const t=i/80*T[M];while(j<M&&T[j]<t)j++;tm.push(Q[j-1]+(Q[j]-Q[j-1])*Math.max(0,Math.min(1,(t-T[j-1])/(T[j]-T[j-1]))));}tm[80]=1;
   return {tm,k:Math.max(.8,Math.min(1.45,T[M]/F0)),V};}
+// a putt that misses slides by the edge of the hole, never across it (yards; the start and finish stay put)
+function pastCup(tb,pin){let k=0,m=9;tb.forEach((q,i)=>{for(let u=0;u<1&&i<tb.length-1;u+=.1){const d=Math.hypot(q[0]+(tb[i+1][0]-q[0])*u-pin[0],q[1]+(tb[i+1][1]-q[1])*u-pin[1]);if(d<m){m=d;k=i;}}});const R=.125,n=tb.length-1;if(m>=R||k<1||k>=n)return tb;
+  const a=tb[k-1],b=tb[Math.min(n,k+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,nx=-(b[1]-a[1])/l,ny=(b[0]-a[0])/l,off=(a[0]-pin[0])*nx+(a[1]-pin[1])*ny,by=(off<0?-1:1)*R-off,L=[0];for(let i=1;i<=n;i++)L.push(L[i-1]+dist(tb[i],tb[i-1]));const c=L[k],w=Math.max(.35,Math.min(1.6,c*.4));
+  return tb.map((q,i)=>{const d=(L[i]-c)/w,f=by*Math.exp(-d*d)*Math.min(1,L[i]/(c*.5||1))*Math.min(1,(L[n]-L[i])/((L[n]-c)*.7||1));return [q[0]+nx*f,q[1]+ny*f];});}
 function rollOf(sh){const h=ROLLH,ud=landOf(h);let R=ROLLS.get(sh);if(R&&(R.g||!ud))return R;const d=dist(sh.from,sh.to),ux=(sh.to[0]-sh.from[0])/(d||1),uy=(sh.to[1]-sh.from[1])/(d||1);R={r:0,hop:0,L:sh.to,cf:1,ms:0,u:[ux,uy],g:!!ud,k:1};
   // a shot the game itself ran out over the land (runOut in core.js): draw exactly the way it went, a long run in under half the time it really takes, with a shorter pause after it (restMs), so a hole still fits its slot
   if(sh.rl&&sh.rl.length>3){const Q=sh.rl.map(q=>q.slice()),n=Q.length-1;for(let i=1;i<n;i++)for(const k of [0,1])Q[i][k]=(sh.rl[i-1][k]+2*sh.rl[i][k]+sh.rl[i+1][k])/4;Q[n]=sh.to;const tb=[];
     for(let i=0;i<=40;i++){const q=i/40*n,j=Math.min(n-1,Math.floor(q)),t=q-j,a=Q[Math.max(0,j-1)],b=Q[j],c=Q[j+1],e=Q[Math.min(n,j+2)];tb.push([0,1].map(k=>b[k]+.5*t*(c[k]-a[k]+t*(2*a[k]-5*b[k]+4*c[k]-e[k]+t*(3*(b[k]-c[k])+e[k]-a[k])))));}
     R.L=Q[0];R.tb=tb;R.r=Math.max(.5,dist(Q[0],sh.to));R.cf=.82;R.ms=Math.min(4600,550+sh.rt*380);if(ud){const s=slopeOf(ud,Q[0][0]*C3K,-Q[0][1]*C3K);R.up=s[0]*ux-s[1]*uy;}ROLLS.set(sh,R);return R;}
-  if(ud&&sh.k==='putt'&&d>.8){const q=rollBack(h,ud,sh.to,d*C3K,[ux,-uy],sh.from,sh.holed?.55:.08);if(q){R.tb=q.tb;const c=puttPace(ud,q.tb,sh.holed);if(c){R.tm=c.tm;R.k=c.k;}}}
+  if(ud&&sh.k==='putt'&&d>.8){const q=rollBack(h,ud,sh.to,d*C3K,[ux,-uy],sh.from,sh.holed?.55:.08);if(q){R.tb=sh.holed?q.tb:pastCup(q.tb,h.pin);const c=puttPace(ud,q.tb,sh.holed);if(c){R.tm=c.tm;R.k=c.k;}}}
   if(h&&d>1&&(sh.k==='full'||sh.k==='chip')){const rnd=n=>{const v=Math.sin(sh.from[0]*12.99+sh.from[1]*4.1+sh.to[0]*37.7+sh.to[1]*78.23+n*19.19)*43758.55;return v-Math.floor(v);},t=sh.text||'',end=lieAt(h,sh.to),st=lieAt(h,sh.from),q=sh.q?sh.q[2]:75,a=rnd(1),clean=st==='tee'||st==='fairway'||st==='fringe';let r;
     if(sh.k==='chip')r=Math.min(st==='sand'?5:13,d*(st==='sand'?.16:.3+.16*a));
     else if(/^Driver/.test(t))r=13+a*13;else if(/wood/.test(t))r=9+a*8;else if(/Hybrid/.test(t))r=6+a*7;else if(/^[45]-iron/.test(t))r=4+a*6;else if(/^[67]-iron/.test(t))r=1.5+a*5;
@@ -1626,6 +1630,9 @@ function c3Land(h){const c=COURSES.find(c=>c.holes.includes(h)),E=c&&c3Look(h).e
   const wt=h.water.find(w=>!w.sea)||null;let z0=0;if(wt)z0=f(wt.x*C3K,-wt.y*C3K);else if(h.water.length)z0=Math.min(...K.map(k=>k[1]))*1.2-2.5;return (x,z)=>f(x,z)-z0;}
 // how far to one side a putt starts so that it curls back to where the game says it finished (yards, for shotCtl)
 function puttBend(sh,h){const d=dist(sh.from,sh.to);if(!h||d<.7)return 0;const ux=(sh.to[0]-sh.from[0])/d,uy=(sh.to[1]-sh.from[1])/d,nx=-uy,ny=ux;let g=0;for(const f of [.3,.55,.8]){const x=(sh.from[0]+ux*d*f)*C3K,z=-(sh.from[1]+uy*d*f)*C3K;g+=(grnH(h,x+nx*.6,z-ny*.6)-grnH(h,x-nx*.6,z+ny*.6))/1.2;}return Math.max(-.11*d,Math.min(.11*d,g/3*d*1.35));}
+// the ball's cover: dimples and the player's line round it, so you can see it roll
+function c3BallTex(T3){const c=c3Canvas(256,128),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,256,128);x.fillStyle='rgba(70,80,90,.16)';for(let j=1;j<12;j++){const n=Math.max(4,Math.round(26*Math.sin(j/12*Math.PI)));for(let i=0;i<n;i++){x.beginPath();x.ellipse((i+(j%2)*.5)/n*256,j/12*128,3.1/Math.max(.35,Math.sin(j/12*Math.PI)),3.1,0,0,6.3);x.fill();}}
+  x.fillStyle='#1d2f6f';x.fillRect(0,60,256,8);x.fillStyle='#c8202c';x.fillRect(40,36,34,9);x.fillRect(168,84,34,9);const t=new T3.CanvasTexture(c);t.encoding=T3.sRGBEncoding;t.anisotropy=4;return t;}
 function c3Init(){if(C3)return C3;loadThree();const g=g3Init();if(!g||g.fail)return null;const T3=g.T3;
   let rd;try{rd=new T3.WebGLRenderer({antialias:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});}catch(e){C3={fail:true};return C3;}
   if(!rd.capabilities.isWebGL2){C3={fail:true};return C3;}
@@ -1637,7 +1644,7 @@ function c3Init(){if(C3)return C3;loadThree();const g=g3Init();if(!g||g.fail)ret
   const lights=()=>{const s=new T3.DirectionalLight(c3Lin('#fff3df'),1.95);s.position.set(...C3SUN);return [new T3.HemisphereLight(c3Lin('#cfe2f5'),c3Lin('#6d7a48'),.62),s];};
   const [hemi,sun]=lights();sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-3.4,right:3.4,top:3.4,bottom:-3.4,near:1,far:60});sun.shadow.bias=-.0006;sun.shadow.normalBias=.012;sun.shadow.radius=2;scene.add(hemi,sun,sun.target);
   const std=(c,o)=>new T3.MeshStandardMaterial(Object.assign({color:c3Lin(c),roughness:1,envMapIntensity:.6},o||{}));
-  const ball=new T3.Mesh(new T3.SphereGeometry(1,20,14),std('#ffffff',{roughness:.3}));ball.castShadow=true;scene.add(ball);
+  const ball=new T3.Mesh(new T3.SphereGeometry(1,28,20),std('#ffffff',{roughness:.32,map:c3BallTex(T3),transparent:true}));ball.castShadow=true;ball.renderOrder=3;/* drawn after its own shadow, so the shadow never lies over it */scene.add(ball);
   // a soft dark patch where something meets the ground
   const bc=c3Canvas(64,64),bx=bc.getContext('2d'),bg=bx.createRadialGradient(32,32,2,32,32,31);bg.addColorStop(0,'rgba(0,0,0,.8)');bg.addColorStop(.5,'rgba(0,0,0,.34)');bg.addColorStop(1,'rgba(0,0,0,0)');bx.fillStyle=bg;bx.fillRect(0,0,64,64);const bt=new T3.CanvasTexture(bc);
   const blob=op=>{const m=new T3.Mesh(new T3.PlaneGeometry(1,1).rotateX(-Math.PI/2),new T3.MeshBasicMaterial({map:bt,transparent:true,opacity:op,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-8}));m.renderOrder=2;scene.add(m);return m;};
@@ -1675,11 +1682,12 @@ function c3Dist(g,arr,ch,ptsY,rng){const P=ptsY.map(p=>[p[0]*C3K,-p[1]*C3K]);let
       if((A[1]>z)!==(B[1]>z)&&x<(B[0]-A[0])*(z-A[1])/(B[1]-A[1])+A[0])ins=!ins;}
     const d=(ins?1:-1)*Math.min(rng,Math.sqrt(best)),k=(j*g.w+i)*4+ch;if(d>arr[k])arr[k]=d;}}
 // the height of the ground (metres) at a point in the 3D world
-function c3H(ud,x,z){const g=ud.grid,H=ud.H,fx=Math.max(0,Math.min(g.w-1.001,x-g.x)),fz=Math.max(0,Math.min(g.h-1.001,z-g.z)),i=Math.floor(fx),j=Math.floor(fz),u=fx-i,v=fz-j,k=j*g.w+i,y=(H[k]*(1-u)+H[k+1]*u)*(1-v)+(H[k+g.w]*(1-u)+H[k+g.w+1]*u)*v;
+function c3H(ud,x,z){const g=ud.grid,H=ud.H,fx=Math.max(0,Math.min(g.w-1.001,x-g.x)),fz=Math.max(0,Math.min(g.h-1.001,z-g.z)),i=Math.floor(fx),j=Math.floor(fz),u=fx-i,v=fz-j,k=j*g.w+i,y=u+v<=1?H[k]+(H[k+1]-H[k])*u+(H[k+g.w]-H[k])*v:H[k+g.w+1]+(H[k+g.w]-H[k+g.w+1])*(1-u)+(H[k+1]-H[k+g.w+1])*(1-v); // on the very triangle the ground is drawn with, so nothing sinks or floats
   // past the edge of the hole the land settles to its general level instead of carrying the edge on for ever (the sea stays the sea)
   const o=Math.max(g.x-x,x-g.x-g.w+1,g.z-z,z-g.z-g.h+1);return o<=0||ud.far==null||y<C3WL+.4?y:y+(ud.far+c3Noise(x/150,z/150,4096,7)*5-y)*c3Smooth(0,130,o);}
 function c3Lie(ud,x,z){const g=ud.grid,i=Math.round(x-g.x),j=Math.round(z-g.z);if(i<0||j<0||i>=g.w||j>=g.h)return null;const k=(j*g.w+i)*4;return {fw:ud.A[k],gr:ud.A[k+1],sand:ud.A[k+2],wat:ud.A[k+3],cor:ud.B[k]};}
 const c3Tee=(x,z)=>Math.min(5.5-Math.abs(x),5.2-Math.abs(z+.9)); // the tee box, metres
+const CUPX=.066; // the hole, metres: a touch bigger than life so it can be seen from the camera
 function c3Ground(h,G){const LK=c3Look(h),T3=C3.T3,tex=C3.tex,ud=G.userData,b=h.box,mg=26,g={x:Math.floor(b[0]*C3K-mg),z:Math.floor(-b[3]*C3K-mg)};g.w=Math.ceil((b[2]-b[0])*C3K+2*mg)+1;g.h=Math.ceil((b[3]-b[1])*C3K+2*mg)+1;const n=g.w*g.h,A=new Float32Array(n*4).fill(-14),B=new Float32Array(n*4),H=new Float32Array(n);
   for(let k=0;k<n;k++)A[k*4+3]=-30;
   const gRot=hRand(h,5)*3.1,gEl=1+hRand(h,6)*.18;c3Dist(g,A,0,c3Fairway(h),14);c3Dist(g,A,1,c3Blob(h,h.green[0],h.green[1],h.gr,7,.09,gEl,gRot),14);
@@ -1721,13 +1729,13 @@ function c3Ground(h,G){const LK=c3Look(h),T3=C3.T3,tex=C3.tex,ud=G.userData,b=h.
   for(const z of Z)for(const xx of X){ps[c++]=xx;ps[c++]=c3H(ud,xx,z);ps[c++]=z;}for(let j=0;j<Z.length-1;j++)for(let i=0;i<X.length-1;i++){const k=j*X.length+i,m=k+X.length;ix.push(k,m,k+1,k+1,m,m+1);}
   const geo=new T3.BufferGeometry();geo.setAttribute('position',new T3.BufferAttribute(ps,3));const nr=new Float32Array(ps.length);for(let i=1;i<nr.length;i+=3)nr[i]=1;geo.setAttribute('normal',new T3.BufferAttribute(nr,3));geo.setIndex(ix.length&&ps.length/3>65535?new T3.BufferAttribute(new Uint32Array(ix),1):new T3.BufferAttribute(new Uint16Array(ix),1));
   const mat=new T3.MeshPhongMaterial({shininess:14,specular:new T3.Color(0,0,0)}),end=h.pts[h.pts.length-1],ang=Math.atan2(end[0]-h.pts[0][0],end[1]-h.pts[0][1]);
-  mat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,{uA:{value:ud.tA},uB:{value:ud.tB},uS:{value:ts},uN:{value:tex.noise},uG:{value:tex.turf},uO:{value:new T3.Vector2(g.x-.5,g.z-.5)},uSz:{value:new T3.Vector2(g.w,g.h)},uDir:{value:new T3.Vector2(Math.cos(ang+.62),Math.sin(ang+.62))},uGD:{value:new T3.Vector2(Math.cos(gRot+.6),Math.sin(gRot+.6))},uLk:{value:new T3.Vector3(LK.fesc||0,LK.straw||0,LK.white||0)},uUn:{value:LK.und||0}});
+  mat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,{uA:{value:ud.tA},uB:{value:ud.tB},uS:{value:ts},uN:{value:tex.noise},uG:{value:tex.turf},uO:{value:new T3.Vector2(g.x-.5,g.z-.5)},uSz:{value:new T3.Vector2(g.w,g.h)},uDir:{value:new T3.Vector2(Math.cos(ang+.62),Math.sin(ang+.62))},uGD:{value:new T3.Vector2(Math.cos(gRot+.6),Math.sin(gRot+.6))},uLk:{value:new T3.Vector3(LK.fesc||0,LK.straw||0,LK.white||0)},uUn:{value:LK.und||0},uCup:{value:new T3.Vector2(h.pin[0]*C3K,-h.pin[1]*C3K)}});
     sh.vertexShader='varying vec3 vW;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvW=position;');
-    sh.fragmentShader=`varying vec3 vW;uniform sampler2D uA,uB,uS,uN,uG;uniform vec2 uO,uSz,uDir,uGD;uniform vec3 uLk;uniform float uUn;
+    sh.fragmentShader=`varying vec3 vW;uniform sampler2D uA,uB,uS,uN,uG;uniform vec2 uO,uSz,uDir,uGD;uniform vec3 uLk;uniform float uUn;uniform vec2 uCup;
 float ed(float s,float w){return smoothstep(-w,w,s);}
 float stripe(float v,float w){float f=abs(fract(v/w)-.5)*2.-.5,a=clamp(fwidth(v/w)*2.,.05,1.);return mix(smoothstep(-a,a,f),.5,smoothstep(.5,1.,a));}
 `+sh.fragmentShader.replace('#include <map_fragment>',`
-  vec2 P=vW.xz,suv=(P-uO)/uSz;vec4 A=texture2D(uA,suv),B=texture2D(uB,suv);vec4 n1=texture2D(uN,P*.0113),n2=texture2D(uN,P*.071),n3=texture2D(uN,P*.43);
+  vec2 P=vW.xz,suv=(P-uO)/uSz;if(distance(P,uCup)<${CUPX.toFixed(3)})discard; /* the hole is a real hole */ vec4 A=texture2D(uA,suv),B=texture2D(uB,suv);vec4 n1=texture2D(uN,P*.0113),n2=texture2D(uN,P*.071),n3=texture2D(uN,P*.43);
   vec4 g1=texture2D(uG,P*.52),g2=texture2D(uG,P.yx*.171+.37),g3=texture2D(uG,mat2(.8,.6,-.6,.8)*P*1.31);
   float px=max(length(dFdx(P)),length(dFdy(P)))*.5,aw=max(px,.05),wob=(n2.r-.5)*1.1+(n3.g-.5)*.8;
   float inB=step(0.,suv.x)*step(suv.x,1.)*step(0.,suv.y)*step(suv.y,1.);
@@ -1745,7 +1753,16 @@ float stripe(float v,float w){float f=abs(fract(v/w)-.5)*2.-.5,a=clamp(fwidth(v/
   float s1=stripe(dot(P,uDir),11.),s2=stripe(dot(P,vec2(-uDir.y,uDir.x)),11.);vec3 fa=mix(${c3GL('#50753a')},${c3GL('#739650')},s1*.5+s2*.5);fa*=mix(.9,1.1,n1.r)*mix(.94,1.07,n2.b)*(.56+.95*mix(g1.r,g3.r,.6));fa=mix(fa,${c3GL('#8c9758')},smoothstep(.66,.95,n2.r)*.22);fa=mix(fa,mix(fa,${c3GL('#9a9a5c')}*(.7+.6*g3.r),smoothstep(.35,.8,n2.r)*.55),uLk.x);
   col=mix(col,fa,kF);
   vec3 fr=${c3GL('#668a47')}*(.74+.52*g3.r);col=mix(col,fr,kR);
-  vec3 gn=mix(${c3GL('#6f9852')},${c3GL('#86ad66')},stripe(dot(P,uGD),2.9)*.8+.1)*mix(.94,1.06,n2.g)*(.88+.24*g3.r);col=mix(col,gn,kG);
+  // green: bent grass cut to an eighth of an inch. Mown both ways by a narrow mower, so light and dark come from which way the grass lies and change as you
+  // look with it or against it; fine and even, with faint patches of another grass and a dry tinge on the high ground
+  {vec2 gd=uGD,gx=vec2(-uGD.y,uGD.x),vd=normalize(cameraPosition.xz-P+.0001);float m1=stripe(dot(P,gd)+(n2.g-.5)*.12,1.12),m2=stripe(dot(P,gx)+(n2.b-.5)*.12,1.12),far=smoothstep(.02,.16,px);
+    float lay=(m1-.5)*(.55+.45*abs(dot(vd,gx)))+(m2-.5)*.45*(.55+.45*abs(dot(vd,gd)));
+    vec3 g4=texture2D(uG,mat2(.6,.8,-.8,.6)*P*4.3).rgb,g5=texture2D(uG,P*7.9).rgb;float fine=mix(g4.r*.55+g5.r*.45,.5,smoothstep(.006,.05,px));
+    vec3 gn=mix(${c3GL('#5f8a45')},${c3GL('#79a257')},.5+lay*.62);
+    gn=mix(gn,${c3GL('#8aa55a')},smoothstep(.55,.82,n2.r*.6+n3.b*.4)*.3);gn=mix(gn,${c3GL('#567f45')},smoothstep(.56,.8,n1.b*.5+n2.a*.5)*.28);
+    gn*=(.8+.4*fine)*mix(.955,1.045,n3.g)*mix(.94,1.06,n1.g);col=mix(col,gn,kG);
+    // the last strides round the hole are trodden a little paler, and the cut edge of the hole is dark earth
+    float dc=distance(P,uCup);col=mix(col,col*vec3(1.07,1.05,.98),(1.-smoothstep(.3,1.1,dc))*.7*kG);col*=mix(.55,1.,smoothstep(${CUPX.toFixed(3)},${(1).toFixed(1)}*${CUPX.toFixed(3)}+.012+px*.6,dc));}
   col*=1.-.16*smoothstep(.5,0.,abs(A.y))*kR;
   // sand: raked, a shade darker and damper down in the bowl, with a turf lip above it
   float lipD=smoothstep(-.75,-.05,A.z)*(1.-kS);col*=1.-.42*lipD;
@@ -1795,8 +1812,10 @@ function c3Hole(h){if(C3.holes.has(h))return C3.holes.get(h);const T3=C3.T3,G=ne
   ud.wild=!!h.wild;c3Ground(h,G);
   for(const t of ud.trees)t[7]=c3H(ud,t[0],t[1])-.05;
   // the cup and flag, and the tee markers
-  const pin=c3W(h.pin),py=c3H(ud,pin.x,pin.z);ud.pinY=py;const cup=new T3.Mesh(new T3.CircleGeometry(.075,20),new T3.MeshBasicMaterial({color:c3Lin('#0c100b')})),rim=new T3.Mesh(new T3.RingGeometry(.066,.082,24),std('#f1f1ec')),pole=new T3.Mesh(new T3.CylinderGeometry(.011,.013,2.25,8),std('#f3efe2',{roughness:.45})),fg=new T3.PlaneGeometry(.52,.34,10,4);fg.translate(.26,0,0);
-  const flag=new T3.Mesh(fg,std('#e8b71c',{side:T3.DoubleSide,roughness:.8,emissive:c3Lin('#e8b71c'),emissiveIntensity:.12}));cup.rotation.x=rim.rotation.x=-Math.PI/2;cup.position.set(pin.x,py+.012,pin.z);rim.position.set(pin.x,py+.014,pin.z);pole.position.set(pin.x,py+1.12,pin.z);flag.position.set(pin.x,py+2.06,pin.z);pole.castShadow=flag.castShadow=true;ud.flag=flag;ud.fp=fg.attributes.position.array.slice();G.add(cup,rim,pole,flag);
+  const pin=c3W(h.pin),py=c3H(ud,pin.x,pin.z);ud.pinY=py;const cup=new T3.Mesh(new T3.CylinderGeometry(CUPX+.006,CUPX+.006,.17,28,1,true),new T3.MeshBasicMaterial({color:c3Lin('#b9b8b0'),side:T3.BackSide})),rim=new T3.Mesh(new T3.CircleGeometry(CUPX+.006,24),new T3.MeshBasicMaterial({color:c3Lin('#15180f')})),pole=new T3.Mesh(new T3.CylinderGeometry(.011,.013,2.25,8),std('#f3efe2',{roughness:.45})),fg=new T3.PlaneGeometry(.52,.34,10,4);fg.translate(.26,0,0);
+  const flag=new T3.Mesh(fg,std('#e8b71c',{side:T3.DoubleSide,roughness:.8,emissive:c3Lin('#e8b71c'),emissiveIntensity:.12}));{const e=new T3.CanvasTexture((()=>{const c=c3Canvas(4,64),x=c.getContext('2d'),q=x.createLinearGradient(0,0,0,64);q.addColorStop(0,'#3b2f22');q.addColorStop(.16,'#4a3b2b');q.addColorStop(.17,'#ffffff');q.addColorStop(.5,'#a9a9a4');q.addColorStop(1,'#2a2a28');x.fillStyle=q;x.fillRect(0,0,4,64);return c;})());e.encoding=T3.sRGBEncoding;cup.material.map=e;}
+  rim.rotation.x=-Math.PI/2;cup.position.set(pin.x,py-.079,pin.z);rim.position.set(pin.x,py-.16,pin.z); // a cut edge of soil, a white liner, dark at the bottom
+  pole.position.set(pin.x,py+1.02,pin.z);flag.position.set(pin.x,py+2.06,pin.z);pole.castShadow=flag.castShadow=true;ud.flag=flag;ud.fp=fg.attributes.position.array.slice();G.add(cup,rim,pole,flag);
   const mk=std('#1f4fa3',{roughness:.3});for(const s of [-1,1]){const m=new T3.Mesh(new T3.SphereGeometry(.055,16,12),mk);m.position.set(s*2.5,c3H(ud,s*2.5,-1.5)+.045,-1.5);m.castShadow=true;G.add(m);}
   C3.holes.set(h,G);if(C3.holes.size>3){const k=C3.holes.keys().next().value,o=C3.holes.get(k);C3.holes.delete(k);o.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose();}});['tA','tB','tS'].forEach(t=>o.userData[t].dispose());}return G;}
 // see through the woods: any tree or bush between the camera and what it's watching fades away, and so do those just ahead of a
@@ -1891,7 +1910,7 @@ function c3Fans(h,key,from,to,cam,dir){const n=fanCount(),c3=C3,ud=c3.cur.userDa
 const c3Lift=(sh,f)=>sh.k==='putt'||sh.k==='drop'||sh.k==='pick'?0:f>rollOf(sh).cf?bounceOf(sh,f):Math.sin(Math.PI*Math.pow(airOf(sh,f),1.25))*Math.min(sh.k==='full'?38:14,dist(sh.from,sh.to)*C3K*(sh.k==='full'?.16:.22));
 function c3BallAt(sh,f){const ud=C3.cur.userData,p=c3W(shotAt(sh,f)),y=c3H(ud,p.x,p.z),l=c3Lift(sh,f);if((sh.k==='full'||sh.k==='chip')&&f>rollOf(sh).cf)p.y=y+l;else if(sh.k==='full'||sh.k==='chip'){f=airOf(sh,f);const a=c3W(sh.from),b=c3W(rollOf(sh).L),ya=c3H(ud,a.x,a.z),yb=c3H(ud,b.x,b.z);p.y=Math.max(y,ya+(yb-ya)*f+l);}else p.y=y;return p;}
 // the line a putt has taken so far, laid on the green behind the ball
-function c3PuttLine(sh,f,mat,r){const ud=C3.cur.userData,n=Math.max(3,Math.round(26*f)),P=[];for(let i=0;i<=n;i++){const v=c3W(shotAt(sh,f*i/n));v.y=c3H(ud,v.x,v.z)+.004;if(!P.length||v.distanceToSquared(P[P.length-1])>1e-4)P.push(v);}
+function c3PuttLine(sh,f,mat,r){const ud=C3.cur.userData,n=Math.max(3,Math.round(26*f)),P=[];for(let i=0;i<=n;i++){const v=c3W(shotAt(sh,f*i/n));v.y=c3H(ud,v.x,v.z)+.002;if(!P.length||v.distanceToSquared(P[P.length-1])>1e-4)P.push(v);}
   if(P.length<3)return null;const m=new C3.T3.Mesh(new C3.T3.TubeGeometry(new C3.T3.CatmullRomCurve3(P),Math.min(60,P.length*2),Math.max(.007,Math.min(.03,r)),5,false),mat);m.frustumCulled=false;return m;}
 function c3Tube(sh,f,mat,r){const T3=C3.T3,L=dist(sh.from,sh.to)*C3K||1,cf=rollOf(sh).cf;f=Math.min(f,cf);const f0=Math.min(f*.5,9/L*cf);const n=Math.max(3,Math.round(32*(f-f0))),pts=[];for(let i=0;i<=n;i++){const p=c3BallAt(sh,f0+(f-f0)*i/n).add(new T3.Vector3(0,.05,0));if(i<n-1&&p.distanceTo(C3.cam.position)<8)pts.length=0;else pts.push(p);}
   return new T3.Mesh(new T3.TubeGeometry(new T3.CatmullRomCurve3(pts),Math.max(4,n*2),r,6,false),mat);}
@@ -1905,6 +1924,10 @@ const whoIs=id=>D.golfers.find(g=>g.id===id)||(ui.board&&(ui.board.players||[]).
 // where the balls of the others on this hole lie while somebody else plays (not once they're holed or in the water)
 function restBalls(A){const S=A.cur&&A.cur.shots,sh=S&&S[Math.min(A.si,S.length-1)];if(!sh||!sh.n)return [];const last=new Map();for(let i=0;i<Math.min(A.si,S.length);i++)last.set(S[i].by,S[i]);last.delete(sh.by);return [...last.values()].filter(x=>!x.holed&&x.k!=='pick').map(x=>x.to);}
 // draw the hole in 3D onto the watch canvas; false if 3D isn't ready (the map is drawn instead)
+// turn the ball the way it's going (slowed when it's quick, or it would only shimmer)
+function c3Spin(bp,br,sh,on){const c3=C3,b=c3.ball,l=c3.spP;if(l&&on&&c3.spS===sh){const dx=bp.x-l.x,dz=bp.z-l.z,d=Math.hypot(dx,dz);if(d>1e-5&&d<3){const q=new c3.T3.Quaternion().setFromAxisAngle(new c3.T3.Vector3(dz/d,0,-dx/d),Math.min(.55,d/br*.6));b.quaternion.premultiply(q);}}
+  else if(c3.spS!==sh)b.quaternion.setFromAxisAngle(new c3.T3.Vector3(1,0,0),1.2);c3.spS=sh;c3.spP=bp.clone();}
+const f0Drop=(sh,e)=>sh.k!=='putt'&&e<rollOf(sh).cf; // still in the air
 const FADE=420; // ms for one shot's picture to melt into the next
 function drawHole3D(dt){const A=ui.anim,cv=document.getElementById('cv');if(!cv||!A.h)return false;const c3=c3Init();if(!c3||c3.fail||!G3||G3.fail)return false;g3LoadModel();
   const T3=c3.T3,W=cv.width,H=cv.height,dpr=Math.min([2,1.5,1.1][c3.q],window.devicePixelRatio||1),cw=Math.round(cv.clientWidth*dpr),ch=Math.round(cv.clientHeight*dpr);
@@ -1923,11 +1946,13 @@ function drawHole3D(dt){const A=ui.anim,cv=document.getElementById('cv');if(!cv|
       else M.rig.position.set(from.x-off.x,y0,from.z-off.z);M.rig.updateMatrixWorld(true);}}
   // the ball and its tracer
   const flying=moving&&P.f>0,landed=!moving,bp=flying||landed?c3BallAt(sh,landed?1:e):from.clone().setY(gy(from)+(ballLocal?ballLocal.y-.0215:0));bp.y+=.0215;
-  const holedNow=sh.holed&&(landed||P.f>(sh.k==='putt'?.985:.92));c3.ball.visible=!holedNow;c3.ball.position.copy(bp);
+  // into the hole: it tips over the lip as it gets there, then falls to the bottom of the cup
+  const cd=Math.hypot(bp.x-pinW.x,bp.z-pinW.z),fell=!sh.holed?0:landed?A.phase==='wait'?Math.min(1,(A.w||0)/260):1:0,drop=!sh.holed||!(flying||landed)||f0Drop(sh,e)?0:.02*c3Smooth(CUPX,0,cd)+.105*fell*fell,holedNow=!!sh.holed&&fell>.75;
+  c3.ball.visible=true;c3.ball.position.copy(bp);
   // his partners' balls, where they lie
-  {const RB=restBalls(A);c3.rb??=[];while(c3.rb.length<RB.length){const m=c3.ball.clone();c3.scene.add(m);c3.rb.push(m);}c3.rb.forEach((m,i)=>{const b=RB[i];m.visible=!!b;if(b){const v=c3W(b),r=Math.max(.0215,c3.cam.position.distanceTo(v)*.0036);m.scale.setScalar(r);m.position.set(v.x,gy(v)+r*.94,v.z);}});}
+  {const RB=restBalls(A);c3.rb??=[];while(c3.rb.length<RB.length){const m=c3.ball.clone();c3.scene.add(m);c3.rb.push(m);}c3.rb.forEach((m,i)=>{const b=RB[i];m.visible=!!b;if(b){const v=c3W(b),r=Math.max(.0215,c3.cam.position.distanceTo(v)*.0036);m.scale.setScalar(r);m.position.set(v.x,gy(v)+r,v.z);}});}
   if(c3.tracer){c3.scene.remove(c3.tracer);c3.tracer.geometry.dispose();c3.tracer=null;}
-  c3.tracerMat.color.set(LK.tracer==='rainbow'?rainbowAt(0,performance.now()/6):LK.tracer).convertSRGBToLinear();const RL0=rollOf(sh);if(sh.k==='putt'&&(flying||landed)&&dist(sh.from,sh.to)>.6){c3.tracerMat.transparent=true;c3.tracerMat.opacity=.5;c3.tracer=c3PuttLine(sh,landed?1:e,c3.tracerMat,c3.cam.position.distanceTo(bp)*.0016);if(c3.tracer)c3.scene.add(c3.tracer);}
+  c3.tracerMat.color.set(LK.tracer==='rainbow'?rainbowAt(0,performance.now()/6):LK.tracer).convertSRGBToLinear();const RL0=rollOf(sh);if(sh.k==='putt'&&(flying||landed)&&dist(sh.from,sh.to)>.6){c3.tracerMat.transparent=true;c3.tracerMat.opacity=.5;c3.tracer=c3PuttLine(sh,Math.max(0,Math.min((landed?1:e)-.03/Math.max(.5,dist(sh.from,sh.to)),sh.holed?1-.1/Math.max(.5,dist(sh.from,sh.to)):1)),c3.tracerMat,c3.cam.position.distanceTo(bp)*.0012);if(c3.tracer)c3.scene.add(c3.tracer);}
   if((flying||A.phase==='wait')&&sh.k!=='putt'&&swingShot){const fd=flying?e<=RL0.cf?1:Math.max(0,1-(e-RL0.cf)/(1-RL0.cf)*3):RL0.cf<1?0:Math.max(0,1-(A.w||0)/500);c3.tracerMat.transparent=true;c3.tracerMat.opacity=fd;if(fd>0){c3.tracer=c3Tube(sh,flying?e:1,c3.tracerMat,Math.max(.018,Math.min(.075,c3.cam.position.distanceTo(bp)*.0026)));c3.scene.add(c3.tracer);}}
   // earlier shots' tracers show on the flat map only (in 3D they'd cut across the camera)
   const trailKey=A.cur.round*100+A.cur.hole+'|'+A.trail.length;
@@ -1961,9 +1986,11 @@ function drawHole3D(dt){const A=ui.anim,cv=document.getElementById('cv');if(!cv|
     c3.camPos=pos.clone();c3.camLook=look.clone();c3.shotKey=shotKey;c3.ghS=1;}
   else{const k=1-Math.exp(-(dt||16)/(sh.k==='putt'?300:flying?110:350));c3.camPos.lerp(pos,k);c3.camLook.lerp(look,k);}
   c3.cam.position.copy(c3.camPos);c3.cam.position.y=Math.max(c3.cam.position.y,gy(c3.camPos)+.9);c3.cam.lookAt(c3.camLook);
-  const br=Math.max(.0215,c3.cam.position.distanceTo(bp)*(flying&&sh.k==='full'&&e<RL.cf?.0068:.0042));c3.ball.scale.setScalar(br);const gb=gy(bp);if(c3.ball.position.y<gb+br&&!(ballLocal&&!flying&&!landed&&ballLocal.y>.03))c3.ball.position.y=gb+br*.94;
+  const br=Math.max(.0215,c3.cam.position.distanceTo(bp)*(flying&&sh.k==='full'&&e<RL.cf?.0068:sh.k==='putt'?.0054:.0042)*(sh.holed&&cd<.5&&(landed||sh.k==='putt')?.86+.28*cd:1));c3.ball.scale.setScalar(br);const gb=gy(bp);if(c3.ball.position.y<gb+br&&!(ballLocal&&!flying&&!landed&&ballLocal.y>.03)){const l=onGreen&&(flying||landed||sh.k==='putt')?lieAt(h,[bp.x/C3K,-bp.z/C3K]):'';c3.ball.position.y=gb+br*(l==='green'||l==='fringe'?1.01:.94);}
+  if(drop)c3.ball.position.y=gb+br-drop*1.2;
+  c3Spin(bp,br,sh,flying);
   // soft contact shadows: under the ball wherever it is, and under his feet
-  const up=Math.max(0,bp.y-gb),bs=Math.max(br*3.4,.09)*(1+up*.12);c3.ballSh.visible=c3.ball.visible;c3.ballSh.position.set(bp.x,gb+.012,bp.z);c3.ballSh.scale.set(bs,1,bs);c3.ballSh.material.opacity=.75/(1+up*.16);
+  const up=Math.max(0,bp.y-gb),bs=br*3.3*(1+up*.12),gs=slopeOf(ud,bp.x,bp.z);c3.ballSh.visible=c3.ball.visible&&!fell;c3.ballSh.position.set(bp.x-br*.45*C3SUN[0]/C3SUN[1],gb+.003,bp.z-br*.45*C3SUN[2]/C3SUN[1]);c3.ballSh.quaternion.setFromUnitVectors(new T3.Vector3(0,1,0),new T3.Vector3(-gs[0],1,-gs[1]).normalize());c3.ballSh.scale.set(bs,1,bs);c3.ballSh.material.opacity=.75/(1+up*.16);
   const gv=!!(M&&M.rig.visible);c3.feet.visible=gv;if(gv){const f=M.rig.position;c3.feet.position.set(f.x,f.y+.012,f.z);c3.feet.rotation.y=M.rig.rotation.y;c3.feet.scale.set(1.15,1,.72);}
   // the sun's sharp shadow is kept to the golfer (or the flag once the ball is down); the trees' shadows are painted on the ground
   const fc=gv?from.clone().setY(gy(from)):pinG.clone(),sl=Math.hypot(...C3SUN);c3.sun.position.copy(fc).add(new T3.Vector3(...C3SUN).multiplyScalar(30/sl));c3.sun.target.position.copy(fc);c3.sun.target.updateMatrixWorld();
