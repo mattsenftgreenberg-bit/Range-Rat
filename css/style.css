@@ -961,3 +961,6 @@ button.bkr{cursor:pointer}button.bkr:hover{background:color-mix(in srgb,var(--fi
 .bkr.sub{padding:5px 2px 5px 18px;border-top-style:dotted}.bkr.sub b{font-weight:500}
 .bkn{min-width:0;overflow-wrap:anywhere}.bkn b,.bkn small,.bkv b,.bkv small{display:block}.bkr small{color:var(--muted);font-size:.82rem}.bkv{text-align:right;flex:none;white-space:nowrap}
 .bknote{margin-top:8px}.bktip{margin:12px 0 0}.bktot{margin:14px 0 0}
+.cbn{display:flex;align-items:center;justify-content:space-between;gap:3px 8px}.cbn>span{min-width:0;overflow-wrap:anywhere}.board.cboard .cbn .btn.xs{flex:none;margin:0}
+@media (max-width:620px){.cbn{flex-direction:column;align-items:flex-start}.board.cboard .cbn .btn.xs{margin:0 0 3px;padding:3px 9px;min-height:0;line-height:1.35}}
+.cboard .cutchip{flex-basis:100%;margin:-6px 0 0}

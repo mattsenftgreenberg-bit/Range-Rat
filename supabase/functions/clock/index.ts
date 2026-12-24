@@ -1215,7 +1215,7 @@ async function buildRecords(w: any, done: string[]) {
     // the overall win records count the Premier Tour only; each tour keeps its own
     const inW = (x: any) => t === 'all' ? x.tour === 'p1' : x.tour === t;
     put('wins', t, count(wins, inW), -1);
-    put('majors', t, count(wins, (x) => inW(x) && (x.type === 'Major' || x.type === 'Signature' || x.type === 'Finale')), -1);
+    put('majors', t, count(wins, (x) => inW(x) && x.type === 'Major'), -1); // the Finale is its own thing, not a major (Matthew, Dec 23 2026)
     put('finales', t, count(wins, (x) => inW(x) && x.type === 'Finale'), -1);
     put('low_round', t, (RD.rounds || []).filter(inT).map((x: any) => ({ ...who(x.golfer_id), v: x.v, d: `${x.name}, round ${x.r}`, s: x.season })), 1);
     put('low_total', t, (RD.totals || []).filter(inT).map((x: any) => ({ ...who(x.golfer_id), v: x.v, d: x.name, s: x.season })), 1);
@@ -1253,7 +1253,7 @@ async function buildRecords(w: any, done: string[]) {
   const slam = gs.map((g) => { const ts = majOf(g); if (!MAJORS.every((nm) => ts.some((x: any) => x.n === nm))) return null;
     const done4 = Math.max(...MAJORS.map((nm) => Math.min(...ts.filter((x: any) => x.n === nm).map((x: any) => x.s))));
     return { ...who(g.id), s: done4, v: ts.length }; }).filter(Boolean).sort((a: any, b: any) => a.s - b.s);
-  // the Premier Tour Finale counts as a major too (shown with the four named ones)
+  // the Premier Tour Finale is shown beside the majors but never counted as one
   const honours = (g: any) => { const m: Record<string, number> = {}; for (const x of majOf(g)) m[x.n] = (m[x.n] || 0) + 1;
     const fin = (g.trophies || []).filter((x: any) => x.t === 'p1' && (x.fin || /Finale$/.test(x.n))).length; if (fin) m['Premier Tour Finale'] = fin;
     return { mjn: m, slam: MAJORS.every((nm) => m[nm]) }; };
@@ -1262,7 +1262,7 @@ async function buildRecords(w: any, done: string[]) {
   const per = new Map<string, any>();
   const P = (id: string) => { let x = per.get(id); if (!x) per.set(id, x = { wins: 0, majors: 0, finales: 0, titles: 0 }); return x; };
   // only the Premier Tour counts toward the Hall of Fame (Matthew, Dec 17 2026)
-  for (const x of wins) { if (x.tour !== 'p1') continue; const p = P(x.golfer_id); p.wins++; if (x.type === 'Major' || x.type === 'Signature' || x.type === 'Finale') p.majors++; if (x.type === 'Finale') p.finales++; }
+  for (const x of wins) { if (x.tour !== 'p1') continue; const p = P(x.golfer_id); p.wins++; if (x.type === 'Major') p.majors++; if (x.type === 'Finale') p.finales++; }
   for (const x of titles) if (x.tour === 'p1') P(x.golfer_id).titles++;
   const p1earn = new Map<string, number>((RD.p1earn || []).map((x: any) => [x.golfer_id, Number(x.v) || 0]));
   const card = (g: any) => { const p = per.get(g.id) || { wins: 0, majors: 0, finales: 0, titles: 0 }, earn = p1earn.get(g.id) || 0;
