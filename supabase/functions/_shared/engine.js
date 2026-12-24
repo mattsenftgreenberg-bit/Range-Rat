@@ -417,7 +417,7 @@ function makeEvent(ci,entries){
   beginRound(ev);return ev;
 }
 function beginRound(ev){
-  ev.hole=0;ev.wind={mph:Math.round(ev.course&&ev.course.gust?ev.course.gust[0]+R()*(ev.course.gust[1]-1):3+R()*13),dir:R()*6.283};
+  ev.hole=0;const gu=ev.gust||(ev.course&&ev.course.gust);ev.wind={mph:Math.round(gu?gu[0]+R()*(gu[1]-1):3+R()*13),dir:R()*6.283};
   const act=ev.players.filter(p=>!p.cut);
   if(ev.round>=2){const s=act.slice().sort((a,b)=>b.evPar-a.evPar);s.forEach((p,i)=>p.slot=Math.min(2,Math.floor(i*3/s.length)));}
   else act.forEach(p=>p.slot=ev.round===0?p.slot0:2-p.slot0);
@@ -426,21 +426,26 @@ function beginRound(ev){
 }
 function simHole(ev){
   const h=ev.course.holes[ev.hole],act=ev.players.filter(p=>!p.cut),tots=act.map(p=>evTot(ev,p)),lead=Math.min(...tots);
-  const fin=ev.last??3;let cl=null;if(ev.round===1&&!ev.noCut){const s=tots.slice().sort((a,b)=>a-b);cl=s[Math.min(s.length,CUT)-1];}
-  const out=new Map(),late=ev.round===fin&&ev.hole>=9,second=late?tots.slice().sort((a,b)=>a-b)[1]:0;
-  act.forEach((p,i)=>{const gap=tots[i]-lead,sit=!late?null:gap>=2&&gap<=6?'chase':gap===0&&second-lead>=2?'protect':null,pressure=(ev.round===fin&&ev.hole>=9&&tots[i]-lead<=3)||(cl!==null&&ev.hole>=11&&Math.abs(tots[i]-cl)<=1);
+  const fin=ev.last??3;let cl=null;if(ev.round===1&&!ev.noCut){const s=tots.slice().sort((a,b)=>a-b);cl=s[Math.min(s.length,ev.cutN||CUT)-1];}
+  const n=ev.course.holes.length,late9=ev.hole>=n/2,out=new Map(),late=ev.round===fin&&late9,second=late?tots.slice().sort((a,b)=>a-b)[1]:0;
+  act.forEach((p,i)=>{const gap=tots[i]-lead,sit=!late?null:gap>=2&&gap<=6?'chase':gap===0&&second-lead>=2?'protect':null,pressure=(ev.round===fin&&late9&&tots[i]-lead<=3)||(cl!==null&&n-ev.hole<=7&&Math.abs(tots[i]-cl)<=1);
     const res=playHole(p.g,p.st,h,{wind:windOf(ev,p),pressure,sit});afterHole(p.g,p.st,h,res);out.set(p,res);});
   return out;
 }
 function endRound(ev){
   const act=ev.players.filter(p=>!p.cut);
   act.forEach(p=>{p.evPar+=p.st.toPar;p.rounds.push(p.st.total);});ev.live=false;
-  if(ev.round===1&&!ev.noCut){const s=act.map(p=>p.evPar).sort((a,b)=>a-b);ev.cutLine=s[Math.min(s.length,CUT)-1];act.forEach(p=>{if(p.evPar>ev.cutLine)p.cut=true;});}
+  if(ev.round===1&&!ev.noCut){const s=act.map(p=>p.evPar).sort((a,b)=>a-b);ev.cutLine=s[Math.min(s.length,ev.cutN||CUT)-1];act.forEach(p=>{if(p.evPar>ev.cutLine)p.cut=true;});}
 }
 function playRound(ev){for(;ev.hole<HOLES;ev.hole++)simHole(ev);endRound(ev);}
 /* ---- playing partners: from round 3 on, tour events with a cut send golfers out in twos by where they stand (1st with 2nd, and so on; with an odd number the last man
    plays alone). L is [{id,s:[scores by round],cut}], r the round (2 or 3). Ties go to the better last round, then the one before. Page and server both use this. ---- */
-const pairsOn=e=>!String(e.tour).includes(':')&&!isCol(e.tour)&&(e.rounds||4)===4;
+/* ---- custom events (made on the Admin page): `cx` holds the choices. h holes a round (18 unless set) starting on hole `start`; courseOf gives the
+   holes in the order they're played, using the very same hole objects, so the land and the drawing still know them. ---- */
+const CXC=new Map(),holesIn=e=>e&&e.cx&&e.cx.h||HOLES;
+function courseOf(e){const b=COURSES[e.ci],c=e.cx;if(!b||!c)return b;const n=holesIn(e),st=(c.start||1)-1;if(n>=HOLES&&!st)return b;const k=e.ci+'|'+st+'|'+n;
+  if(!CXC.has(k)){const holes=Array.from({length:n},(_,i)=>b.holes[(st+i)%b.holes.length]);CXC.set(k,{...b,holes,st,par:sum(holes.map(h=>h.par))});}return CXC.get(k);}
+const pairsOn=e=>e.cx?!!e.cx.pairs&&(e.rounds||4)>2:!String(e.tour).includes(':')&&!isCol(e.tour)&&(e.rounds||4)===4;
 function pairUp(L,r){
   const t=x=>(x||[]).reduce((a,v)=>a+v,0),S=L.filter(p=>!p.cut&&(p.s||[]).length>=r).map(p=>({id:p.id,b:(p.s||[]).slice(0,r).map(t)}));
   S.forEach(p=>{p.t=t(p.b);});S.sort((a,b)=>{if(a.t!==b.t)return a.t-b.t;for(let i=r-1;i>=0;i--)if(a.b[i]!==b.b[i])return a.b[i]-b.b[i];return a.id<b.id?-1:1;});
@@ -448,7 +453,7 @@ function pairUp(L,r){
 }
 /* ---- sudden death on the 18th for everyone level at the top: returns each extra hole and the winner (null when nobody's tied) ---- */
 function suddenDeath(ev){
-  const act=ev.players.filter(p=>!p.cut),min=Math.min(...act.map(p=>p.evPar)),h=ev.course.holes[HOLES-1],holes=[];let t=act.filter(p=>p.evPar===min);if(t.length<2)return null;
+  const act=ev.players.filter(p=>!p.cut),min=Math.min(...act.map(p=>p.evPar)),h=ev.course.holes[ev.course.holes.length-1],holes=[];let t=act.filter(p=>p.evPar===min);if(t.length<2)return null;
   const all=t.slice();for(let i=0;i<10&&t.length>1;i++){const res=t.map(p=>playHole(p.g,p.st,h,{wind:windOf(ev,p),pressure:true})),m=Math.min(...res.map(x=>x.score));holes.push(t.map((p,j)=>({p,res:res[j]})));t=t.filter((p,j)=>res[j].score===m);}
   return{all,holes,win:t[0]};
 }
@@ -456,7 +461,7 @@ function finishEvent(ev){
   const act=ev.players.filter(p=>!p.cut),min=Math.min(...act.map(p=>p.evPar)),tied=act.filter(p=>p.evPar===min);ev.playoff=null;
   const given=tied.find(p=>p.poWin); // a playoff that has already been played out
   if(given){given.won=true;ev.playoff={winner:given,losers:tied.filter(p=>p!==given)};}
-  else if(tied.length>1){let t=tied.slice();const h=ev.course.holes[HOLES-1];
+  else if(tied.length>1){let t=tied.slice();const h=ev.course.holes[ev.course.holes.length-1];
     for(let i=0;i<10&&t.length>1;i++){const sc=t.map(p=>playHole(p.g,p.st,h,{wind:windOf(ev,p),pressure:true}).score),m=Math.min(...sc);t=t.filter((p,j)=>sc[j]===m);}
     t[0].won=true;ev.playoff={winner:t[0],losers:tied.filter(p=>p!==t[0])};}
   else tied[0].won=true;
@@ -564,4 +569,4 @@ function cupScore(cup,card,ci){
   return{T,m1,m2,order};
 }
 
-export { lieAt, dist, R, mulberry32, gaussR, gauss, hash, clamp, avg, sum, pick, HOLES, PTS, PAYF, SLOTS, UMB, SUB, SUBW, SUBN, KEYS, um, ovr, TOURS, isCol, UP, DOWN, CLASS, WEEKS, calendar, NAMES, CN, CONFS, COLLEGES, confOf, pool, COURSES, MAJOR_AT, makeEvent, beginRound, simHole, endRound, finishEvent, pairsOn, pairUp, suddenDeath, initState, playHole, setLand, setShaped, afterHole, windOf, rollProspect, starters, ratingFor, winProbs, oddsLabel, FIELD, CUT, CUP_N, CUP3, CUP4, cupPick, cupDraw1, cupDraw2, cupPairs, cupMatch, cupScore, cupLeg, cupTable, cupPrev };
+export { lieAt, dist, R, mulberry32, gaussR, gauss, hash, clamp, avg, sum, pick, HOLES, PTS, PAYF, SLOTS, UMB, SUB, SUBW, SUBN, KEYS, um, ovr, TOURS, isCol, UP, DOWN, CLASS, WEEKS, calendar, NAMES, CN, CONFS, COLLEGES, confOf, pool, COURSES, MAJOR_AT, makeEvent, beginRound, simHole, endRound, finishEvent, pairsOn, courseOf, holesIn, pairUp, suddenDeath, initState, playHole, setLand, setShaped, afterHole, windOf, rollProspect, starters, ratingFor, winProbs, oddsLabel, FIELD, CUT, CUP_N, CUP3, CUP4, cupPick, cupDraw1, cupDraw2, cupPairs, cupMatch, cupScore, cupLeg, cupTable, cupPrev };

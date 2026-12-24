@@ -71,7 +71,7 @@ export async function collegeField(ev: any, season: number, entered: Set<string>
 
 // ---- the team result: standings, NIL money for the schools, and each golfer's share ----
 export async function teamFinish(ev: any, rows: Row[], pct: number) {
-  const pars = E.COURSES[ev.ci].holes.map((h: any) => h.par), purse = Math.round(ev.purse * pct), nat = ev.type === 'Finale';
+  const pars = E.courseOf(ev).holes.map((h: any) => h.par), purse = Math.round(ev.purse * pct), nat = ev.type === 'Finale';
   const T = teamTable(rows, pars).map((t) => ({ school: t.school, pos: t.pos, tot: t.tot, rounds: t.rounds, ids: t.ids, pts: teamPts(t.pos, ev.pm), pay: Math.round(purse * (SHARE[t.pos - 1] || 0)), each: Math.round(purse * (SHARE[t.pos - 1] || 0) / t.ids.length) }));
   if (!T.length || ev.test) return T;
   const C = await schools(), names = T.map((t) => t.school);

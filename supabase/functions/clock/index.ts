@@ -158,7 +158,7 @@ function majorOf(tour: string, season: number) {
 const BREAK_S = 45; // seconds before rounds 3 and 4, while the pairings go up
 const lateMin = (s: any) => Math.max(Number(s.round_min), Number(s.late_min) || 0);
 // seconds from the first tee shot to the end of the last round
-const regSecs = (ev: any, s: any) => { const a = Number(ev.round_min || s.round_min), b = Number(ev.late_min || a), n = ev.rounds || 4; return (Math.min(n, 2) * a + Math.max(0, n - 2) * b) * 60 + Math.max(0, n - 2) * (Number(ev.break_s) || 0); };
+const regSecs = (ev: any, s: any) => { const a = Number(ev.round_min || s.round_min), b = Number(ev.late_min || a), n = ev.rounds || 4; return (Math.min(n, 2) * a + Math.max(0, n - 2) * b) * 60 * E.holesIn(ev) / 18 + Math.max(0, n - 2) * (Number(ev.break_s) || 0); };
 async function scheduleSeason(s: any, season: number, start: string, end: string) {
   const days: { y: number; m: number; d: number }[] = [];
   for (let t = Date.parse(start + 'T12:00:00Z'); t <= Date.parse(end + 'T12:00:00Z'); t += 864e5) {
@@ -580,11 +580,39 @@ async function finalizeTeam(ev: any, s: any, done: string[]) {
 async function lockDue(s: any, done: string[]) {
   const cutoff = new Date(Date.now() + s.deadline_min * 60e3).toISOString();
   const { data: evs } = await sb.from('events').select('*').eq('status', 'open').lte('starts_at', cutoff).order('starts_at').limit(8);
-  for (const ev of evs || []) await (isQ(ev.tour) ? lockEventQ(ev, s, done) : isM(ev.tour) ? lockMatch(ev, s, done) : isT(ev.tour) ? lockTeam(ev, s, done) : isW(ev.tour) ? lockCup(ev, done) : lockEvent(ev, done));
+  for (const ev of evs || []) await (isQ(ev.tour) ? lockEventQ(ev, s, done) : isM(ev.tour) ? lockMatch(ev, s, done) : isT(ev.tour) ? lockTeam(ev, s, done) : isW(ev.tour) ? lockCup(ev, done) : isX(ev.tour) ? lockCustom(ev, done) : lockEvent(ev, done));
 }
 async function lockEventQ(ev: any, s: any, done: string[]) {
   const { data: claimed } = await sb.from('events').update({ status: 'locked' }).eq('id', ev.id).eq('status', 'open').select('id');
   if (claimed?.length) await lockQuick(ev, s, done);
+}
+// A custom event from the Admin page (tour 'cx:…'; the choices are in ev.cx): who plays, then regulars from the chosen tours, evenly, to fill it.
+// Nothing is entered or paid, so there are no entries.
+const isX = (tour: string) => String(tour).startsWith('cx:');
+async function lockCustom(ev: any, done: string[]) {
+  const { data: claimed } = await sb.from('events').update({ status: 'locked' }).eq('id', ev.id).eq('status', 'open').select('id');
+  if (!claimed?.length) return;
+  const c = ev.cx, { data: w } = await sb.from('world').select('season').single();
+  const { data: man } = await sb.from('golfers').select('id,manager_id').in('tour', c.tours).eq('retired', false).not('manager_id', 'is', null);
+  const pick = new Set(c.ids || []), own = shuffle((man || []).filter((g: any) => c.who === 'all' || (g.manager_id === c.by && (c.who === 'mine' || pick.has(g.id)))));
+  own.sort((a: any, b: any) => Number(b.manager_id === c.by) - Number(a.manager_id === c.by)); // if there isn't room for all, his own come first
+  const field = own.slice(0, c.size).map((g: any) => ({ id: g.id, managed: true }));
+  if (c.fill) {
+    const by: any[][] = [];
+    for (const t of c.tours) {
+      const { data: reg } = await sb.from('golfers').select('id,career,pool_season').eq('tour', t).eq('retired', false).is('manager_id', null);
+      by.push(shuffle((reg || []).filter((g: any) => g.career || E.isCol(t) || (seasonal(t) ? g.pool_season === w!.season : g.pool_season == null))));
+    }
+    while (field.length < c.size && by.some((x) => x.length)) for (const x of by) if (x.length && field.length < c.size) field.push({ id: x.pop().id, managed: false });
+  }
+  if (field.length < 2) { await sb.from('events').delete().eq('id', ev.id).eq('test', true); done.push(`custom event ${ev.name} skipped: fewer than two golfers`); return; }
+  const rs = new Map<string, number>(), ids = field.map((f) => f.id);
+  for (let i = 0; i < ids.length; i += 60) { const { data: gs } = await sb.from('golfers').select('id,sk,eq,conf,fatigue').in('id', ids.slice(i, i + 60)); for (const g of gs || []) rs.set(g.id, E.ratingFor(g, ev.ci)); }
+  const probs = E.winProbs(ids.map((id) => ({ r: rs.get(id) ?? 60, cur: 0, H: (ev.rounds || 4) * E.holesIn(ev) })), 4000);
+  const { error } = await sb.from('event_players').insert(field.map((f, i) => ({ event_id: ev.id, golfer_id: f.id, managed: f.managed, slot0: Math.floor(Math.random() * 3), odds0: probs[i] })));
+  if (error) throw new Error('custom field: ' + error.message);
+  await sb.from('events').update({ field: field.length }).eq('id', ev.id);
+  done.push(`locked ${ev.name}: ${field.length} golfers, ${own.length} managed`);
 }
 async function lockEvent(ev: any, done: string[]) {
   const { data: claimed } = await sb.from('events').update({ status: 'locked' }).eq('id', ev.id).eq('status', 'open').select('id');
@@ -678,7 +706,7 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 async function simRound(ev: any) {
   const r = ev.rounds_done, F = await loadField(ev);
   const eng: any = {
-    ci: ev.ci, course: E.COURSES[ev.ci], round: r, hole: 0, cutLine: ev.cut_line, noCut: isQ(ev.tour) || E.isCol(ev.tour) || isW(ev.tour), last: (ev.rounds || 4) - 1,
+    ci: ev.ci, course: E.courseOf(ev), round: r, hole: 0, cutLine: ev.cut_line, noCut: isQ(ev.tour) || E.isCol(ev.tour) || isW(ev.tour) || (isX(ev.tour) && !ev.cx.cut), cutN: ev.cx?.cut || undefined, gust: ev.cx?.gust || undefined, last: (ev.rounds || 4) - 1,
     players: F.map(({ ep, g }: any) => ({ g, ep, managed: ep.managed, evPar: ep.ev_par, rounds: [], cut: ep.cut, weekForm: ep.week_form, slot0: ep.slot0, slot: ep.slot ?? undefined, st: r ? { mood: ep.mood } : undefined })),
   };
   if (r === 0) eng.players.forEach((p: any) => (p.weekForm = E.gauss() * (6 - p.g.sk.mental * 0.035) * 0.9));
@@ -692,7 +720,7 @@ async function simRound(ev: any) {
     event_id: ev.id, golfer_id: p.g.id, round: rd, hole: h, mood: r1(p.st.mood), run: p.st.run,
     shots: res.shots.map((x: any) => ({ k: x.k, from: x.from.map(r1), to: x.to.map(r1), text: x.text, holed: !!x.holed, ...(x.q ? { q: x.q } : {}), ...(x.rl ? { rl: x.rl, rt: x.rt } : {}), ...(x.by ? { by: x.by } : {}) })),
   });
-  for (let h = 0; h < E.HOLES; h++) {
+  for (let h = 0; h < eng.course.holes.length; h++) {
     eng.hole = h;
     const duo = isW(ev.tour) && r === 1; // the cup's alternate-shot round
     const out = duo ? cupHole(eng, ev.meta.cup) : E.simHole(eng);
@@ -703,7 +731,7 @@ async function simRound(ev: any) {
       if (keep.has(p.g.id)) shots.push(row(p, res, r, h));
     }
   }
-  eng.hole = E.HOLES;
+  eng.hole = eng.course.holes.length;
   E.endRound(eng);
   // Shootout: the bottom half is cut after the first round (ties at the line go through)
   if (ev.type === 'Shootout' && r === 0) {
@@ -714,7 +742,7 @@ async function simRound(ev: any) {
   // level at the top of a tour event: sudden death on the 18th, played now and shown on the clock after the last round
   // (each extra hole is stored as a hole of an extra round; `at` is when each starts and `end` when it's over, in seconds after the last putt)
   let playoff: any = null;
-  if (r === eng.last && !String(ev.tour).includes(':')) {
+  if (r === eng.last && (isX(ev.tour) || !String(ev.tour).includes(':'))) {
     const sd = E.suddenDeath(eng);
     if (sd) {
       let t = 20; const at: number[] = [];
@@ -735,7 +763,7 @@ async function simRound(ev: any) {
 }
 async function finalizeDue(s: any, done: string[]) {
   // a light look first (a bracket's meta is big); the full row only for the ones that are due
-  const { data: evs } = await sb.from('events').select('id,tour,starts_at,rounds_done,rounds,round_min,late_min,break_s,mpend:meta->mp->end,poend:meta->playoff->end').eq('status', 'locked').lte('starts_at', new Date().toISOString()).order('starts_at').limit(60);
+  const { data: evs } = await sb.from('events').select('id,tour,starts_at,rounds_done,rounds,round_min,late_min,break_s,cx,mpend:meta->mp->end,poend:meta->playoff->end').eq('status', 'locked').lte('starts_at', new Date().toISOString()).order('starts_at').limit(60);
   const ids = (evs || []).filter((ev: any) => isM(ev.tour) || isT(ev.tour) ? ev.mpend != null && Date.parse(ev.starts_at) + Number(ev.mpend) * 1000 <= Date.now()
     : ev.rounds_done >= (ev.rounds || 4) && Date.parse(ev.starts_at) + (regSecs(ev, s) + (Number(ev.poend) || 0)) * 1000 <= Date.now()).slice(0, 2).map((ev: any) => ev.id);
   const { data: due } = ids.length ? await sb.from('events').select('*').in('id', ids) : { data: [] as any[] };
@@ -747,8 +775,8 @@ async function finalizeDue(s: any, done: string[]) {
 async function finalize(ev: any, s: any, done: string[]) {
   const { data: claimed } = await sb.from('events').update({ status: 'final' }).eq('id', ev.id).eq('status', 'locked').select('id');
   if (!claimed?.length) return;
-  const F = await loadField(ev), pars = E.COURSES[ev.ci].holes.map((h: any) => h.par);
-  const eng: any = { ci: ev.ci, course: E.COURSES[ev.ci], round: (ev.rounds || 4) - 1, hole: 0, cutLine: ev.cut_line, wind: (ev.meta?.wind || []).at(-1) || { mph: 8, dir: 0 } };
+  const F = await loadField(ev), pars = E.courseOf(ev).holes.map((h: any) => h.par);
+  const eng: any = { ci: ev.ci, course: E.courseOf(ev), round: (ev.rounds || 4) - 1, hole: 0, cutLine: ev.cut_line, wind: (ev.meta?.wind || []).at(-1) || { mph: 8, dir: 0 } };
   const col = E.isCol(ev.tour);
   if (col) eng.payf = E.PAYF.concat(Array(Math.max(0, F.length - E.PAYF.length)).fill(0)); // no cut in college: the top 60 still share the purse
   eng.players = F.map(({ ep, g }: any) => {
@@ -1157,7 +1185,7 @@ async function featsCatchup(done: string[]) {
   const { data: w } = await sb.from('world').select('meta').eq('id', 1).maybeSingle();
   if (w && !w.meta?.feats_bf_done) {
     const from = w.meta?.feats_bf_at || new Date(Date.now() - 4 * 864e5).toISOString();
-    const { data: evs } = await sb.from('events').select('id,name,tour,season,ci,starts_at').eq('status', 'final').gt('starts_at', from).order('starts_at').limit(6);
+    const { data: evs } = await sb.from('events').select('id,name,tour,season,ci,starts_at').eq('status', 'final').eq('test', false).gt('starts_at', from).order('starts_at').limit(6);
     const list = (evs || []).filter((e: any) => !isM(e.tour) && !isT(e.tour));
     for (const e of list) await captureFeats(e).catch(() => {});
     const { data: w2 } = await sb.from('world').select('meta').eq('id', 1).single();
@@ -1171,6 +1199,7 @@ const tourBase = (t: string) => { const b = String(t || '').split(':').pop() || 
 const ydist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 // the best drive, any hole-in-ones and the longest putt holed in one finished stroke event
 async function captureFeats(ev: any) {
+  if (ev.test) return; // test and custom events never touch the records
   const C = E.COURSES[ev.ci]; if (!C) return;
   const { count: had } = await sb.from('feats').select('id', { count: 'exact', head: true }).eq('event_id', ev.id);
   if (had) return;

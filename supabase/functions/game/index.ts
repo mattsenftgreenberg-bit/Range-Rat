@@ -704,14 +704,28 @@ const A: Record<string, (c: any) => Promise<any>> = {
     await sb.from('settings_log').insert({ key, old: old?.value ?? DEFAULTS[key], new: v, by: uid });
   },
   async adminLog() { const { data } = await sb.from('settings_log').select('*').order('at', { ascending: false }).limit(50); return { log: data }; },
-  async adminTest({ b, s }) {
-    const tour = String(b.tour || 'col0'); if (!E.TOURS[tour]) no('Unknown tour.');
-    const mins = E.clamp(Math.round(+b.mins || 7), 6, 600);
+// A custom event: any mix of tours, course, holes, rounds, field and cut. It is always a test event: no money, points, stamina or records.
+  async adminCustom({ uid, b, s }) {
+    const int = (v: any, lo: number, hi: number, d: number) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? E.clamp(n, lo, hi) : d; };
+    const team = b.fmt === 'col', ORDER = ['p1', 'c1', 'p2', 'c2', 'p3', 'col0', 'jr'];
+    const tours = team ? ['col0'] : ORDER.filter((t) => Array.isArray(b.tours) && b.tours.includes(t)); if (!tours.length) no('Pick at least one tour.');
+    const rounds = int(b.rounds, 1, 4, 4), h = int(b.h, 1, 18, 18), start = int(b.start, 1, 18, 1), who = ['all', 'mine', 'pick'].includes(b.who) ? b.who : 'all';
+    const ci = b.ci === 'r' || b.ci == null ? Math.floor(Math.random() * E.COURSES.length) : Number(b.ci); if (!Number.isInteger(ci) || !E.COURSES[ci]) no('Unknown course.');
+    const ids = who === 'pick' ? [...new Set((Array.isArray(b.ids) ? b.ids : []).map(String).filter((x: string) => /^[0-9a-f-]{36}$/.test(x)))].slice(0, 156) : [];
+    if (!team && who === 'pick' && !ids.length) no('Pick at least one golfer.');
+    const size = int(b.size, 2, 156, 60), cut = !team && rounds > 2 ? int(b.cut, 0, 156, 0) : 0, pairs = !team && rounds > 2 && !!Number(b.pairs), fast = b.pace === 'f';
+    const gust = ({ calm: [0, 3], breezy: [8, 8], strong: [18, 11] } as any)[b.wind] || null, mins = int(b.mins, Math.ceil(Number(s.deadline_min)) + 1, 1440, 5);
+    const name = String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Custom event', rm = fast ? 3 : Number(s.round_min);
     const { data: w } = await sb.from('world').select('season').single();
-    const c = E.calendar(tour, w!.season)[Math.floor(Math.random() * 7)];
-    const { data, error } = await sb.from('events').insert({ tour, season: w!.season, week: 0, name: 'Test: ' + c.name, ci: c.ci, type: c.type, purse: c.purse, fee: 0, pm: c.pm, test: true,
-      starts_at: new Date(Date.now() + mins * 60e3).toISOString(), round_min: s.round_min, late_min: E.isCol(tour) ? null : Math.max(Number(s.round_min), Number(s.late_min) || 0), break_s: E.isCol(tour) ? null : 45 }).select('id').single();
+    const cx = { by: uid, h, start, ...(Number(b.priv) ? { priv: 1 } : {}), ...(gust ? { gust } : {}), ...(team ? { fmt: 'col' } : { tours, who, ...(ids.length ? { ids } : {}), size, fill: Number(b.fill) ? 1 : 0, cut: cut < size ? cut : 0, pairs: pairs ? 1 : 0 }) };
+    const { data, error } = await sb.from('events').insert({ tour: team ? 'col0' : 'cx:' + tours[0], season: w!.season, week: 0, name, ci, type: 'Custom', purse: 0, fee: 0, pm: 0, test: true, rounds, cx,
+      starts_at: new Date(Date.now() + mins * 60e3).toISOString(), round_min: rm, late_min: pairs ? (fast ? 6 : Math.max(rm, Number(s.late_min) || 0)) : null, break_s: pairs ? (fast ? 15 : 45) : null }).select('id').single();
     if (error) no(error.message);
     return { id: data!.id };
+  },
+  async adminCustomDel({ b }) {
+    const { data, error } = await sb.from('events').delete().eq('id', String(b.id)).eq('test', true).select('id'); if (error) no(error.message);
+    if (!data?.length) no('That event is already gone.');
+    return {};
   },
 };
