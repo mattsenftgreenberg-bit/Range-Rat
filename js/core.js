@@ -42,7 +42,7 @@ const TOURS={
 const isCol=t=>!!t&&t.slice(0,3)==='col',TORDER=['col0','col1','col2','p3','p2','p1','c2','c1'];
 const UP={p3:'p2',p2:'p1',c2:'c1'},DOWN={p1:'p2',p2:'p3',c1:'c2'};
 const CLASS=['Freshman','Sophomore','Junior','Senior'];
-const WEEKS=8,FIT=['m','l','s','x','m','l','x','m','s'];
+const WEEKS=8,FIT=['m','l','s','x','m','l','x','m','s','s'];
 const EVN=[['Cypress Slough Classic','Blackwater Championship','Slough Summer Open'],['Longleaf Open','Ridge Runner Classic','Longleaf Championship'],['Kettle Hollow Invitational','Sandpit Shootout','The Hollow Cup'],['Crown Point Major','Crown Point Major','Crown Point Major'],['Par 3 Challenge','Par 3 Challenge','Par 3 Challenge']];
 const CALS={};
 /* Each tour's season: eight events with different purses, entry fees, points and courses. Fixed per tour and season. */
@@ -138,17 +138,20 @@ function madeHole(rng,sp,c){
   const par=sp.par,len=sp.len,pts=[[0,0]];let a=0,s0=0;
   for(const [f,deg] of [...(sp.b||[]),[1,0]]){const s1=len*f,q=pts[pts.length-1];pts.push([q[0]+Math.sin(a)*(s1-s0),q[1]+Math.cos(a)*(s1-s0)]);s0=s1;a=deg*Math.PI/180;}
   const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+dist(pts[i-1],pts[i]));
-  const h={par,len,pts,cum,gr:sp.gr||c.gr,fw:sp.fw||(par===3?9:c.fw),tree:sp.tree||c.tree,sand:[],water:[],trees:[]};if(c.wild)h.wild=true;if(sp.isl)h.isl=sp.isl;
+  const h={par,len,pts,cum,gr:sp.gr||c.gr,fw:sp.fw||(par===3?9:c.fw),tree:sp.tree||c.tree,sand:[],water:[],trees:[]};if(c.wild)h.wild=true;if(sp.nt)h.nt=true;if(sp.isl)h.isl=sp.isl;
   h.green=pts[pts.length-1];const pa=rng()*6.283,prad=(.2+rng()*.4)*h.gr;h.pin=[h.green[0]+Math.cos(pa)*prad,h.green[1]+Math.sin(pa)*prad];
   h.fs0=par===3?len-h.gr-32:Math.min(170,len*.42);h.fs1=len-h.gr-9;
   const off=(s,o)=>{const q=pointAt(h,Math.min(s,len)),x=Math.max(0,s-len);return{p:[q.p[0]+q.d[0]*x+q.d[1]*o,q.p[1]+q.d[1]*x-q.d[0]*o],d:q.d};};
   for(const [s,o,rx,ry,sea] of sp.w||[]){const q=off(s,o);h.water.push({x:q.p[0],y:q.p[1],rx,ry,d:q.d,rot:Math.atan2(q.d[0],q.d[1]),...(sea?{sea:true}:{})});}
+  // a cliff coast: little coves bitten out of the shoreline, never into the fairway or the green
+  if(c.coast)for(const w of h.water.filter(w=>w.sea&&w.ry>120)){let last=-99;for(let t=-1.5;t<1.5;t+=.004){const e=[1,-1].map(k=>[w.x+w.d[0]*w.ry*Math.sin(t)+w.d[1]*w.rx*Math.cos(t)*k,w.y+w.d[1]*w.ry*Math.sin(t)-w.d[0]*w.rx*Math.cos(t)*k]).sort((a,b)=>project(h,a).d-project(h,b).d)[0],pr=project(h,e);
+    if(pr.d>75||pr.s<14||Math.abs(pr.s-last)<30+rng()*26)continue;const gap=Math.min(pr.d-(pr.s>=h.fs0-6&&pr.s<=h.fs1+6?h.fw+4.5:9),dist(e,h.green)-h.gr-5);if(gap<3)continue;last=pr.s;const rr=Math.min(gap*(.75+rng()*.25),5+rng()*9);h.water.push({x:e[0],y:e[1],rx:rr,ry:rr*(1+rng()*.7),d:w.d,rot:w.rot,sea:true});}}
   for(const [s,o,rr] of sp.s||[]){const q=off(s,o);h.sand.push({x:q.p[0],y:q.p[1],r:rr});}
   const e=pointAt(h,len).d;for(const [ck,rr] of sp.g||[]){const t=ck/12*2*Math.PI,dd=h.gr+rr+1,f=Math.cos(t)*dd,o=Math.sin(t)*dd;h.sand.push({x:h.green[0]+e[0]*f+e[1]*o,y:h.green[1]+e[1]*f-e[0]*o,r:rr});}
   h.sand=h.sand.filter(b=>!wetAt(h,[b.x,b.y]));
   let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const p of pts){x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);}
   const pad=h.tree+22;h.box=[x0-pad,y0-pad*.6,x1+pad,y1+pad];
-  if(!c.wild)for(let i=0;i<260;i++){const p=[h.box[0]+rng()*(h.box[2]-h.box[0]),h.box[1]+rng()*(h.box[3]-h.box[1])];if(project(h,p).d>h.tree+4&&!wetAt(h,p))h.trees.push([p[0],p[1],3+rng()*3]);}
+  if(!c.wild&&!h.nt)for(let i=0;i<260;i++){const p=[h.box[0]+rng()*(h.box[2]-h.box[0]),h.box[1]+rng()*(h.box[3]-h.box[1])];if(project(h,p).d>h.tree+4&&!wetAt(h,p))h.trees.push([p[0],p[1],3+rng()*3]);}
   for(const [s,o,z] of sp.lt||[]){const q=off(s,o);h.trees.push([q.p[0],q.p[1],z||5]);}
   return h;
 }
@@ -174,7 +177,7 @@ function lieShaped(h,p){const S=shapesOf(h),dg=dist(p,h.green);
   const pr=project(h,p);
   if(pr.s<10&&pr.d<6)return'tee';
   if(pr.s>=h.fs0&&pr.s<=h.fs1&&pr.d<=fwHalf(h,pr.s))return'fairway';
-  if(pr.d>h.tree&&dg>h.tree)return h.wild?'fescue':'trees';
+  if(pr.d>h.tree&&dg>h.tree)return h.wild||h.nt?'fescue':'trees';
   return'rough';
 }
 function lieAt(h,p){
@@ -218,7 +221,14 @@ const COURSE_SPECS=[
    {par:4,len:424,b:[[.55,-14]],s:[[260,-19,9],[278,-21,9],[296,-19,9]],g:[[4,7],[6.6,6]]},{par:5,len:558,b:[[.5,6],[.72,14]],w:[[448,31,17,72]],s:[[298,18,8]],g:[[8,8],[6.2,7],[10,6]]},{par:4,len:302,w:[[240,-29,12,60]],s:[[226,17,7],[246,18,6]],g:[[3,6]]},{par:3,len:181,w:[[120,-30,22,66],[163,-19,8,14]],g:[[3,6],[12,5]]},{par:4,len:481,w:[[225,-31,14,115]],s:[[326,18,8]],g:[[8,7],[4,6]]},{par:4,len:470,b:[[.6,8]],s:[[284,-18,8],[412,14,9]],g:[[5,7],[7.5,7]]},{par:5,len:523,b:[[.5,-14],[.7,-20]],w:[[486,31,16,80],[549,10,30,9]],s:[[298,17,8]],g:[[9,7]],lt:[[452,-14,6]]},{par:3,len:137,gr:11.5,isl:16.5,tree:46,w:[[108,0,56,84]],s:[[123.6,3,2.6]]},{par:4,len:462,b:[[.55,-13]],w:[[170,-31,14,112],[372,-32,16,108]],g:[[3.5,6],[2,5]]}]},
  {name:'Azalea Hills',made:1,look:'pines',seed:1934,tree:40,fw:20,gr:10.5,blurb:'Tall pines, white sand and azaleas in bloom. Wide off the tee and merciless at the greens, with water on five of the last eight holes to decide it on Sunday.',rewards:'Short game',
   holes:[{par:4,len:445,b:[[.5,8]],s:[[302,24,9]],g:[[9,7]]},{par:5,len:585,b:[[.42,-14],[.62,-32]],s:[[318,25,9]],g:[[4.8,8],[7.2,8]]},{par:4,len:350,s:[[284,-23,6],[296,-26,6],[307,-22,6],[318,-27,5]],g:[[7.6,7]]},{par:3,len:240,g:[[5,8],[8.6,7]]},{par:4,len:495,b:[[.55,-17]],s:[[300,-23,8],[317,-25,7]],g:[[12,6]]},{par:3,len:180,g:[[7,8]]},{par:4,len:450,fw:14,tree:30,g:[[4.8,6],[6,6],[7.2,6],[11,6],[1,6]]},{par:5,len:570,b:[[.5,5],[.72,-10]],s:[[305,23,9]]},{par:4,len:460,b:[[.55,-16]],g:[[7.8,8],[9.4,7]]},
-   {par:4,len:495,b:[[.45,-26]],s:[[392,5,10]],g:[[3,8]]},{par:4,len:520,b:[[.55,-9]],w:[[516,-24,11,22]],g:[[1.5,6]]},{par:3,len:155,gr:9,w:[[125,0,60,7]],g:[[6,4],[10.8,5],[1.2,5]]},{par:5,len:545,b:[[.45,-20],[.62,-42]],w:[[521,0,34,5.5],[425,-31,6,80]],g:[[9.6,6],[11.1,6],[12.6,6],[2,6]]},{par:4,len:440,b:[[.6,-8]]},{par:5,len:550,fw:22,w:[[519,0,36,10],[588,8,32,10]],g:[[3.4,7]]},{par:3,len:170,w:[[92,-12,26,56],[150,-26,11,24]],g:[[2.5,7],[4.2,7],[9.5,5]]},{par:4,len:440,g:[[5.1,7],[6.9,7]]},{par:4,len:465,b:[[.55,17]],fw:15,tree:30,s:[[298,-19,8],[317,-16,8]],g:[[7.6,7],[3.4,8]]}]}
+   {par:4,len:495,b:[[.45,-26]],s:[[392,5,10]],g:[[3,8]]},{par:4,len:520,b:[[.55,-9]],w:[[516,-24,11,22]],g:[[1.5,6]]},{par:3,len:155,gr:9,w:[[125,0,60,7]],g:[[6,4],[10.8,5],[1.2,5]]},{par:5,len:545,b:[[.45,-20],[.62,-42]],w:[[521,0,34,5.5],[425,-31,6,80]],g:[[9.6,6],[11.1,6],[12.6,6],[2,6]]},{par:4,len:440,b:[[.6,-8]]},{par:5,len:550,fw:22,w:[[519,0,36,10],[588,8,32,10]],g:[[3.4,7]]},{par:3,len:170,w:[[92,-12,26,56],[150,-26,11,24]],g:[[2.5,7],[4.2,7],[9.5,5]]},{par:4,len:440,g:[[5.1,7],[6.9,7]]},{par:4,len:465,b:[[.55,17]],fw:15,tree:30,s:[[298,-19,8],[317,-16,8]],g:[[7.6,7],[3.4,8]]}]},
+ /* a cliff-top course in the spirit of the California coast (online). Its holes run inland to outward and back along the ocean: 4 to 10, 17 and 18 are on the water. nt = open headland, no trees */
+ {name:'Cormorant Cliffs',made:1,coast:1,look:'coast',seed:1919,tree:34,fw:15,gr:8.5,gust:[7,14],blurb:'High on the cliffs above the Pacific, with the surf breaking on the rocks below. Tiny greens, nine holes along the edge, and a par 5 home around the bay.',rewards:'Short game and nerve',
+  holes:[{par:4,len:380,b:[[.62,26]],s:[[238,-20,7],[262,21,6]],g:[[4.5,6],[8,6],[2,5]]},{par:5,len:516,b:[[.5,-4]],s:[[262,-20,7],[280,19,7],[424,-15,7],[430,13,7]],g:[[4,6],[8,6],[6.6,5]]},{par:4,len:404,b:[[.55,-36]],w:[[642,40,400,200,'sea']],s:[[246,21,7],[262,23,6]],g:[[5,6],[8.6,6]]},
+   {par:4,len:331,gr:7.5,b:[[.6,6]],w:[[190,327,300,760,'sea']],s:[[222,-17,6],[240,-19,6],[262,-17,5]],g:[[4.4,5],[7,6],[8.8,5],[11,4]]},{par:3,len:195,w:[[110,322,300,620,'sea']],g:[[4,6],[7.6,6],[9.4,5]]},{par:5,len:523,nt:1,b:[[.6,10]],w:[[250,329,300,640,'sea']],s:[[252,-20,8],[272,-22,7],[290,-20,7]],g:[[7,6],[9,6],[4.8,5]]},
+   {par:3,len:109,gr:7,nt:1,tree:30,w:[[90,318,300,300,'sea'],[228,20,240,100,'sea'],[100,-240,206,300,'sea']],g:[[1,4.5],[3.4,5],[5.2,5],[7,5],[9,5],[11,4.5]]},{par:4,len:428,gr:7.5,nt:1,b:[[.6,24]],w:[[110,328,300,260,'sea'],[400,322,300,230,'sea'],[338,34,58,45,'sea']],g:[[5.2,5],[7.6,6],[10,5],[12.4,5]]},{par:4,len:483,nt:1,b:[[.55,7]],w:[[250,328,300,900,'sea']],s:[[272,-19,7],[292,-20,7]],g:[[7.6,6],[8.9,5]]},
+   {par:4,len:446,b:[[.6,8]],w:[[220,326,300,700,'sea']],s:[[262,-20,8],[284,-21,7]],g:[[8,6],[4.6,5]]},{par:4,len:384,gr:8,b:[[.55,10]],s:[[238,-19,6]],g:[[4,6],[5.4,5],[8,6],[9.6,5]]},{par:3,len:202,g:[[5,7],[7.2,7],[9.4,5],[2.8,5]]},{par:4,len:399,b:[[.6,6]],s:[[242,-19,7],[260,-21,7],[276,-19,6]],g:[[4,6],[8,6]]},{par:5,len:580,b:[[.42,20],[.74,20]],s:[[262,20,7],[455,-17,7]],g:[[6.8,8],[4.4,5]]},
+   {par:4,len:397,b:[[.5,-5]],s:[[236,-19,6],[258,19,6]],g:[[4.4,6],[8,6],[9.8,5]]},{par:4,len:403,b:[[.6,15]],s:[[262,2,5]],g:[[3.6,6],[5.6,5],[8.4,6]]},{par:3,len:178,gr:9.5,nt:1,w:[[120,-326,300,520,'sea'],[336,-30,260,134,'sea']],g:[[5.2,7],[6.6,8],[8.4,6],[2.6,6]]},{par:5,len:543,b:[[.36,-13],[.66,-15]],w:[[230,-324,300,440,'sea'],[505,-319,300,170,'sea']],s:[[284,20,6],[300,21,6],[500,-14.5,5],[516,-15,5]],g:[[4.6,6],[8.6,5]],lt:[[290,6,5.5],[506,19,6]]}]}
 ];
 const COURSES=COURSE_SPECS.map(c=>{const rng=mulberry32(c.seed);const holes=c.holes.map(sp=>(c.made?madeHole:buildHole)(rng,sp,c));return{...(c.look?{look:c.look}:{}),...(c.gust?{gust:c.gust}:{}),name:c.name,blurb:c.blurb,rewards:c.rewards,holes,par:sum(holes.map(h=>h.par)),yards:sum(holes.map(h=>h.len))}});
 
