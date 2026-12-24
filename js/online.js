@@ -987,12 +987,26 @@ function rollBack(h,ud,end,D,want,start,v0){const ex=end[0]*C3K,ez=-end[1]*C3K,p
   for(let i=0;i<=N;i++){const q=i/N*n,j=Math.min(n-1,Math.floor(q)),t=q-j,w=1-i/N;out.push([(P[j][0]*(1-t)+P[j+1][0]*t+sx*w)/C3K,-(P[j][1]*(1-t)+P[j+1][1]*t+sz*w)/C3K]);}
   return {tb:out,T:best.T};}
 const tbAt=(tb,v)=>{const q=Math.max(0,Math.min(1,v))*(tb.length-1),j=Math.min(tb.length-2,Math.floor(q)),t=q-j;return [tb[j][0]*(1-t)+tb[j+1][0]*t,tb[j][1]*(1-t)+tb[j+1][1]*t];};
+/* How fast a putt is going all the way along its path: quickest off the putter and dying to its finish on level ground, slower to climb, and gaining
+   speed again wherever the green falls away steeply enough to beat the grass. Worked back from the finish as the energy it must have had at each
+   point, against what it would have had on the level. Gives tm (share of the time -> place along tb) and k (how long it takes against the level). */
+function puttPace(ud,tb,holed){const M=64,P=[[0,0]];let L=0;for(let i=1;i<tb.length;i++){L+=dist(tb[i],tb[i-1])*C3K;P.push([L,i/(tb.length-1)]);}if(L<.5)return null;
+  const at=d=>{let j=1;while(j<P.length-1&&P[j][0]<d)j++;const a=P[j-1],b=P[j];return a[1]+(b[1]-a[1])*Math.max(0,Math.min(1,(d-a[0])/((b[0]-a[0])||1)));},ds=L/M,Q=[],y=[];
+  for(let i=0;i<=M;i++){Q.push(at(i*ds));const q=tbAt(tb,Q[i]);y.push(c3H(ud,q[0]*C3K,-q[1]*C3K));}
+  const mu=.058,w=Math.max(1,Math.round(.3/ds)),v0=holed?.06:.015,V=[],end=Math.max(.7,L*.22);let E=.02,F=.02;
+  for(let i=M;i>=0;i--){const rem=(M-i)*ds,a=Math.max(0,i-w),b=Math.min(M,i+w),g=(y[a]-y[b])/((b-a)*ds)*.75;let fall=.13*Math.tanh(g/.13);
+    if(fall>.03)fall=.03+(fall-.03)*c3Smooth(end*.35,end*1.3,rem); // it has to be settling by the time it gets there
+    if(i<M){E=Math.max(.012,E+(mu-fall)*ds);F+=mu*ds;}
+    V[i]=(Math.pow(rem/L,.69)*(1-v0)+v0)*Math.sqrt(Math.max(.16,Math.min(3,E/F)));}
+  const T=[0];let F0=0;for(let i=1;i<=M;i++){T.push(T[i-1]+2/(V[i]+V[i-1]));const f=j=>Math.pow((M-j)/M,.69)*(1-v0)+v0;F0+=2/(f(i)+f(i-1));}
+  const tm=[];let j=1;for(let i=0;i<=80;i++){const t=i/80*T[M];while(j<M&&T[j]<t)j++;tm.push(Q[j-1]+(Q[j]-Q[j-1])*Math.max(0,Math.min(1,(t-T[j-1])/(T[j]-T[j-1]))));}tm[80]=1;
+  return {tm,k:Math.max(.8,Math.min(1.45,T[M]/F0)),V};}
 function rollOf(sh){const h=ROLLH,ud=landOf(h);let R=ROLLS.get(sh);if(R&&(R.g||!ud))return R;const d=dist(sh.from,sh.to),ux=(sh.to[0]-sh.from[0])/(d||1),uy=(sh.to[1]-sh.from[1])/(d||1);R={r:0,hop:0,L:sh.to,cf:1,ms:0,u:[ux,uy],g:!!ud,k:1};
   // a shot the game itself ran out over the land (runOut in core.js): draw exactly the way it went, a long run in under half the time it really takes, with a shorter pause after it (restMs), so a hole still fits its slot
   if(sh.rl&&sh.rl.length>3){const Q=sh.rl.map(q=>q.slice()),n=Q.length-1;for(let i=1;i<n;i++)for(const k of [0,1])Q[i][k]=(sh.rl[i-1][k]+2*sh.rl[i][k]+sh.rl[i+1][k])/4;Q[n]=sh.to;const tb=[];
     for(let i=0;i<=40;i++){const q=i/40*n,j=Math.min(n-1,Math.floor(q)),t=q-j,a=Q[Math.max(0,j-1)],b=Q[j],c=Q[j+1],e=Q[Math.min(n,j+2)];tb.push([0,1].map(k=>b[k]+.5*t*(c[k]-a[k]+t*(2*a[k]-5*b[k]+4*c[k]-e[k]+t*(3*(b[k]-c[k])+e[k]-a[k])))));}
     R.L=Q[0];R.tb=tb;R.r=Math.max(.5,dist(Q[0],sh.to));R.cf=.82;R.ms=Math.min(4600,550+sh.rt*380);if(ud){const s=slopeOf(ud,Q[0][0]*C3K,-Q[0][1]*C3K);R.up=s[0]*ux-s[1]*uy;}ROLLS.set(sh,R);return R;}
-  if(ud&&sh.k==='putt'&&d>.8){const q=rollBack(h,ud,sh.to,d*C3K,[ux,-uy],sh.from,sh.holed?.55:.08);if(q){R.tb=q.tb;R.k=Math.max(.85,Math.min(1.3,q.T/(Math.sqrt(2*d*C3K/(.058*9.8))*(sh.holed?.86:1))));}}
+  if(ud&&sh.k==='putt'&&d>.8){const q=rollBack(h,ud,sh.to,d*C3K,[ux,-uy],sh.from,sh.holed?.55:.08);if(q){R.tb=q.tb;const c=puttPace(ud,q.tb,sh.holed);if(c){R.tm=c.tm;R.k=c.k;}}}
   if(h&&d>1&&(sh.k==='full'||sh.k==='chip')){const rnd=n=>{const v=Math.sin(sh.from[0]*12.99+sh.from[1]*4.1+sh.to[0]*37.7+sh.to[1]*78.23+n*19.19)*43758.55;return v-Math.floor(v);},t=sh.text||'',end=lieAt(h,sh.to),st=lieAt(h,sh.from),q=sh.q?sh.q[2]:75,a=rnd(1),clean=st==='tee'||st==='fairway'||st==='fringe';let r;
     if(sh.k==='chip')r=Math.min(st==='sand'?5:13,d*(st==='sand'?.16:.3+.16*a));
     else if(/^Driver/.test(t))r=13+a*13;else if(/wood/.test(t))r=9+a*8;else if(/Hybrid/.test(t))r=6+a*7;else if(/^[45]-iron/.test(t))r=4+a*6;else if(/^[67]-iron/.test(t))r=1.5+a*5;
@@ -1013,7 +1027,7 @@ const airMs=s=>{const d=dist(s.from,s.to);return s.k==='full'?2050+d*7:1000+d*13
 // time (0-1 of the shot after impact) to distance along its path: up to `cf` it is in the air, after that on the ground
 function pathF(sh,p){
   // a putt is quickest off the putter and dies toward where it stops, a little more so than the friction alone gives, because the camera travels with it; one that drops still has a touch of pace
-  if(sh.k==='putt'){if(!rollOf(sh).tb)return 1-Math.pow(1-p,sh.holed?2.5:2.8);const w=sh.holed?.35:.2,u=1-p;return 1-(Math.pow(u,sh.holed?1.7:1.45)*(1-w)+u*w);}
+  if(sh.k==='putt'){const tm=rollOf(sh).tm;if(tm){const q=Math.max(0,Math.min(1,p))*(tm.length-1),j=Math.min(tm.length-2,Math.floor(q));return tm[j]+(tm[j+1]-tm[j])*(q-j);}if(!rollOf(sh).tb)return 1-Math.pow(1-p,sh.holed?2.5:2.8);const w=sh.holed?.35:.2,u=1-p;return 1-(Math.pow(u,sh.holed?1.7:1.45)*(1-w)+u*w);}
   if(sh.k!=='full'&&sh.k!=='chip')return 1-Math.pow(1-p,1.8);const R=rollOf(sh),tf=1-R.ms/(airMs(sh)+R.ms),u=Math.min(1,p/tf);return p<tf||R.cf===1?R.cf*u*(1.26-.26*u):R.cf+(1-R.cf)*(p-tf)/(1-tf);}
 const bez=(sh,L,f)=>{const q=shotCtl(sh,L),a=1-f;return [a*a*sh.from[0]+2*a*f*q[0]+f*f*L[0],a*a*sh.from[1]+2*a*f*q[1]+f*f*L[1]];};
 const shotAt=(sh,f)=>{const R=rollOf(sh);if(R.tb&&sh.k==='putt')return tbAt(R.tb,f);if(f<=R.cf)return bez(sh,R.L,f/R.cf);const v=Math.min(1,(f-R.cf)/(1-R.cf));if(R.tb){if(R.r>0)return tbAt(R.tb,v);if(v>.27)return tbAt(R.tb,(v-.27)/.73);const q=1-Math.pow(1-v/.27,1.6);return [R.L[0]+R.u[0]*R.hop*q,R.L[1]+R.u[1]*R.hop*q];}let s;
