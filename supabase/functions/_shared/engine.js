@@ -159,8 +159,28 @@ function pointAt(h,s){const P=h.pts,C=h.cum;let i=0;if(s>=C[C.length-1])i=P.leng
 function project(h,p){let bd=1e9,bs=0;const P=h.pts,C=h.cum;for(let i=0;i<P.length-1;i++){const a=P[i],b=P[i+1],L=C[i+1]-C[i];
   const t=clamp(((p[0]-a[0])*(b[0]-a[0])+(p[1]-a[1])*(b[1]-a[1]))/(L*L),0,1),d=dist(p,[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);if(d<bd){bd=d;bs=C[i]+t*L;}}return{d:bd,s:bs};}
 function inEll(w,p){const rx=p[0]-w.x,ry=p[1]-w.y,al=rx*w.d[0]+ry*w.d[1],la=rx*w.d[1]-ry*w.d[0];return (la*la)/(w.rx*w.rx)+(al*al)/(w.ry*w.ry)<=1;}
+/* The online game draws bunkers, greens and fairways with wavy, natural outlines. With setShaped(true) (the online page and its server) the rules use those
+   very outlines, so a ball that looks to be on the grass is on the grass. The solo game draws plain circles and plays them. These formulas must stay the
+   same as c3Blob / c3Fairway / blobPath in src/online.src.js. */
+const hRand=(h,k)=>{let x=Math.sin((h.len||1)*12.9898+(h.green?h.green[0]*78.233+h.green[1]*3.71:0)+k*37.719)*43758.5453;return x-Math.floor(x);};
+let SHAPED=false;const setShaped=v=>{SHAPED=!!v;},SHP=new WeakMap();
+function shapesOf(h){let s=SHP.get(h);if(!s){const b=(k,el,rot,amp)=>({ph:[0,1,2,3].map(i=>hRand(h,k*7+i)*6.28),q:Math.sqrt(el),c:Math.cos(rot),s:Math.sin(rot),amp});
+  s={g:b(7,1+hRand(h,6)*.18,hRand(h,5)*3.1,.09),b:h.sand.map((_,i)=>b(50+i,1.3+hRand(h,40+i)*.5,hRand(h,30+i)*6.28,.16)),f:[hRand(h,3)*6,hRand(h,4)*6]};SHP.set(h,s);}return s;}
+// how far inside a wavy outline of size r a point is (yards; negative outside)
+function inShape(o,dx,dy,r){const u=(dx*o.c+dy*o.s)/o.q,v=(dy*o.c-dx*o.s)*o.q,a=Math.atan2(v,u);return r*(1+o.amp*(.55*Math.sin(2*a+o.ph[0])+.3*Math.sin(3*a+o.ph[1])+.15*Math.sin(5*a+o.ph[2])))-Math.hypot(u,v);}
+function fwHalf(h,s){const f=shapesOf(h).f,e=Math.min(1,(s-h.fs0)/18,(h.fs1-s)/18);return h.fw*(1+.16*Math.sin(s/31+f[0])+.08*Math.sin(s/13+f[1]))*(.55+.45*e);}
+function lieShaped(h,p){const S=shapesOf(h),dg=dist(p,h.green);
+  for(let i=0;i<h.sand.length;i++){const b=h.sand[i],dx=p[0]-b.x,dy=p[1]-b.y;if(dx*dx+dy*dy<b.r*b.r*2.6&&inShape(S.b[i],dx,dy,b.r*.98)>=0)return'sand';}
+  if(dg<=h.gr*1.3+4){const d=inShape(S.g,p[0]-h.green[0],p[1]-h.green[1],h.gr);if(d>=0)return'green';if(d>=-3)return'fringe';}
+  const pr=project(h,p);
+  if(pr.s<10&&pr.d<6)return'tee';
+  if(pr.s>=h.fs0&&pr.s<=h.fs1&&pr.d<=fwHalf(h,pr.s))return'fairway';
+  if(pr.d>h.tree&&dg>h.tree)return h.wild?'fescue':'trees';
+  return'rough';
+}
 function lieAt(h,p){
   if(h.water.length&&wetAt(h,p))return'water';
+  if(SHAPED)return lieShaped(h,p);
   const dg=dist(p,h.green);if(dg<=h.gr)return'green';
   for(const b of h.sand)if(Math.hypot(p[0]-b.x,p[1]-b.y)<=b.r)return'sand';
   if(dg<=h.gr+3)return'fringe';
@@ -544,4 +564,4 @@ function cupScore(cup,card,ci){
   return{T,m1,m2,order};
 }
 
-export { lieAt, dist, R, mulberry32, gaussR, gauss, hash, clamp, avg, sum, pick, HOLES, PTS, PAYF, SLOTS, UMB, SUB, SUBW, SUBN, KEYS, um, ovr, TOURS, isCol, UP, DOWN, CLASS, WEEKS, calendar, NAMES, CN, CONFS, COLLEGES, confOf, pool, COURSES, MAJOR_AT, makeEvent, beginRound, simHole, endRound, finishEvent, pairsOn, pairUp, suddenDeath, initState, playHole, setLand, afterHole, windOf, rollProspect, starters, ratingFor, winProbs, oddsLabel, FIELD, CUT, CUP_N, CUP3, CUP4, cupPick, cupDraw1, cupDraw2, cupPairs, cupMatch, cupScore, cupLeg, cupTable, cupPrev };
+export { lieAt, dist, R, mulberry32, gaussR, gauss, hash, clamp, avg, sum, pick, HOLES, PTS, PAYF, SLOTS, UMB, SUB, SUBW, SUBN, KEYS, um, ovr, TOURS, isCol, UP, DOWN, CLASS, WEEKS, calendar, NAMES, CN, CONFS, COLLEGES, confOf, pool, COURSES, MAJOR_AT, makeEvent, beginRound, simHole, endRound, finishEvent, pairsOn, pairUp, suddenDeath, initState, playHole, setLand, setShaped, afterHole, windOf, rollProspect, starters, ratingFor, winProbs, oddsLabel, FIELD, CUT, CUP_N, CUP3, CUP4, cupPick, cupDraw1, cupDraw2, cupPairs, cupMatch, cupScore, cupLeg, cupTable, cupPrev };

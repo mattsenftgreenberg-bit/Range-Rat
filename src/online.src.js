@@ -51,7 +51,8 @@ function until(iso){let s=Math.round((Date.parse(iso)-Date.now())/1000);if(s<=0)
 const deadline=e=>Date.parse(e.starts_at)-S().deadline_min*60e3;
 const rmin=e=>Number(e&&e.round_min)||S().round_min;
 const lmin=e=>Math.max(Number(e&&e.late_min)||0,rmin(e)); // rounds 3 and 4 of tour events are played in twos and take longer
-const durMin=e=>Math.min(nR(e),2)*rmin(e)+Math.max(0,nR(e)-2)*lmin(e);
+const brk=e=>Number(e&&e.break_s)||0; // seconds before rounds 3 and 4, while the pairings go up
+const durMin=e=>Math.min(nR(e),2)*rmin(e)+Math.max(0,nR(e)-2)*(lmin(e)+brk(e)/60);
 const endsAt=e=>Date.parse(e.starts_at)+durMin(e)*60e3;
 const evNow=()=>{const d=D.events.find(x=>x.id===ui.ev),s=ui.board&&ui.board.event&&ui.board.event.id===ui.ev?ui.board.event:null;return d||s?Object.assign({},d||{},s||{}):null;};
 function phase(e){if(e.status==='final')return'final';const now=Date.now();if(now<deadline(e))return'open';if(now<Date.parse(e.starts_at))return'closed';return'live';}
@@ -112,7 +113,7 @@ async function act(action,args,after){
   catch(e){ui.err=e.message;}
   ui.busy=false;render();
 }
-const EVCOLS='id,tour,season,week,name,ci,type,purse,fee,pm,starts_at,status,rounds_done,field,test,round_min,late_min,rounds';
+const EVCOLS='id,tour,season,week,name,ci,type,purse,fee,pm,starts_at,status,rounds_done,field,test,round_min,late_min,break_s,rounds';
 // your golfers, without 'hist' (every event each has played: most of the bytes); a golfer's history loads when his page opens
 const GCOLS='id,manager_id,stable,name,country,college,color,cos,arch,tour,pool_season,career,yr,sk,eq,fatigue,conf,carry,sessions,trained,coach_id,enter_rule,orders,stats,seasons,trophies,best,s_pts,retired,ret_age,cr,ask,listed_at,created_at,updated_at,offers,val,joined_at';
 const QWIN=2*36e5; // quick events: the last two hours (your results go back further, from my_results)
@@ -402,7 +403,7 @@ async function loadBoard(){if(!ui.ev)return;const {data,error}=await SB.rpc('eve
 const srvNow=()=>Date.now()+(ui.clk||0);                                   // the server's clock
 const holeMs=(e,k)=>(k>=36?lmin(e):rmin(e))*60e3/18; // how long hole k (0-71) gets
 // when hole k starts; holes past the last round are a playoff's, whose start times come with the board
-const holeAt=(e,k)=>{const n=nR(e)*18,at=k>=n&&ui.raw&&ui.raw.po&&ui.raw.po.at;return k>=n?(at&&at[k-n]!=null?endsAt(e)+at[k-n]*1e3:Infinity):Date.parse(e.starts_at)+Math.min(k,36)*holeMs(e,0)+Math.max(0,k-36)*holeMs(e,36);};
+const holeAt=(e,k)=>{const n=nR(e)*18,at=k>=n&&ui.raw&&ui.raw.po&&ui.raw.po.at;return k>=n?(at&&at[k-n]!=null?endsAt(e)+at[k-n]*1e3:Infinity):Date.parse(e.starts_at)+Math.min(k,36)*holeMs(e,0)+Math.max(0,k-36)*holeMs(e,36)+(k>=36?(Math.floor((k-36)/18)+1)*brk(e)*1e3:0);};
 const isPo=x=>!ui.fplay&&!!x&&x.round>=nR(evA());                             // a playoff hole (always the 18th)
 // the last hole (0-71) the board may show now; no limit unless he's being watched live and still has holes to play out
 function holdCap(){const A=ui.anim;if(!ui.watch||!A||A.live===false||ui.fplay||!A.cur||!ui.feed||!ui.feed.length)return 1e9;
@@ -420,7 +421,7 @@ function paintBoard(was,had){if(ui.view!=='board')return;const a=document.active
   else{if(e2&&ui.board&&ui.board.event.status==='final'){const d=D.events.find(x=>x.id===ui.ev);if(d)d.status='final';}render();}}
 // he has finished a hole: let the board catch up to him, now and again once the clock passes the hole
 function letBoardOn(){if(ui.fplay||!ui.raw||!ui.board)return;const was=ui.board.event.status,had=ui.board.players&&ui.board.players.length;ui.board=holdBoard();paintBoard(was,had);
-  const A=ui.anim,e=evNow();if(!A||!A.cur||!e||e.status==='final')return;const w=holeAt(e,hkey(A.cur.round,A.cur.hole)+1)-srvNow()+700;if(w>0&&w<90e3){clearTimeout(pollT);pollT=setTimeout(()=>{if(ui.view==='board'&&ui.ev)pollBoard();},w);}}
+  const A=ui.anim,e=evNow();if(!A||!A.cur||!e||e.status==='final')return;const k0=hkey(A.cur.round,A.cur.hole),w=(isPo(A.cur)?holeAt(e,k0+1):holeAt(e,k0)+holeMs(e,k0))-srvNow()+700;if(w>0&&w<90e3){clearTimeout(pollT);pollT=setTimeout(()=>{if(ui.view==='board'&&ui.ev)pollBoard();},w);}}
 // who he plays with in a round (from the standings before it), or null
 function mateOf(id,r){const b=ui.raw,e=b&&b.event;if(!b||!b.players||!e||r<2||!pairsOn(e)||(b.vis||[])[r-1]<18)return null;const g=pairsFor(b,r).find(x=>x.includes(id));return g&&g.find(x=>x!==id)||null;}
 const pairsFor=(b,r)=>pairUp(b.players.map(p=>({id:p.id,s:p.scores||[],cut:p.cut})),r);
@@ -864,6 +865,9 @@ function paintEnd(){const el=document.getElementById('wEnd'),A=ui.anim,b=ui.boar
       H=`<small>${esc(p.name)} is finished</small><b>Playoff!</b><p>${po.ids.map(id=>esc(nameIn(id))).join(' v ')}</p><div><button class="btn sm primary" data-act="poWatch">Watch the playoff${isFinite(s)?` (${s})`:''}</button></div>`;}
     else if(p&&inPo&&!fin&&end){const sc=k>=N&&A.cur.sc,m=sc&&Math.min(...Object.values(sc)),on=sc?A.cur.with.filter(id=>sc[id]===m):po.ids,t=holeAt(e,k+1),s=isFinite(t)?Math.ceil((t-srvNow())/1000):0;
       H=on.length>1?`<small>${k<N?'Level after '+nR(e)+' rounds':'Still level'}</small><b>${k<N?'Playoff!':'Again!'}</b><p>${on.map(id=>esc(nameIn(id))).join(' v ')}</p><p class="wwait">Back to the 18th${s>0?` in ${s}`:''}</p>`:`<small>Playoff over</small><b>${esc(nameIn(on[0]))} wins!</b><p class="wwait">Adding up the final results\u2026</p>`;}
+    else if(p&&!fin&&!p.cut&&!end&&(k===35||k===53)&&pairsOn(e)&&brk(e)&&holeAt(e,k+1)>srvNow()-4e3){// between rounds: who he goes out with, before they tee off
+      const r=(k+1)/18,m=mateOf(p.id,r),s=Math.max(0,Math.ceil((holeAt(e,k+1)-srvNow())/1000)),at=id=>{const z=ui.posMap&&ui.posMap.get(id);return z?` <small>${esc(z)}</small>`:'';},ready=(ui.raw&&ui.raw.vis||[])[r-1]>=18;
+      H=`<small>${r===3?'The final round':'Round 3'}</small><b>${ready?'Pairing':'Making the pairings\u2026'}</b>${ready?`<p>${esc(p.name)}${at(p.id)}</p>${m?`<p>${esc(nameIn(m))}${at(m)}</p>`:'<p>plays on his own</p>'}`:''}<p class="wwait">${s>0?`On the 1st tee in ${s}`:'On the 1st tee'}</p>`;}
     else if(p&&(end||p.cut)&&!(ui.feed||[]).some(x=>hkey(x.round,x.hole)>k)){const pars=COURSES[e.ci].holes.map(h=>h.par),par=q=>(q.scores||[]).reduce((a,r)=>a+r.reduce((c,v,i)=>c+v-pars[i],0),0),cup=isW(e),win=!cup&&fin&&b.players.find(q=>q.pos_n===1),won=win&&win.id===p.id,money=(Number(p.pay)||0)+(p.managed?aceBon(e.tour,acesIn(p)):0)+((p.extra&&Number(p.extra.tpay))||0),nx=p.cut&&!fin&&b.players.find(q=>q.mine&&!q.cut&&q.id!==p.id),now=!fin&&!p.cut&&!cup&&ui.posMap&&ui.posMap.get(p.id);
       H=`<small>${esc(p.name)}</small><b>${p.cut?'Missed the cut':won?(po?'He won the playoff!':'He won it!'):fin&&inPo?'Lost the playoff':fin&&!cup?`Finished ${esc(p.pos||'')}`:'Round over'}</b><p>${fmtPar(par(p))}${fin&&money&&!cup?` \u00b7 ${fmt$(money)}`:''}${now?` \u00b7 ${esc(now.replace(/ at .*$/,''))} for now`:''}</p>${win&&!won?`<p>Won by ${esc(win.name)} at ${fmtPar(par(win))}</p>`:''}${!fin&&!p.cut?'<p class="wwait">Adding up the final results\u2026</p>':`<div>${nx?`<button class="btn sm primary" data-act="watch" data-v="${nx.id}">Watch ${esc(nx.name)}</button>`:''}<button class="btn sm${nx?'':' primary'}" data-act="wDone">${fin?'See the full result':'See the leaderboard'}</button></div>`}`;}}
   if(H!==wendH||(H&&!el.firstChild)){wendH=H;el.innerHTML=H;}if(el.hidden!==!H)el.hidden=!H;const sh=document.getElementById('shud');if(H&&sh&&!sh.hidden)sh.hidden=true;}
@@ -880,7 +884,7 @@ function frame(ts){const A=ui.anim;if((ui.view!=='board'&&!(ui.fplay&&ui.view===
   requestAnimationFrame(frame);}
 /* ---------- the hole map: shapes, tracers and the golfer ---------- */
 // a repeatable random number per hole and feature, so a hole always looks the same
-const hRand=(h,k)=>{let x=Math.sin((h.len||1)*12.9898+(h.green?h.green[0]*78.233+h.green[1]*3.71:0)+k*37.719)*43758.5453;return x-Math.floor(x);};
+setShaped(true); // the rules follow the outlines drawn here (hRand and the shapes' formulas are in core.js too)
 // an organic outline around (cx,cy): radius r, stretched by `el` along angle `rot`, edges wobbling by `amp`
 function blobPath(c,X,Y,Sc,cx,cy,r,h,k,amp,el,rot){const ph=[0,1,2,3].map(i=>hRand(h,k*7+i)*6.28),n=36;c.beginPath();
   for(let i=0;i<=n;i++){const a=i/n*6.283,w=1+amp*(.55*Math.sin(2*a+ph[0])+.3*Math.sin(3*a+ph[1])+.15*Math.sin(5*a+ph[2])),
@@ -1877,7 +1881,7 @@ function c3FanMesh(){const c3=C3;if(c3.fans)return c3.fans;const T3=c3.T3,P=[],N
 // where they stand on this hole: three groups (green, tee, fairway), each person checked against the fairway, sand, water and trees
 function fanSpots(h){const ud=C3.cur.userData;if(ud.fanL)return ud.fanL;const r=c3Rng(Math.round(h.len*31+h.pin[0]*97)),L=[],ln=h.cum[h.cum.length-1],ap=Math.atan2(h.pts[h.pts.length-2][0]-h.green[0],h.pts[h.pts.length-2][1]-h.green[1]);
   const inset=s=>Math.min(h.tree-3.5,s<150?9.5+(h.fw+6.5-9.5)*c3Smooth(20,150,s):h.fw+6.5);// how far the rope stands off the middle of the hole
-  const ok=(p,g)=>{const pr=project(h,p),dg=dist(p,h.green);if(dg<h.gr+7.5||(!g&&pr.s>14&&pr.s<ln-h.gr-6&&pr.d<inset(pr.s)-.4))return false;if(Math.min(pr.d,dg)>h.tree+2)return false;if(h.sand.some(b=>Math.hypot(p[0]-b.x,p[1]-b.y)<b.r+2.2)||h.water.some(w=>inEll({...w,rx:w.rx+3,ry:w.ry+3},p)))return false;
+  const ok=(p,g)=>{const pr=project(h,p),dg=dist(p,h.green);if(dg<h.gr+7.5||(!g&&pr.s>14&&pr.s<ln-h.gr-6&&pr.d<inset(pr.s)-.4))return false;if(Math.min(pr.d,dg)>h.tree+2)return false;if(h.sand.some(b=>Math.hypot(p[0]-b.x,p[1]-b.y)<b.r*1.4+2.2)||h.water.some(w=>inEll({...w,rx:w.rx+3,ry:w.ry+3},p)))return false;
     const x=p[0]*C3K,z=-p[1]*C3K,l=c3Lie(ud,x,z);if(l.sand>-.6||l.wat>-1||l.fw>-1||l.gr>-3)return false;return !ud.trees.some(t=>{const dx=x-t[0],dz=z-t[1],R=Math.min(1.3,t[2]*.5);return dx*dx+dz*dz<R*R;});};
   const put=(p,g)=>{if(ok(p,g)&&!L.some(q=>Math.abs(q[0]-p[0])<.62&&Math.abs(q[1]-p[1])<.62))L.push([p[0],p[1],r(),r(),r(),r(),r(),r(),r()]);};
   const crowd=(s)=>.25+.75*Math.pow(c3Smooth(.25,.85,c3Noise(s/26,3,64,Math.round(h.len))),1.2)+(h.par>3?1.1*Math.exp(-Math.pow((s-255)/45,2)):0)+.9*Math.exp(-Math.pow((s-ln+45)/35,2));
@@ -1889,7 +1893,7 @@ function fanSpots(h){const ud=C3.cur.userData;if(ud.fanL)return ud.fanL;const r=
 // the ropes and their stakes, one mesh a hole
 function fanRope(h){const ud=C3.cur.userData;if(ud.rope)return ud.rope;fanSpots(h);const T3=C3.T3,P=[],C=[],id=[],ln=h.cum[h.cum.length-1],w=c3Lin('#e9e6d6'),g=c3Lin('#2f5a3a');
   const quad=(a,b,c,d,k)=>{const n=P.length/3;P.push(...a,...b,...c,...d);for(let i=0;i<4;i++)C.push(k.r,k.g,k.b);id.push(n,n+1,n+2,n+1,n+3,n+2);};
-  const bad=p=>h.sand.some(b=>Math.hypot(p[0]-b.x,p[1]-b.y)<b.r+1)||h.water.some(q=>inEll({...q,rx:q.rx+2,ry:q.ry+2},p));
+  const bad=p=>h.sand.some(b=>Math.hypot(p[0]-b.x,p[1]-b.y)<b.r*1.4+1)||h.water.some(q=>inEll({...q,rx:q.rx+2,ry:q.ry+2},p));
   const run=pts=>{let pv=null;for(const p of pts){if(!p||bad(p)){pv=null;continue;}const x=p[0]*C3K,z=-p[1]*C3K,y=c3H(ud,x,z);for(const [dx,dz] of [[.022,0],[0,.022]])quad([x-dx,y,z-dz],[x+dx,y,z+dz],[x-dx,y+.86,z-dz],[x+dx,y+.86,z+dz],g);
       if(pv){const sag=.09,mx=(x+pv[0])/2,mz=(z+pv[2])/2,my=(y+pv[1])/2+.80-sag;quad([pv[0],pv[1]+.785,pv[2]],[mx,my-.015,mz],[pv[0],pv[1]+.815,pv[2]],[mx,my+.015,mz],w);quad([mx,my-.015,mz],[x,y+.785,z],[mx,my+.015,mz],[x,y+.815,z],w);}pv=[x,y,z];}};
   for(const sd of [-1,1]){const L=[];for(let s=4;s<ln-h.gr-9;s+=7){const q=pointAt(h,s),o=ud.fanIn(s)-1.1,p=[q.p[0]+q.d[1]*o*sd,q.p[1]-q.d[0]*o*sd];L.push(project(h,p).d>o-1.2&&dist(p,h.green)>h.gr+7?p:null);}run(L);}

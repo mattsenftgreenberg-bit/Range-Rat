@@ -12,7 +12,7 @@ import {
   styleOf, styleLikes, rivalNeeds, rivalFit, relOf, relBump, scoutReport, publicWorth, FRANCHISE, rivalWill,
 } from '../_shared/common.ts';
 
-E.setLand(land(E.COURSES)); // full shots run out over the real shape of the ground
+E.setShaped(true); E.setLand(land(E.COURSES)); // full shots run out over the real shape of the ground
 const ZONE = Math.round(E.FIELD * 0.2);
 const lastDay = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 // A season is one week, Monday to Sunday; Sunday is the Finale.
@@ -155,9 +155,10 @@ function majorOf(tour: string, season: number) {
 // One event per tour every night of the season (weeknights only if `weekends` is off), 6 to 10pm New York time.
 // Fills any night a tour has no event yet, so it also tops up a season already under way. The last night is the Finale.
 // rounds 3 and 4 of a tour event with a cut are played in twos, so their holes get longer
+const BREAK_S = 45; // seconds before rounds 3 and 4, while the pairings go up
 const lateMin = (s: any) => Math.max(Number(s.round_min), Number(s.late_min) || 0);
 // seconds from the first tee shot to the end of the last round
-const regSecs = (ev: any, s: any) => { const a = Number(ev.round_min || s.round_min), b = Number(ev.late_min || a), n = ev.rounds || 4; return (Math.min(n, 2) * a + Math.max(0, n - 2) * b) * 60; };
+const regSecs = (ev: any, s: any) => { const a = Number(ev.round_min || s.round_min), b = Number(ev.late_min || a), n = ev.rounds || 4; return (Math.min(n, 2) * a + Math.max(0, n - 2) * b) * 60 + Math.max(0, n - 2) * (Number(ev.break_s) || 0); };
 async function scheduleSeason(s: any, season: number, start: string, end: string) {
   const days: { y: number; m: number; d: number }[] = [];
   for (let t = Date.parse(start + 'T12:00:00Z'); t <= Date.parse(end + 'T12:00:00Z'); t += 864e5) {
@@ -182,7 +183,7 @@ async function scheduleSeason(s: any, season: number, start: string, end: string
       if (cupDay) c = { ...c, name: CUP_NAME, type: 'Cup', purse: s.cup_purse, fee: 0, pm: 0 };
       const at = etInstant(dd.y, dd.m, dd.d, hours[(ti + k) % hours.length]);
       if (at.getTime() < cutoff) return;
-      rows.push({ tour: cupDay ? 'wc:p1' : tour, season, week: k + 1, name: c.name, ci: c.ci, type: c.type, purse: Math.round(c.purse * s.purse_mult), fee: Math.round(c.fee * s.fee_mult), pm: c.pm, starts_at: at.toISOString(), round_min: s.round_min, late_min: !cupDay && !E.isCol(tour) ? lateMin(s) : null,
+      rows.push({ tour: cupDay ? 'wc:p1' : tour, season, week: k + 1, name: c.name, ci: c.ci, type: c.type, purse: Math.round(c.purse * s.purse_mult), fee: Math.round(c.fee * s.fee_mult), pm: c.pm, starts_at: at.toISOString(), round_min: s.round_min, late_min: !cupDay && !E.isCol(tour) ? lateMin(s) : null, break_s: !cupDay && !E.isCol(tour) ? BREAK_S : null,
         // college events are 54 holes, and the National Championship 72
         rounds: E.isCol(tour) && !last ? 3 : 4 });
     });
@@ -734,7 +735,7 @@ async function simRound(ev: any) {
 }
 async function finalizeDue(s: any, done: string[]) {
   // a light look first (a bracket's meta is big); the full row only for the ones that are due
-  const { data: evs } = await sb.from('events').select('id,tour,starts_at,rounds_done,rounds,round_min,late_min,mpend:meta->mp->end,poend:meta->playoff->end').eq('status', 'locked').lte('starts_at', new Date().toISOString()).order('starts_at').limit(60);
+  const { data: evs } = await sb.from('events').select('id,tour,starts_at,rounds_done,rounds,round_min,late_min,break_s,mpend:meta->mp->end,poend:meta->playoff->end').eq('status', 'locked').lte('starts_at', new Date().toISOString()).order('starts_at').limit(60);
   const ids = (evs || []).filter((ev: any) => isM(ev.tour) || isT(ev.tour) ? ev.mpend != null && Date.parse(ev.starts_at) + Number(ev.mpend) * 1000 <= Date.now()
     : ev.rounds_done >= (ev.rounds || 4) && Date.parse(ev.starts_at) + (regSecs(ev, s) + (Number(ev.poend) || 0)) * 1000 <= Date.now()).slice(0, 2).map((ev: any) => ev.id);
   const { data: due } = ids.length ? await sb.from('events').select('*').in('id', ids) : { data: [] as any[] };
