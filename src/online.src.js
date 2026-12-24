@@ -395,8 +395,8 @@ function coachSellHTML(g){const val=g.cr&&g.cr.o?coachValC(g.cr.o):5000;
   :`<p class="muted">As a coach he's worth about ${fmt$(val)}: less than a player, since he'll never compete again, but he earns lesson fees from other rosters and coaches your own golfers for free. List him and other managers can buy him.</p><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><input id="askIn" type="number" min="1000" step="500" value="${val}"><button class="btn sm" data-act="list">List him</button></div>`;}
 
 // what an average Premier golfer shoots a round on each course, against par (from simulated rounds; run them again if a course's play changes). Null: not worth saying
-const COURSE_AVG=[0,2,-2,1.5,null,4,1,1.5,1.5];
-function playsHTML(ci){const v=COURSE_AVG[ci];return v==null?'':` <b>${v>=3?'Plays very hard':v>=1.5?'Plays hard':v>=1?'Plays a little hard':v>-1?'Plays fair':'Plays easy'}:</b> an average Premier golfer shoots about ${v?fmtPar(v):'level par'} a round here.`;}
+const COURSE_AVG=[-1.5,.5,-3,0,null,1.5,-.5,0,0]; // what the real Premier field averages a round (0, 1, 2 and 5 from results to Dec 23; the rest estimated)
+function playsHTML(ci){const v=COURSE_AVG[ci];return v==null?'':` <b>${v>=1.5?'Plays very hard':v>=.5?'Plays hard':v>=-.25?'Plays a little hard':v>-2?'Plays fair':'Plays easy'}:</b> the Premier field averages about ${v?fmtPar(v):'level par'} a round here.`;}
 /* ---------- the live board ---------- */
 async function loadBoard(){if(!ui.ev)return;const {data,error}=await SB.rpc('event_board',{eid:ui.ev});if(!error&&data){ui.raw=data;if(data.now)ui.clk=Date.parse(data.now)-Date.now();if(ui.watch){await loadWatch();syncAnim();}ui.board=holdBoard();}}
 // ---- no spoilers: while a golfer is being watched live, the board waits for the hole in the 3D view to finish ----
