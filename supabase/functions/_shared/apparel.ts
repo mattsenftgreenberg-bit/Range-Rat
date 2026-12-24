@@ -1,4 +1,5 @@
 // Apparel bought with game cash. A manager owns an item once and can dress any of their golfers in it.
+import { COUNTRIES } from './countries.js';
 // Mirrored in src/online.src.js (APPAREL); keep the two lists the same.
 export const APPAREL: Record<string, { slot: 'tr' | 'sh' | 'pa' | 'cp'; name: string; c: string; price: number }> = {
   // shot tracers
@@ -33,3 +34,5 @@ export const APPAREL: Record<string, { slot: 'tr' | 'sh' | 'pa' | 'cp'; name: st
   'cp:gold': { slot: 'cp', name: 'Gold cap', c: '#d4a52a', price: 1_000_000 },
 };
 export const SLOTS = ['tr', 'sh', 'pa', 'cp'] as const;
+// flag shirts: one per country, sh:fl-US and so on
+for (const [k, n] of Object.entries(COUNTRIES as Record<string, string>)) APPAREL['sh:fl-' + k] = { slot: 'sh', name: n + ' flag shirt', c: '', price: 1_000_000 };

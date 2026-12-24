@@ -984,3 +984,8 @@ button.stw::after{content:"";position:absolute;inset:0}button.stw b::after{conte
 .stdet li>b,.sths span+span{text-align:right;font-variant-numeric:tabular-nums}.stdet li>b{font-family:var(--display)}.sths{font-size:.8rem;color:var(--muted);gap:8px}.stgo{min-width:0;overflow-wrap:anywhere}.stl .stdet .mine{background:color-mix(in srgb,var(--fill) 13%,transparent)}.stdet p{margin:8px 0 0}
 /* custom events (Admin) */
 .cxf h3{margin:18px 0 8px}.cxf .bkf{flex-basis:145px}.cxf .cxl{margin:12px 0 6px}.cxf .chips{gap:6px;margin-bottom:12px}.cxg{max-height:260px;overflow-y:auto}.cxn input{width:100%;max-width:420px}.cxe{cursor:default}.cxb{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:190px}
+
+.ap-fl{flex:none;display:inline-block;width:46px;height:44px;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.45))}.ap-fl>i{display:block;width:100%;height:100%;background-repeat:no-repeat;background-color:#fff;clip-path:polygon(34% 0,42% 7%,58% 7%,66% 0,100% 20%,89% 45%,78% 38%,78% 100%,22% 100%,22% 38%,11% 45%,0 20%)}
+.wd-chip .ap-fl{width:24px;height:23px}.flpick{max-width:320px;margin:6px 0 10px}
+.ap-flags .ap-n{flex:1 1 calc(100% - 60px)}.ap-flags .ap-n b{overflow-wrap:break-word}.ap-flags .ap-item>.btn,.ap-flags .ap-item>.tag{margin-left:auto}
+@media(max-width:480px){.stats>div{min-width:0}.stats>div>b{font-size:min(1.35rem,5.4vw);letter-spacing:-.01em}}
