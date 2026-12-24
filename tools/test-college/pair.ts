@@ -6,7 +6,7 @@ DB.golfers.filter((g) => ['p1', 'jr'].includes(g.tour)).forEach((g, i) => { if (
 const sched = DB.events.filter((e) => !e.tour.includes(':')); warn(sched.every((e) => E.isCol(e.tour) ? e.late_min == null : e.late_min === 18), 'late_min on schedule'); warn(DB.events.filter((e) => e.tour === 'wc:p1').every((e) => e.late_min == null), 'cup keeps its pace');
 let po = 0, multi = 0, three = 0;
 for (let k = 0; k < 40; k++) {
-  const tour = ['p1', 'jr', 'col0'][k % 3], n = tour === 'col0' ? 3 : 4, total = tour === 'col0' ? 27 : 44;
+  const tour = ['p1', 'jr', 'col0'][k % 3], n = tour === 'col0' ? 3 : 4, total = tour === 'col0' ? 27 : 54;
   const ev: any = { id: 'pr' + k, tour, name: 'Pair Open', type: 'Standard', ci: k % 9, purse: 9e5, fee: 0, pm: 1, season: 1, rounds: n, rounds_done: 0, round_min: 9, late_min: tour === 'col0' ? null : 18, status: 'open', meta: {}, cut_line: null, test: false, week: 1, starts_at: new Date(Date.now() - (total + .05) * 60e3).toISOString() };
   DB.events.push(ev); const get = () => structuredClone(DB.events.find((e) => e.id === ev.id)); await C.lockEvent(get(), done);
   for (let r = 0; r < n; r++) await C.simRound(get());
