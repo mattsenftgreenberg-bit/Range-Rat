@@ -541,7 +541,9 @@ function starters(seed){
     return{arch,name,country:c,color:i,sk};});
 }
 /* ---- odds: a quick projection of everyone's finish from ratings, score so far and holes left ---- */
-function ratingFor(g,ci){const sk=g.sk,eq=g.eq||NOEQ;return ovr(sk)*.75+um(sk,FIT[ci])*.25+(g.conf||0)-(g.fatigue||0)*.07+(eq.s+eq.m+eq.l+(eq.x||0))*.5;}
+/* the par 3 course is nearly all short game: these weights are fitted to thousands of simulated rounds there (a club point is worth 1.5 skill points, and past 88 a better short game helps only about a third as much) */
+const P3W={s:.56,m:.11,l:.015,x:.04};
+function ratingFor(g,ci){const sk=g.sk,eq=g.eq||NOEQ;if(ci===4)return 20+['s','m','l','x'].reduce((a,u)=>{const v=um(sk,u)+(eq[u]||0)*1.5;return a+P3W[u]*(u==='s'&&v>88?88+(v-88)*.35:v);},0)+(g.conf||0)-(g.fatigue||0)*.07;return ovr(sk)*.75+um(sk,FIT[ci])*.25+(g.conf||0)-(g.fatigue||0)*.07+(eq.s+eq.m+eq.l+(eq.x||0))*.5;}
 const ODDS={k:.0165,v:.52,f:.055};
 function winProbs(list,N){
   const n=list.length,mean=avg(list.map(x=>x.r)),mu=list.map(x=>x.cur-(x.r-mean)*ODDS.k*x.H),sd=list.map(x=>Math.sqrt(ODDS.v*x.H+Math.pow(ODDS.f*x.H,2))),w=new Array(n).fill(0);
