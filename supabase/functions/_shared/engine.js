@@ -43,7 +43,7 @@ const TOURS={
 const isCol=t=>!!t&&t.slice(0,3)==='col',TORDER=['col0','col1','col2','p3','p2','p1','c2','c1'];
 const UP={p3:'p2',p2:'p1',c2:'c1'},DOWN={p1:'p2',p2:'p3',c1:'c2'};
 const CLASS=['Freshman','Sophomore','Junior','Senior'];
-const WEEKS=8,FIT=['m','l','s','x','m','l','x','m','s','s'];
+const WEEKS=8,FIT=['m','l','s','x','m','l','x','m','s','s','x'];
 const EVN=[['Cypress Slough Classic','Blackwater Championship','Slough Summer Open'],['Longleaf Open','Ridge Runner Classic','Longleaf Championship'],['Kettle Hollow Invitational','Sandpit Shootout','The Hollow Cup'],['Crown Point Major','Crown Point Major','Crown Point Major'],['Par 3 Challenge','Par 3 Challenge','Par 3 Challenge']];
 const CALS={};
 /* Each tour's season: eight events with different purses, entry fees, points and courses. Fixed per tour and season. */
@@ -147,6 +147,9 @@ function madeHole(rng,sp,c){
   // a cliff coast: little coves bitten out of the shoreline, never into the fairway or the green
   if(c.coast)for(const w of h.water.filter(w=>w.sea&&w.ry>120)){let last=-99;for(let t=-1.5;t<1.5;t+=.004){const e=[1,-1].map(k=>[w.x+w.d[0]*w.ry*Math.sin(t)+w.d[1]*w.rx*Math.cos(t)*k,w.y+w.d[1]*w.ry*Math.sin(t)-w.d[0]*w.rx*Math.cos(t)*k]).sort((a,b)=>project(h,a).d-project(h,b).d)[0],pr=project(h,e);
     if(pr.d>75||pr.s<14||Math.abs(pr.s-last)<30+rng()*26)continue;const gap=Math.min(pr.d-(pr.s>=h.fs0-6&&pr.s<=h.fs1+6?h.fw+4.5:9),dist(e,h.green)-h.gr-5);if(gap<3)continue;last=pr.s;const rr=Math.min(gap*(.75+rng()*.25),5+rng()*9);h.water.push({x:e[0],y:e[1],rx:rr,ry:rr*(1+rng()*.7),d:w.d,rot:w.rot,sea:true});}}
+  // out of bounds (h.ob), buildings to play over (h.over), and a tempting line across a corner (h.cut): [along, across, half-width, half-length], [along, across]
+  const rect=([s,o,hw,hl])=>{const q=off(s,o);return{x:q.p[0],y:q.p[1],hw,hl,d:q.d};};
+  if(sp.ob)h.ob=sp.ob.map(rect);if(sp.over)h.over=rect(sp.over);if(sp.cut)h.cut=sp.cut.map(([s,o])=>off(s,o).p);if(sp.obt)h.obt=sp.obt;if(sp.dip)h.dip=sp.dip.map(([s,o,rr,dp])=>[...off(s,o).p,rr,dp]);if(sp.fs0)h.fs0=sp.fs0;
   for(const [s,o,rr] of sp.s||[]){const q=off(s,o);h.sand.push({x:q.p[0],y:q.p[1],r:rr});}
   const e=pointAt(h,len).d;for(const [ck,rr] of sp.g||[]){const t=ck/12*2*Math.PI,dd=h.gr+rr+1,f=Math.cos(t)*dd,o=Math.sin(t)*dd;h.sand.push({x:h.green[0]+e[0]*f+e[1]*o,y:h.green[1]+e[1]*f-e[0]*o,r:rr});}
   h.sand=h.sand.filter(b=>!wetAt(h,[b.x,b.y]));
@@ -161,6 +164,7 @@ function pointAt(h,s){const P=h.pts,C=h.cum;let i=0;if(s>=C[C.length-1])i=P.leng
   const a=P[i],b=P[i+1],L=C[i+1]-C[i],d=[(b[0]-a[0])/L,(b[1]-a[1])/L],t=s-C[i];return{p:[a[0]+d[0]*t,a[1]+d[1]*t],d};}
 function project(h,p){let bd=1e9,bs=0;const P=h.pts,C=h.cum;for(let i=0;i<P.length-1;i++){const a=P[i],b=P[i+1],L=C[i+1]-C[i];
   const t=clamp(((p[0]-a[0])*(b[0]-a[0])+(p[1]-a[1])*(b[1]-a[1]))/(L*L),0,1),d=dist(p,[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);if(d<bd){bd=d;bs=C[i]+t*L;}}return{d:bd,s:bs};}
+const inRect=(o,p)=>{const x=p[0]-o.x,y=p[1]-o.y;return Math.abs(x*o.d[0]+y*o.d[1])<=o.hl&&Math.abs(x*o.d[1]-y*o.d[0])<=o.hw;},obAt=(h,p)=>!!h.ob&&h.ob.some(o=>inRect(o,p));
 function inEll(w,p){const rx=p[0]-w.x,ry=p[1]-w.y,al=rx*w.d[0]+ry*w.d[1],la=rx*w.d[1]-ry*w.d[0];return (la*la)/(w.rx*w.rx)+(al*al)/(w.ry*w.ry)<=1;}
 /* The online game draws bunkers, greens and fairways with wavy, natural outlines. With setShaped(true) (the online page and its server) the rules use those
    very outlines, so a ball that looks to be on the grass is on the grass. The solo game draws plain circles and plays them. These formulas must stay the
@@ -182,6 +186,7 @@ function lieShaped(h,p){const S=shapesOf(h),dg=dist(p,h.green);
   return'rough';
 }
 function lieAt(h,p){
+  if(h.ob&&obAt(h,p))return'ob';
   if(h.water.length&&wetAt(h,p))return'water';
   if(SHAPED)return lieShaped(h,p);
   const dg=dist(p,h.green);if(dg<=h.gr)return'green';
@@ -229,7 +234,18 @@ const COURSE_SPECS=[
    {par:4,len:331,gr:7.5,b:[[.6,6]],w:[[190,327,300,760,'sea']],s:[[222,-17,6],[240,-19,6],[262,-17,5]],g:[[4.4,5],[7,6],[8.8,5],[11,4]]},{par:3,len:195,w:[[110,322,300,620,'sea']],g:[[4,6],[7.6,6],[9.4,5]]},{par:5,len:523,nt:1,b:[[.6,10]],w:[[250,329,300,640,'sea']],s:[[252,-20,8],[272,-22,7],[290,-20,7]],g:[[7,6],[9,6],[4.8,5]]},
    {par:3,len:109,gr:7,nt:1,tree:30,w:[[90,318,300,300,'sea'],[228,20,240,100,'sea'],[100,-240,206,300,'sea']],g:[[1,4.5],[3.4,5],[5.2,5],[7,5],[9,5],[11,4.5]]},{par:4,len:428,gr:7.5,nt:1,b:[[.6,24]],w:[[110,328,300,260,'sea'],[400,322,300,230,'sea'],[338,34,58,45,'sea']],g:[[5.2,5],[7.6,6],[10,5],[12.4,5]]},{par:4,len:483,nt:1,b:[[.55,7]],w:[[250,328,300,900,'sea']],s:[[272,-19,7],[292,-20,7]],g:[[7.6,6],[8.9,5]]},
    {par:4,len:446,b:[[.6,8]],w:[[220,326,300,700,'sea']],s:[[262,-20,8],[284,-21,7]],g:[[8,6],[4.6,5]]},{par:4,len:384,gr:8,b:[[.55,10]],s:[[238,-19,6]],g:[[4,6],[5.4,5],[8,6],[9.6,5]]},{par:3,len:202,g:[[5,7],[7.2,7],[9.4,5],[2.8,5]]},{par:4,len:399,b:[[.6,6]],s:[[242,-19,7],[260,-21,7],[276,-19,6]],g:[[4,6],[8,6]]},{par:5,len:580,b:[[.42,20],[.74,20]],s:[[262,20,7],[455,-17,7]],g:[[6.8,8],[4.4,5]]},
-   {par:4,len:397,b:[[.5,-5]],s:[[236,-19,6],[258,19,6]],g:[[4.4,6],[8,6],[9.8,5]]},{par:4,len:403,b:[[.6,15]],s:[[262,2,5]],g:[[3.6,6],[5.6,5],[8.4,6]]},{par:3,len:178,gr:9.5,nt:1,w:[[120,-326,300,520,'sea'],[336,-30,260,134,'sea']],g:[[5.2,7],[6.6,8],[8.4,6],[2.6,6]]},{par:5,len:543,b:[[.36,-13],[.66,-15]],w:[[230,-324,300,440,'sea'],[505,-319,300,170,'sea']],s:[[284,20,6],[300,21,6],[500,-14.5,5],[516,-15,5]],g:[[4.6,6],[8.6,5]],lt:[[290,6,5.5],[506,19,6]]}]}
+   {par:4,len:397,b:[[.5,-5]],s:[[236,-19,6],[258,19,6]],g:[[4.4,6],[8,6],[9.8,5]]},{par:4,len:403,b:[[.6,15]],s:[[262,2,5]],g:[[3.6,6],[5.6,5],[8.4,6]]},{par:3,len:178,gr:9.5,nt:1,w:[[120,-326,300,520,'sea'],[336,-30,260,134,'sea']],g:[[5.2,7],[6.6,8],[8.4,6],[2.6,6]]},{par:5,len:543,b:[[.36,-13],[.66,-15]],w:[[230,-324,300,440,'sea'],[505,-319,300,170,'sea']],s:[[284,20,6],[300,21,6],[500,-14.5,5],[516,-15,5]],g:[[4.6,6],[8.6,5]],lt:[[290,6,5.5],[506,19,6]]}]},
+ /* the World Team Cup's course (online), laid out after the oldest links of them all, always under our own name: out along the shore and home again, vast shared
+    greens, pot bunkers in the middle of the fairways, a burn and its bridge, and a 17th played over the hotel's sheds. The town is drawn by c3Town in the page */
+ {name:'Auld Grey Links',made:1,look:'auld',wild:1,seed:1552,tree:47,fw:24,gr:17,gust:[8,15],blurb:'Where it all began: a grey old town by the sea, great rolling double greens, and pot bunkers just where you want to be. The 17th dares you to drive over the hotel, and the 18th finishes in the middle of the town.',rewards:'Imagination and nerve',
+  holes:[{par:4,len:376,fw:34,w:[[351,0,72,3.6]],ob:[[190,96,50,260]]},{par:4,len:452,s:[[288,-23,4],[336,21,3.6],[352,25,3.6]],g:[[3.6,4],[4.8,3.8]]},{par:4,len:398,s:[[216,19,3.6],[234,24,3.6],[253,21,3.6]],g:[[7.3,6]]},
+   {par:4,len:480,s:[[252,-23,5],[332,-25,4],[347,-28,3.6],[362,-24,3.6]],g:[[4.4,4.4]]},{par:5,len:570,gr:20,s:[[258,19,3.6],[271,24,3.6],[286,20,3.6],[301,24,3.6],[316,19,3.6],[506,-9,4.2],[509,10,4.2]]},{par:4,len:414,s:[[216,-19,3.6],[232,-24,4],[250,-20,3.6],[266,-25,3.6],[242,22,3.6]]},
+   {par:4,len:371,b:[[.55,16]],s:[[334,5,8],[228,-20,3.6]],g:[[4,4]]},{par:3,len:187,fw:12,g:[[7,4.6]]},{par:4,len:352,fw:27,s:[[219,-20,4],[236,-23,3.6],[228,2,3.6],[284,3,3.6]]},
+   {par:4,len:386,fw:26,s:[[240,-22,4],[258,-20,3.6],[262,21,3.6]],g:[[4.4,3.8]]},{par:3,len:174,fw:12,w:[[430,20,420,214,'sea']],g:[[5.3,3.8],[8.7,5.4]]},{par:4,len:351,gr:15,s:[[172,0,3.8],[206,-9,3.6],[212,8,3.6],[223,0,4],[241,4,3.6]]},
+   {par:4,len:465,s:[[255,-15,5],[268,-20,4],[283,-14,4.6],[312,-9,3.6],[332,8,3.6]],g:[[6.6,3.8]]},{par:5,len:614,ob:[[170,74,48,210]],s:[[262,-15,4.6],[274,-20,3.6],[285,-16,3.6],[292,-22,3.6],[500,-9,10],[548,-3,3.6]]},{par:4,len:455,s:[[254,-20,5],[302,3,3.6],[352,-18,4]],g:[[7.6,4]]},
+   {par:4,len:418,ob:[[210,76,48,230]],s:[[258,2,4.2],[267,-4,3.5],[269,6,3.5],[313,1,3.7],[372,-17,4]],g:[[7.4,4.6]]},
+   {par:4,len:495,b:[[.545,27]],fw:14,gr:12.5,tree:40,fs0:232,over:[122,34,29,27],cut:[[318,8],[332,11],[318,13]],obt:['Into the hotel sheds. Out of bounds.','Out of bounds, into the hotel grounds.'],ob:[[122,29,30,27],[216,74,44,67],[368,76,42,80],[492,66,40,60]],s:[[394,-23,4],[420,-21,3.6]],g:[[7.6,3.6]]},
+   {par:4,len:356,fw:34,w:[[96,0,72,3.6]],ob:[[180,92,50,260]],dip:[[336,-7,9,1.5]]}]}
 ];
 const COURSES=COURSE_SPECS.map(c=>{const rng=mulberry32(c.seed);const holes=c.holes.map(sp=>(c.made?madeHole:buildHole)(rng,sp,c));return{...(c.look?{look:c.look}:{}),...(c.gust?{gust:c.gust}:{}),name:c.name,blurb:c.blurb,rewards:c.rewards,holes,par:sum(holes.map(h=>h.par)),yards:sum(holes.map(h=>h.len))}});
 
@@ -281,6 +297,7 @@ function cost(h,p,risk){
   if(lie==='trees')return base+.8*risk;
   if(lie==='fescue')return base+.5*risk;
   if(lie==='water')return base+1.3*risk;
+  if(lie==='ob')return base+2.1*risk;
   return base;
 }
 
@@ -296,9 +313,10 @@ function chooseTarget(g,e,h,pos,lie,wind,st,ctx){
   const pr=project(h,pos);
   for(const f of[1,.9,.8,.68,.55]){const s=pr.s+mc*f;if(s<h.len-h.gr-25)c.push(pointAt(h,s).p);}
   if(d>mc){c.push(lerp(pos,h.pin,mc/d),lerp(pos,h.pin,mc*.85/d));}
+  if(h.cut&&lie==='tee')c.push(...h.cut); // the bold line across the corner: he takes it on if it looks worth it to him
   if(!c.length)c.push(h.green);
   let best=c[0],bc=1e9;
-  for(let t of c){const L=dist(pos,t);if(L>mc)t=lerp(pos,t,mc/L);let s=0;for(let i=0;i<n;i++)s+=cost(h,swing(g,e,pos,t,lie,wind,1).p,risk);s=s/n+gauss()*noise;if(s<bc){bc=s;best=t;}}
+  for(let t of c){const lean=h.cut&&h.cut.includes(t)?.32*(g.agg||0)+(driveDist(g)-275)*.004:0,L=dist(pos,t);if(L>mc)t=lerp(pos,t,mc/L);let s=0;for(let i=0;i<n;i++)s+=cost(h,swing(g,e,pos,t,lie,wind,1).p,risk);s=s/n+gauss()*noise-lean;if(s<bc){bc=s;best=t;}}
   return best;
 }
 function chip(g,e,from,h,lie){
@@ -332,8 +350,11 @@ function fullText(g,h,from,lieFrom,to,lieTo,mis,L){
     case'trees':post=mis==='wild'?'Sprays it deep into the trees.':'Runs into the trees.';break;
     case'fescue':post=mis==='wild'?'Sprays it deep into the long grass.':'Runs into the long grass.';break;
     case'water':post='Splash. That one is wet.';break;
+    case'ob':post=h.obt&&h.obt[inRect(h.ob[0],to)?0:1]||'Over the wall and out of bounds.';break;
     default:post='Safely in play.';
   }
+  // over the buildings and safely back to earth
+  if(h.over&&lieFrom==='tee'&&lieTo!=='ob'){let k=0;for(let t=.2;t<.7;t+=.02)if(inRect(h.over,lerp(from,to,t)))k++;if(k>2)post=pick(['Takes it right over the sheds!','Over the corner of the hotel!','Cuts the corner, over the rooftops!'])+' '+post;}
   return pre+' '+post;
 }
 
@@ -347,10 +368,10 @@ let LAND=null;const setLand=f=>{LAND=f;};
 const TURFMU={fairway:.1,tee:.1,fringe:.13,green:.15,rough:.25,trees:.42,fescue:.42,sand:1,water:1},RUNB=.012,RUNG=10.72;
 const runOf=(club,a)=>/^Driver/.test(club)?13+a*13:/wood/.test(club)?9+a*8:/Hybrid/.test(club)?6+a*7:/^[45]-iron/.test(club)?4+a*6:/^[67]-iron/.test(club)?2+a*5:1.5+a*3.5;
 function runOut(h,from,to,club,lieFrom){
-  const S=LAND&&LAND(h),end=lieAt(h,to);if(!S||end==='green'||end==='sand'||end==='water')return null;
+  const S=LAND&&LAND(h),end=lieAt(h,to);if(!S||end==='green'||end==='sand'||end==='water'||end==='ob')return null;
   const L=dist(from,to);if(L<20)return null;const ux=(to[0]-from[0])/L,uy=(to[1]-from[1])/L;
   let r=runOf(club,R())*(end==='rough'?.6:end==='trees'||end==='fescue'?.25:1)*(lieFrom==='tee'||lieFrom==='fairway'||lieFrom==='fringe'?1:1.15);r=Math.min(r,L*.3);
-  for(let i=0;i<6;i++){const l=lieAt(h,[to[0]-ux*r,to[1]-uy*r]);if(l!=='water'&&l!=='sand')break;r=i===5?0:r*.6;}
+  for(let i=0;i<6;i++){const l=lieAt(h,[to[0]-ux*r,to[1]-uy*r]);if(l!=='water'&&l!=='sand'&&l!=='ob')break;r=i===5?0:r*.6;}
   // the speed it lands with: what carries it exactly to `to` over level ground
   let v=0;for(let s=0;s<r;s+=.5){const m=TURFMU[lieAt(h,[to[0]-ux*s,to[1]-uy*s])]||.25;v=Math.sqrt(v*v+RUNG*(m+RUNB*v));}
   let x=to[0]-ux*r,y=to[1]-uy*r,vx=ux*v,vy=uy*v,lie=end,far=9,t=0,gone=0;const P=[[x,y]],dt=.05;
@@ -360,7 +381,7 @@ function runOut(h,from,to,club,lieFrom){
     if(sp<.3&&sl<=mu)break;
     let ax=-s[0]*RUNG,ay=-s[1]*RUNG;const f=(mu+RUNB*sp)*RUNG*dt;
     vx+=ax*dt;vy+=ay*dt;const q=Math.hypot(vx,vy);if(q<=f){if(sl<=mu){break;}vx=vy=0;const k=(sl-mu)*RUNG*dt/sl;vx=-s[0]*k;vy=-s[1]*k;}else{vx*=(q-f)/q;vy*=(q-f)/q;}
-    const nx=x+vx*dt,ny=y+vy*dt;if(h.water.length&&lieAt(h,[nx,ny])==='water')break; // the longer grass at the edge holds it
+    const nx=x+vx*dt,ny=y+vy*dt;if((h.water.length||h.ob)&&/water|ob/.test(lieAt(h,[nx,ny])))break; // a wall or the longer grass at the edge holds it
     const d=Math.hypot(vx,vy)*dt;x=nx;y=ny;far+=d;gone+=d;P.push([x,y]);
   }
   if(P.length<4)return {p:to};
@@ -390,7 +411,7 @@ function playHole(g,st,h,ctx){
       next();const c=chip(g,e,pos,h,lie);n++;kind='chip';
       if(c.holed){shots.push({k:'chip',from:pos,to:h.pin,holed:true,q:[0,0,99,''],text:lie==='sand'?'Holes the bunker shot!':'Chips in!'});holeOut=true;break;}
       land=c.p;sq=c.mis?[0,-.8,20,'f']:c.q;const nl=lieAt(h,land),ft=Math.round(dist(land,h.pin)*3);
-      text=c.mis?'Chunks it. Still short.':nl==='green'?(lie==='sand'?`Splashes out to ${ft} feet.`:d>20?`Pitches to ${ft} feet.`:`Chips to ${ft} feet.`):nl==='water'?'Skulls it into the water.':`Chip runs through into the ${nl==='sand'?'bunker':nl==='fescue'?'long grass':nl}.`;
+      text=c.mis?'Chunks it. Still short.':nl==='green'?(lie==='sand'?`Splashes out to ${ft} feet.`:d>20?`Pitches to ${ft} feet.`:`Chips to ${ft} feet.`):nl==='water'?'Skulls it into the water.':nl==='ob'?'Skulls it over the green and out of bounds.':`Chip runs through into the ${nl==='sand'?'bunker':nl==='fescue'?'long grass':nl}.`;
     }else{
       next();const t=chooseTarget(g,e,h,pos,lie,w,st,ctx),sw=swing(g,e,pos,t,lie,w);n++;kind='full';land=sw.p;
       if(dist(land,h.pin)<.35){shots.push({k:'full',from:pos,to:h.pin,holed:true,q:sw.q,text:`${clubName(g,sw.L,lie)} from ${Math.round(d)} yards. It's in the hole!`});holeOut=true;break;}
@@ -402,6 +423,9 @@ function playHole(g,st,h,ctx){
       shots.push({k:kind,from:pos,to:land,text,q:sq});n++;wet++;
       let drop=pos;for(let t=1;t>=0;t-=.02){const q=lerp(pos,land,t);if(lieAt(h,q)!=='water'){drop=lerp(pos,land,Math.max(0,t-.02));if(lieAt(h,drop)==='water')drop=q;break;}}
       nl=lieAt(h,drop);shots.push({k:'drop',from:land,to:drop,text:'Takes a penalty drop.'});pos=drop;lie=nl==='water'?'rough':nl;continue;
+    }
+    if(nl==='ob'){ // stroke and distance: he plays again from where he was
+      shots.push({k:kind,from:pos,to:land,text,q:sq});n++;wet++;shots.push({k:'drop',from:land,to:pos,text:'Out of bounds: a penalty shot, and he plays it again from the same spot.'});continue;
     }
     shots.push(run&&run.rl?{k:kind,from:pos,to:land,text,q:sq,rl:run.rl,rt:run.rt}:{k:kind,from:pos,to:land,text,q:sq});pos=land;lie=nl;
   }

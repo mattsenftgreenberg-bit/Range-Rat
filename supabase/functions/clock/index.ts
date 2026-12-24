@@ -144,6 +144,7 @@ async function ensureWorld(s: any, done: string[]) {
 // ---------- the calendar ----------
 // courses 0-3 are the everyday ones (3, Crown Point, joined them in Dec 2026); each major has a course of its own (MAJOR_AT in the engine)
 const BASE_COURSES = 4;
+const CUP_CI = 10; // the World Team Cup is always at Auld Grey Links
 const FINALE_CI = 9; // the Premier Tour Finale is always at Cormorant Cliffs
 const CROWN = ['Crown Point Classic', 'Red Mesa Invitational', 'Crown Point Open'];
 // every tour's major: Wednesday night, on its own course, with a bigger purse and more points
@@ -185,7 +186,7 @@ async function scheduleSeason(s: any, season: number, start: string, end: string
       if (last && E.isCol(tour)) c = { ...c, name: NAT_NAME };
       // Saturday on the Premier Tour is the World Team Cup, in place of the usual event
       const cupDay = tour === 'p1' && !last && s.cup_on && new Date(Date.UTC(dd.y, dd.m - 1, dd.d)).getUTCDay() === 6;
-      if (cupDay) c = { ...c, name: CUP_NAME, type: 'Cup', purse: s.cup_purse, fee: 0, pm: 0 };
+      if (cupDay) c = { ...c, ci: CUP_CI, name: CUP_NAME, type: 'Cup', purse: s.cup_purse, fee: 0, pm: 0 };
       const at = etInstant(dd.y, dd.m, dd.d, hours[(ti + k) % hours.length]);
       if (at.getTime() < cutoff) return;
       rows.push({ tour: cupDay ? 'wc:p1' : tour, season, week: k + 1, name: c.name, ci: c.ci, type: c.type, purse: Math.round(c.purse * s.purse_mult), fee: Math.round(c.fee * s.fee_mult), pm: c.pm, starts_at: at.toISOString(), round_min: s.round_min, late_min: !cupDay && !E.isCol(tour) ? lateMin(s) : null, break_s: !cupDay && !E.isCol(tour) ? BREAK_S : null,
