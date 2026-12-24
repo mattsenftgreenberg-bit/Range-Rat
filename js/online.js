@@ -776,7 +776,7 @@ const SCORE_NAMES={'-3':'Albatross','-2':'Eagle','-1':'Birdie','0':'Par','1':'Bo
 // each shot: a short swing by the golfer, then the ball's flight
 const swingMs=s=>s.k==='full'?1500:s.k==='chip'?1000:s.k==='putt'?850:s.k==='drop'||s.k==='pick'?0:450;
 // real-ish hang times: a drive is in the air ~4-5 s, a wedge ~3 s, a chip ~2 s; putts roll for 1-2.5 s
-const flightMs=s=>{const d=dist(s.from,s.to);return s.k==='full'||s.k==='chip'?airMs(s)+rollOf(s).ms:s.k==='putt'?(d<1.2?950:Math.min(5400,600+1120*Math.sqrt(d))*rollOf(s).k):s.k==='drop'?500:700;};
+const flightMs=s=>{const d=dist(s.from,s.to);return s.k==='full'||s.k==='chip'?airMs(s)+rollOf(s).ms:s.k==='putt'?(d<1.2?950:Math.min(6000,650+1250*Math.sqrt(d))*rollOf(s).k):s.k==='drop'?500:700;};
 const shotDur=s=>swingMs(s)+flightMs(s);
 // the pace between shots: a moment over the ball, then a moment to see where it finished (shorter for a tap-in)
 const tapIn=s=>s.k==='putt'&&dist(s.from,s.to)<1.2;
@@ -1011,7 +1011,10 @@ function rollOf(sh){const h=ROLLH,ud=landOf(h);let R=ROLLS.get(sh);if(R&&(R.g||!
   if(h)ROLLS.set(sh,R);return R;}
 const airMs=s=>{const d=dist(s.from,s.to);return s.k==='full'?2050+d*7:1000+d*13;};
 // time (0-1 of the shot after impact) to distance along its path: up to `cf` it is in the air, after that on the ground
-function pathF(sh,p){if(sh.k==='putt'&&rollOf(sh).tb)return p;if(sh.k!=='full'&&sh.k!=='chip')return 1-Math.pow(1-p,1.8);const R=rollOf(sh),tf=1-R.ms/(airMs(sh)+R.ms),u=Math.min(1,p/tf);return p<tf||R.cf===1?R.cf*u*(1.26-.26*u):R.cf+(1-R.cf)*(p-tf)/(1-tf);}
+function pathF(sh,p){
+  // a putt is quickest off the putter and dies toward where it stops, a little more so than the friction alone gives, because the camera travels with it; one that drops still has a touch of pace
+  if(sh.k==='putt'){if(!rollOf(sh).tb)return 1-Math.pow(1-p,sh.holed?2.5:2.8);const w=sh.holed?.35:.2,u=1-p;return 1-(Math.pow(u,sh.holed?1.7:1.45)*(1-w)+u*w);}
+  if(sh.k!=='full'&&sh.k!=='chip')return 1-Math.pow(1-p,1.8);const R=rollOf(sh),tf=1-R.ms/(airMs(sh)+R.ms),u=Math.min(1,p/tf);return p<tf||R.cf===1?R.cf*u*(1.26-.26*u):R.cf+(1-R.cf)*(p-tf)/(1-tf);}
 const bez=(sh,L,f)=>{const q=shotCtl(sh,L),a=1-f;return [a*a*sh.from[0]+2*a*f*q[0]+f*f*L[0],a*a*sh.from[1]+2*a*f*q[1]+f*f*L[1]];};
 const shotAt=(sh,f)=>{const R=rollOf(sh);if(R.tb&&sh.k==='putt')return tbAt(R.tb,f);if(f<=R.cf)return bez(sh,R.L,f/R.cf);const v=Math.min(1,(f-R.cf)/(1-R.cf));if(R.tb){if(R.r>0)return tbAt(R.tb,v);if(v>.27)return tbAt(R.tb,(v-.27)/.73);const q=1-Math.pow(1-v/.27,1.6);return [R.L[0]+R.u[0]*R.hop*q,R.L[1]+R.u[1]*R.hop*q];}let s;
   if(R.r>0)s=R.r*(1-Math.pow(1-v,2.1));
@@ -1932,7 +1935,7 @@ function drawHole3D(dt){const A=ui.anim,cv=document.getElementById('cv');if(!cv|
       else M.rig.position.set(from.x-off.x,y0,from.z-off.z);M.rig.updateMatrixWorld(true);}}
   // the ball and its tracer
   const flying=moving&&P.f>0,landed=!moving,bp=flying||landed?c3BallAt(sh,landed?1:e):from.clone().setY(gy(from)+(ballLocal?ballLocal.y-.0215:0));bp.y+=.0215;
-  const holedNow=sh.holed&&(landed||P.f>.92);c3.ball.visible=!holedNow;c3.ball.position.copy(bp);
+  const holedNow=sh.holed&&(landed||P.f>(sh.k==='putt'?.985:.92));c3.ball.visible=!holedNow;c3.ball.position.copy(bp);
   // his partners' balls, where they lie
   {const RB=restBalls(A);c3.rb??=[];while(c3.rb.length<RB.length){const m=c3.ball.clone();c3.scene.add(m);c3.rb.push(m);}c3.rb.forEach((m,i)=>{const b=RB[i];m.visible=!!b;if(b){const v=c3W(b),r=Math.max(.0215,c3.cam.position.distanceTo(v)*.0036);m.scale.setScalar(r);m.position.set(v.x,gy(v)+r*.94,v.z);}});}
   if(c3.tracer){c3.scene.remove(c3.tracer);c3.tracer.geometry.dispose();c3.tracer=null;}
@@ -1949,10 +1952,10 @@ function drawHole3D(dt){const A=ui.anim,cv=document.getElementById('cv');if(!cv|
   const RL=rollOf(sh),land=c3W(sh.to),tfr=1-RL.ms/Math.max(1,flightMs(sh)),toGreen=dist(sh.to,h.green)<h.gr+12;
   // everything above is measured from the ground where it stands
   const pinG=pinW.clone().setY(ud.pinY),fromG=from.clone().setY(gy(from)),ay=addr.y;addr.y=Math.max(fromG.y+ay*.86,gy(addr)+ay*.8);land.y=gy(land);
-  // putts: from behind and to one side of him, high enough to see the line, then gliding along after the ball with the hole always in the picture;
+  // putts: from behind and to one side of him, high enough to see the line, then easing along after the ball (well short of its own speed, so you can see it slow down) with the hole always in the picture;
   // it stays with the ball where it stops (the axis is the line to the hole he started on, so nothing swings about as the ball gets close)
   if(sh.k==='putt'){const ax=pinW.clone().sub(from).setY(0);if(ax.lengthSq()<.01)ax.copy(dir);ax.normalize();const sd=new T3.Vector3(-ax.z,0,ax.x),D0=from.distanceTo(pinW),g=bp.clone().setY(gy(bp)),rem=Math.min(26,Math.hypot(g.x-pinW.x,g.z-pinW.z)),gone=c3Smooth(0,2.5,Math.hypot(g.x-from.x,g.z-from.z));
-    pos=fromG.clone().lerp(g,.85).addScaledVector(ax,-(4.6-1.2*gone+.3*rem)).addScaledVector(sd,1.15+.05*Math.min(20,D0)+.35*gone);pos.y=Math.max(gy(pos),g.y-.3)+1.75+.17*rem+.25*gone;look=g.clone().lerp(pinG,.45);look.y+=.25*(1-gone);}
+    pos=fromG.clone().lerp(g,.62).addScaledVector(ax,-(4.6-1.5*gone+.24*rem)).addScaledVector(sd,1.15+.05*Math.min(20,D0)+.35*gone);pos.y=Math.max(gy(pos),g.y-.3)+1.75+.17*rem+.25*gone;look=g.clone().lerp(pinG,.45);look.y+=.25*(1-gone);}
   else if(!moving&&A.phase!=='wait'){pos=pinG.clone().addScaledVector(dir,-26).add(U(9));look=pinG.clone();}
   else if(!flying){pos=addr;look=onGreen?fromG.clone().addScaledVector(toPin,8):fromG.clone().addScaledVector(dir,30).add(U(1));
     // from the side of a dune the camera stands well above him: tip it down enough to keep him in the picture
