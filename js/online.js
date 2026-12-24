@@ -1839,6 +1839,8 @@ function c3Ground(h,G){const LK=c3Look(h),T3=C3.T3,tex=C3.tex,ud=G.userData,b=h.
   const sd=Math.floor(hRand(h,71)*900),gx=h.green[0]*C3K,gz=-h.green[1]*C3K,land=c3Land(h),hill=(x,z)=>(c3Noise(x/92,z/92,4096,sd+41)*.72+c3Noise(x/41,z/41,4096,sd+47)*.28)*LK.hill+(land?land(x,z):0),hillG=LK.hill?hill(gx,gz):0,hillT=LK.hill?hill(0,0)+1.2:0;
   // a green by the water sits level at the height of its lowest side, instead of tipping down with the bank
   let gw=-99;if(!h.isl)for(let k=0;k<n;k++)if(A[k*4+1]>-1)gw=Math.max(gw,A[k*4+3]);const wf=w=>1-c3Smooth(-34,-3,w),gwf=wf(gw);
+  // the tee is a level pad at the height of its middle, or he'd be standing on the side of the bank
+  const tk=(Math.round(-g.z)*g.w+Math.round(-g.x))*4+3,twf=wf(A[tk]==null?-99:A[tk]);
   for(let j=0;j<g.h;j++)for(let i=0;i<g.w;i++){const k=j*g.w+i,x=g.x+i,z=g.z+j,yd=[x/C3K,-z/C3K],pr=project(h,yd),dG=Math.hypot(x-gx,z-gz)/C3K,cor=(h.tree-Math.min(pr.d,dG))*C3K;B[k*4]=Math.max(-30,cor);
     if(h.isl)A[k*4+3]=Math.min(A[k*4+3],(dG-h.isl)*C3K);
     const fw=A[k*4],gr=A[k*4+1],s=A[k*4+2],w=A[k*4+3],tee=c3Tee(x,z);
@@ -1854,7 +1856,7 @@ function c3Ground(h,G){const LK=c3Look(h),T3=C3.T3,tex=C3.tex,ud=G.userData,b=h.
     const tt=c3Smooth(-5,-.2,tee);y=y*(1-tt)+.55*tt;
     if(s>-5){const pot=LK.pot||1,lip=.2*Math.exp(-Math.pow((s+1.3)/1.5,2));y+=lip*pot-(.2*c3Smooth(-1,1,s)+.6*c3Smooth(-.3,3.6/pot,s))*pot;}
     // big hills: the green stands up on a shelf of its own, the tee on a level step, and the land comes down to meet any water
-    if(LK.hill){const gg=c3Smooth(-15,-1.5,gr),tt2=c3Smooth(LK.cliff?-8:-16,-1,tee);let v=hill(x,z)*(1-gg)+(hillG+LK.rise)*gg;v=v*(1-tt2)+hillT*tt2;const f=wf(w);y+=CL?v:v*(f*(1-gg)+Math.min(f,gwf)*gg);}
+    if(LK.hill){const gg=c3Smooth(-15,-1.5,gr),tt2=c3Smooth(LK.cliff?-8:-16,-1,tee);let v=hill(x,z)*(1-gg)+(hillG+LK.rise)*gg;const f=wf(w);y+=CL?v*(1-tt2)+hillT*tt2:v*(f*(1-gg)+Math.min(f,gwf)*gg)*(1-tt2)+hillT*(Math.min(f,twf)+(twf-Math.min(f,twf))*c3Smooth(-5,-.5,tee))*tt2;}
     if(CL){// the edge of the land: turf rolls over, a rock face drops to a strip of sand (or straight into the surf), then the sea bed with rocks standing out of it
       if(w>-1.5){const e=c3Noise(x/34,z/34,4096,sd+61),big=c3Noise(x/14,z/14,4096,sd+69),bw=Math.max(0,c3Smooth(.46,.68,e)*17),r1=c3Noise(x/6.5,z/6.5,4096,sd+63),r2=c3Noise(x/2.6,z/2.6,4096,sd+65),cw=2.4+Math.max(0,y)*.2+r1*2.4+big*5,sdS=w-cw-bw;
         const t=Math.max(0,Math.min(1,(w+((r1-.5)*3.4+(big-.5)*4+(r2-.5)*1.3)*c3Smooth(.3,2.4,w))/cw)),ft=c3Smooth(0,1,t)*.45+t*.55,foot=bw>1?1.15:-.4,led=(Math.sin(t*11+big*7)*.55+(r2-.5)*2.4+(r1-.5)*2.2)*c3Smooth(0,.22,t)*(1-c3Smooth(.86,1,t));
@@ -2247,7 +2249,7 @@ function drawHole3D(dt){const A=ui.anim,cv=document.getElementById('cv');if(!cv|
   if(M){c3.scene.add(M.rig);M.root.visible=true;M.rig.visible=swingShot&&(moving||A.phase==='wait');if(M.rig.visible){const cal=g3PoseModel(T,sh.k,sh,gcol,wg,moving?A.t*shotDur(sh):shotDur(sh)+(A.w||0));ballLocal=cal.ball;
       const a=Math.atan2(-dir.z,dir.x);M.rig.rotation.set(0,a,0);const off=cal.ball.clone().setY(0).applyAxisAngle(new T3.Vector3(0,1,0),a);const ft=from.clone().sub(off),y0=gy(from)+(sh.k==='putt'?0:.004),ol=off.length();
       // on a slope he stands with it: tipped about the ball so his feet and the ball are both on the ground
-      if(ol>.2){const an=Math.max(-.16,Math.min(.16,Math.atan2(gy(ft)-gy(from),ol))),v=off.clone().negate(),q=new T3.Quaternion().setFromAxisAngle(v.clone().cross(new T3.Vector3(0,1,0)).normalize(),an);M.rig.quaternion.premultiply(q);v.applyQuaternion(q);M.rig.position.set(from.x+v.x,y0+v.y,from.z+v.z);}
+      if(ol>.2){const an=Math.max(-.24,Math.min(.24,Math.atan2(gy(ft)-gy(from),ol))),v=off.clone().negate(),q=new T3.Quaternion().setFromAxisAngle(v.clone().cross(new T3.Vector3(0,1,0)).normalize(),an);M.rig.quaternion.premultiply(q);v.applyQuaternion(q);M.rig.position.set(from.x+v.x,y0+v.y,from.z+v.z);}
       else M.rig.position.set(from.x-off.x,y0,from.z-off.z);M.rig.updateMatrixWorld(true);}}
   // the ball and its tracer
   const flying=moving&&P.f>0,landed=!moving,bp=flying||landed?c3BallAt(sh,landed?1:e):from.clone().setY(gy(from)+(ballLocal?ballLocal.y-.0215:0));bp.y+=.0215;
