@@ -393,7 +393,7 @@ function coachSellHTML(g){const val=g.cr&&g.cr.o?coachValC(g.cr.o):5000;
   :`<p class="muted">As a coach he's worth about ${fmt$(val)}: less than a player, since he'll never compete again, but he earns lesson fees from other rosters and coaches your own golfers for free. List him and other managers can buy him.</p><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><input id="askIn" type="number" min="1000" step="500" value="${val}"><button class="btn sm" data-act="list">List him</button></div>`;}
 
 // what an average Premier golfer shoots a round on each course, against par (from simulated rounds; run them again if a course's play changes). Null: not worth saying
-const COURSE_AVG=[-1.5,.5,-3,0,null,1.5,-.5,0,0,.2]; // what the real Premier field averages a round (0, 1, 2 and 5 from results to Dec 23; the rest estimated)
+const COURSE_AVG=[-1.5,.5,-3,0,null,1.5,-.5,0,0,-1.2]; // what the real Premier field averages a round (0, 1, 2 and 5 from results to Dec 23; the rest estimated)
 /* ---------- custom events: the form on the Admin page (choices kept in ui.cxf), and an event's choices in words ---------- */
 const cxF=()=>ui.cxf||(ui.cxf={name:'',fmt:'stroke',tours:['p1'],ci:'r',start:1,h:18,rounds:4,who:'all',ids:[],size:60,fill:1,cut:0,pairs:0,wind:'',pace:'n',mins:5,priv:0});
 const listN=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
