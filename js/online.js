@@ -1018,7 +1018,7 @@ function slopeOf(ud,x,z){const e=.7;return [(c3H(ud,x+e,z)-c3H(ud,x-e,z))/(2*e),
 function rollBack(h,ud,end,D,want,start,v0){const ex=end[0]*C3K,ez=-end[1]*C3K,putt=!!start,G=9.8;
   const run=th=>{let x=ex,z=ez,vx=Math.cos(th)*v0,vz=Math.sin(th)*v0,L=0,dt=putt?.035:.025;const P=[[x,z]];
     for(let i=0;i<700;i++){const mu=putt?.058:TURF[lieAt(h,[x/C3K,-z/C3K])]||.5,cap=putt?.034:mu*.5,s=slopeOf(ud,x,z),m=Math.hypot(s[0],s[1])||1e-9,k=cap*Math.tanh(m/cap/1.4)/m;let sp=Math.hypot(vx,vz)||1e-9;
-      vx+=(vx/sp*mu+s[0]*k)*G*dt;vz+=(vz/sp*mu+s[1]*k)*G*dt;const q=Math.hypot(vx,vz)||1e-9,lo=putt?.22:.5;if(q<lo&&i>4){vx*=lo/q;vz*=lo/q;}sp=Math.max(q,i>4?lo:0);x-=vx*dt;z-=vz*dt;L+=sp*dt;P.push([x,z]);
+      vx+=(vx/sp*mu+s[0]*k)*G*dt;vz+=(vz/sp*mu+s[1]*k)*G*dt;const q=Math.hypot(vx,vz)||1e-9,lo=putt?.22:.1;if(q<lo&&i>4){vx*=lo/q;vz*=lo/q;}sp=Math.max(q,i>4?lo:0);x-=vx*dt;z-=vz*dt;L+=sp*dt;P.push([x,z]);
       if(putt?Math.hypot(x-ex,z-ez)>=D:L>=D)break;}
     return {P,a:Math.atan2(vz,vx),b:Math.atan2(ez-z,ex-x),T:P.length*dt};};
   const wr=a=>Math.atan2(Math.sin(a),Math.cos(a)),goal=Math.atan2(want[1],want[0]);let th=goal,best=null,be=9;
@@ -1035,7 +1035,7 @@ function puttPace(ud,tb,holed){const M=64,P=[[0,0]];let L=0;for(let i=1;i<tb.len
   for(let i=0;i<=M;i++){Q.push(at(i*ds));const q=tbAt(tb,Q[i]);y.push(c3H(ud,q[0]*C3K,-q[1]*C3K));}
   const mu=.058,w=Math.max(1,Math.round(.3/ds)),v0=holed?.06:.015,V=[],end=Math.max(.7,L*.22);let E=.02,F=.02;
   for(let i=M;i>=0;i--){const rem=(M-i)*ds,a=Math.max(0,i-w),b=Math.min(M,i+w),g=(y[a]-y[b])/((b-a)*ds)*.75;let fall=.13*Math.tanh(g/.13);
-    if(fall>.03)fall=.03+(fall-.03)*c3Smooth(end*.35,end*1.3,rem); // it has to be settling by the time it gets there
+    if(fall>.036)fall=.036+(fall-.036)*c3Smooth(end*.35,end*1.3,rem); // it has to be settling by the time it gets there
     if(i<M){E=Math.max(.012,E+(mu-fall)*ds);F+=mu*ds;}
     V[i]=(Math.pow(rem/L,.69)*(1-v0)+v0)*Math.sqrt(Math.max(.16,Math.min(3,E/F)));}
   const T=[0];let F0=0;for(let i=1;i<=M;i++){T.push(T[i-1]+2/(V[i]+V[i-1]));const f=j=>Math.pow((M-j)/M,.69)*(1-v0)+v0;F0+=2/(f(i)+f(i-1));}
@@ -1050,7 +1050,8 @@ function rollOf(sh){const h=ROLLH,ud=landOf(h);let R=ROLLS.get(sh);if(R&&(R.g||!
   if(sh.rl&&sh.rl.length>3){const Q=sh.rl.map(q=>q.slice()),n=Q.length-1;for(let i=1;i<n;i++)for(const k of [0,1])Q[i][k]=(sh.rl[i-1][k]+2*sh.rl[i][k]+sh.rl[i+1][k])/4;Q[n]=sh.to;const tb=[];
     for(let i=0;i<=40;i++){const q=i/40*n,j=Math.min(n-1,Math.floor(q)),t=q-j,a=Q[Math.max(0,j-1)],b=Q[j],c=Q[j+1],e=Q[Math.min(n,j+2)];tb.push([0,1].map(k=>b[k]+.5*t*(c[k]-a[k]+t*(2*a[k]-5*b[k]+4*c[k]-e[k]+t*(3*(b[k]-c[k])+e[k]-a[k])))));}
     R.L=Q[0];R.tb=tb;R.r=Math.max(.5,dist(Q[0],sh.to));R.cf=.82;R.ms=Math.min(4600,550+sh.rt*380);if(ud){const s=slopeOf(ud,Q[0][0]*C3K,-Q[0][1]*C3K);R.up=s[0]*ux-s[1]*uy;}ROLLS.set(sh,R);return R;}
-  if(ud&&sh.k==='putt'&&d>.8){const q=rollBack(h,ud,sh.to,d*C3K,[ux,-uy],sh.from,sh.holed?.55:.08);if(q){R.tb=sh.holed?q.tb:pastCup(q.tb,h.pin);const c=puttPace(ud,q.tb,sh.holed);if(c){R.tm=c.tm;R.k=c.k;}}}
+  if(ud&&sh.k==='putt'&&d>.8){const q=rollBack(h,ud,sh.to,d*C3K,[ux,-uy],sh.from,sh.holed?.55:.08);if(q){R.tb=sh.holed?q.tb:pastCup(q.tb,h.pin);const c=puttPace(ud,q.tb,sh.holed);if(c){R.tm=c.tm;R.k=c.k;}}
+    else{const tb=[];for(let i=0;i<=40;i++)tb.push(bez(sh,sh.to,i/40));const c=puttPace(ud,tb,sh.holed);if(c){R.tb=sh.holed?tb:pastCup(tb,h.pin);R.tm=c.tm;R.k=c.k;}}}
   if(h&&d>1&&(sh.k==='full'||sh.k==='chip')){const rnd=n=>{const v=Math.sin(sh.from[0]*12.99+sh.from[1]*4.1+sh.to[0]*37.7+sh.to[1]*78.23+n*19.19)*43758.55;return v-Math.floor(v);},t=sh.text||'',end=lieAt(h,sh.to),st=lieAt(h,sh.from),q=sh.q?sh.q[2]:75,a=rnd(1),clean=st==='tee'||st==='fairway'||st==='fringe';let r;
     if(sh.k==='chip')r=Math.min(st==='sand'?5:13,d*(st==='sand'?.16:.3+.16*a));
     else if(/^Driver/.test(t))r=13+a*13;else if(/wood/.test(t))r=9+a*8;else if(/Hybrid/.test(t))r=6+a*7;else if(/^[45]-iron/.test(t))r=4+a*6;else if(/^[67]-iron/.test(t))r=1.5+a*5;
@@ -1064,17 +1065,19 @@ function rollOf(sh){const h=ROLLH,ud=landOf(h);let R=ROLLS.get(sh);if(R&&(R.g||!
     for(let i=0;i<5&&r;i++){const l=lieAt(h,[sh.to[0]-ux*r,sh.to[1]-uy*r]);if(l==='water'||(l==='sand')||(r<0&&l!=='green'&&l!=='fringe'))r*=.55;else break;if(i===4)r=0;}
     if(Math.abs(r)>.3){R.r=r;R.hop=r<0?.7+rnd(4)*.8:0;R.L=[sh.to[0]-ux*r,sh.to[1]-uy*r];R.cf=.82;R.ms=r<0?1400+Math.abs(r)*170:sh.k==='chip'?Math.min(3400,800+r*190):end==='green'||end==='fringe'?Math.min(3200,900+r*190):650+r*52;R.up=up;
       // the way it kicks and runs over the ground, and so where it must have pitched
-      if(ud){const back=r<0,D=(back?R.hop-r:r)*C3K,q=D>.8&&rollBack(h,ud,sh.to,D,back?[-ux,uy]:[ux,-uy],null,.12);
+      if(ud){const back=r<0,D=(back?R.hop-r:r)*C3K,q=D>.8&&rollBack(h,ud,sh.to,D,back?[-ux,uy]:[ux,-uy],null,.04);
         if(q){const S=q.tb[0],L=back?[S[0]-ux*R.hop,S[1]-uy*R.hop]:S,l=lieAt(h,L);if(l!=='water'&&l!=='sand'&&dist(L,R.L)<2+Math.abs(r)*.8){R.tb=q.tb;R.L=L;}}}}}
   if(h)ROLLS.set(sh,R);return R;}
 const airMs=s=>{const d=dist(s.from,s.to);return s.k==='full'?2050+d*7:1000+d*13;};
 // time (0-1 of the shot after impact) to distance along its path: up to `cf` it is in the air, after that on the ground
 function pathF(sh,p){
   // a putt is quickest off the putter and dies toward where it stops, a little more so than the friction alone gives, because the camera travels with it; one that drops still has a touch of pace
-  if(sh.k==='putt'){const tm=rollOf(sh).tm;if(tm){const q=Math.max(0,Math.min(1,p))*(tm.length-1),j=Math.min(tm.length-2,Math.floor(q));return tm[j]+(tm[j+1]-tm[j])*(q-j);}if(!rollOf(sh).tb)return 1-Math.pow(1-p,sh.holed?2.5:2.8);const w=sh.holed?.35:.2,u=1-p;return 1-(Math.pow(u,sh.holed?1.7:1.45)*(1-w)+u*w);}
+  if(sh.k==='putt'){const tm=rollOf(sh).tm;if(tm){const q=Math.max(0,Math.min(1,p))*(tm.length-1),j=Math.min(tm.length-2,Math.floor(q));return tm[j]+(tm[j+1]-tm[j])*(q-j);}if(!rollOf(sh).tb)return 1-Math.pow(1-p,sh.holed?2.5:2.8);const w=sh.holed?.35:.03,u=1-p;return 1-(Math.pow(u,sh.holed?1.7:1.45)*(1-w)+u*w);}
   if(sh.k!=='full'&&sh.k!=='chip')return 1-Math.pow(1-p,1.8);const R=rollOf(sh),tf=1-R.ms/(airMs(sh)+R.ms),u=Math.min(1,p/tf);return p<tf||R.cf===1?R.cf*u*(1.26-.26*u):R.cf+(1-R.cf)*(p-tf)/(1-tf);}
 const bez=(sh,L,f)=>{const q=shotCtl(sh,L),a=1-f;return [a*a*sh.from[0]+2*a*f*q[0]+f*f*L[0],a*a*sh.from[1]+2*a*f*q[1]+f*f*L[1]];};
-const shotAt=(sh,f)=>{const R=rollOf(sh);if(R.tb&&sh.k==='putt')return tbAt(R.tb,f);if(f<=R.cf)return bez(sh,R.L,f/R.cf);const v=Math.min(1,(f-R.cf)/(1-R.cf));if(R.tb){if(R.r>0)return tbAt(R.tb,v);if(v>.27)return tbAt(R.tb,(v-.27)/.73);const q=1-Math.pow(1-v/.27,1.6);return [R.L[0]+R.u[0]*R.hop*q,R.L[1]+R.u[1]*R.hop*q];}let s;
+// a long run is drawn faster than life, so its last third is eased or the ball would pull up dead
+const dieAt=v=>{const a=.36,g=1/(1-a/2);return v<1-a?v*g:1-(1-v)*(1-v)*g/(2*a);};
+const shotAt=(sh,f)=>{const R=rollOf(sh);if(R.tb&&sh.k==='putt')return tbAt(R.tb,f);if(f<=R.cf)return bez(sh,R.L,f/R.cf);const v=Math.min(1,(f-R.cf)/(1-R.cf));if(R.tb){if(R.r>0)return tbAt(R.tb,sh.rl?dieAt(v):v);if(v>.27)return tbAt(R.tb,(v-.27)/.73);const q=1-Math.pow(1-v/.27,1.6);return [R.L[0]+R.u[0]*R.hop*q,R.L[1]+R.u[1]*R.hop*q];}let s;
   if(R.r>0)s=R.r*(1-Math.pow(1-v,2.1));
   else{const sm=(a,b)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};s=R.hop*(1-Math.pow(1-Math.min(1,v/.3),1.6))-(R.hop-R.r)*sm(.27,1);}
   return [R.L[0]+R.u[0]*s,R.L[1]+R.u[1]*s];};
@@ -1732,9 +1735,11 @@ const C3LK=new WeakMap(),c3Look=h=>{let l=C3LK.get(h);if(!l){const c=COURSES.fin
 /* The shape of a green (metres up or down), at a point in the 3D world: a step between two levels that runs across it, never right at the hole, and swales.
    `und` in C3LOOKS says how much; the other courses' greens are nearly level. Scenery only, but putts are drawn bending down these slopes (puttBend). */
 function grnH(h,x,z){const u=c3Look(h).und,sd=Math.floor(hRand(h,71)*900);if(!u)return (c3Noise(x/11,z/11,4096,sd+9)-.5)*.34;
-  const a=hRand(h,81)*6.283,ca=Math.cos(a),sa=Math.sin(a),gx=h.green[0]*C3K,gz=-h.green[1]*C3K,pp=(h.pin[0]*C3K-gx)*ca+(-h.pin[1]*C3K-gz)*sa,t0=pp+(pp>0?-1:1)*(3.4+hRand(h,82)*2.4),s=(x-gx)*ca+(z-gz)*sa;
+  const a=hRand(h,81)*6.283,ca=Math.cos(a),sa=Math.sin(a),gx=h.green[0]*C3K,gz=-h.green[1]*C3K,pp=(h.pin[0]*C3K-gx)*ca+(-h.pin[1]*C3K-gz)*sa,t0=pp+(pp>0?-1:1)*(6+hRand(h,82)*2.2);
   const lk=c3Look(h),q=lk.tilt?pointAt(h,h.len-1).d:null,ti=q?lk.tilt*Math.max(-15,Math.min(15,(x-gx)*q[0]-(z-gz)*q[1])):0; // higher at the back
-  return ti+u*(.72*(c3Smooth(-2.3,2.3,s-t0)-.5)+(c3Noise(x/8.5,z/8.5,4096,sd+9)-.5)*1.15);}
+  // holes are cut where a ball can come to rest: the green eases off to a gentle slope for a few paces round the flag, and the steps and swales are elsewhere
+  const f=(x,z)=>.72*(c3Smooth(-5,5,(x-gx)*ca+(z-gz)*sa-t0)-.5)+(c3Noise(x/15,z/15,4096,sd+9)-.5)*.9,px=h.pin[0]*C3K,pz=-h.pin[1]*C3K,b=f(px,pz);
+  return ti+u*(b+(f(x,z)-b)*(.28+.72*c3Smooth(1.5,8.5,Math.hypot(x-px,z-pz))));}
 // the climb and fall of a hole (metres), a fifth more than life, because pictures flatten hills), smooth everywhere, as a function of a point in the 3D world; level with the water where there is some
 function c3Land(h){const c=COURSES.find(c=>c.holes.includes(h)),E=c&&c3Look(h).el&&C3EL[c.look]&&C3EL[c.look][c.holes.indexOf(h)];if(!E)return null;const K=[[0,0,0],...E],n=Math.max(8,Math.round(h.len/22)),S=[];
   for(let i=0;i<=n;i++){const f=i/n,q=pointAt(h,f*h.len);let k=0;while(k<K.length-2&&f>K[k+1][0])k++;const a=K[k],b=K[k+1],t=Math.max(0,Math.min(1,(f-a[0])/(b[0]-a[0]))),u=t*.5+t*t*(3-2*t)*.5;S.push([q.p[0]*C3K,-q.p[1]*C3K,(a[1]+(b[1]-a[1])*u)*1.2,((a[2]||0)*(1-u)+(b[2]||0)*u)/27,q.d[1],q.d[0]]);}
@@ -1811,6 +1816,8 @@ function c3Ground(h,G){const LK=c3Look(h),T3=C3.T3,tex=C3.tex,ud=G.userData,b=h.
   if(CL)for(let k=0;k<n;k++)if(A[k*4+3]<-30)A[k*4+3]=-30;
   // relief: long swells in the land, a raised tee and green, bowls for the bunkers, banks down to the water
   const sd=Math.floor(hRand(h,71)*900),gx=h.green[0]*C3K,gz=-h.green[1]*C3K,land=c3Land(h),hill=(x,z)=>(c3Noise(x/92,z/92,4096,sd+41)*.72+c3Noise(x/41,z/41,4096,sd+47)*.28)*LK.hill+(land?land(x,z):0),hillG=LK.hill?hill(gx,gz):0,hillT=LK.hill?hill(0,0)+1.2:0;
+  // a green by the water sits level at the height of its lowest side, instead of tipping down with the bank
+  let gw=-99;if(!h.isl)for(let k=0;k<n;k++)if(A[k*4+1]>-1)gw=Math.max(gw,A[k*4+3]);const wf=w=>1-c3Smooth(-34,-3,w),gwf=wf(gw);
   for(let j=0;j<g.h;j++)for(let i=0;i<g.w;i++){const k=j*g.w+i,x=g.x+i,z=g.z+j,yd=[x/C3K,-z/C3K],pr=project(h,yd),dG=Math.hypot(x-gx,z-gz)/C3K,cor=(h.tree-Math.min(pr.d,dG))*C3K;B[k*4]=Math.max(-30,cor);
     if(h.isl)A[k*4+3]=Math.min(A[k*4+3],(dG-h.isl)*C3K);
     const fw=A[k*4],gr=A[k*4+1],s=A[k*4+2],w=A[k*4+3],tee=c3Tee(x,z);
@@ -1825,7 +1832,7 @@ function c3Ground(h,G){const LK=c3Look(h),T3=C3.T3,tex=C3.tex,ud=G.userData,b=h.
     const tt=c3Smooth(-5,-.2,tee);y=y*(1-tt)+.55*tt;
     if(s>-5){const pot=LK.pot||1,lip=.2*Math.exp(-Math.pow((s+1.3)/1.5,2));y+=lip*pot-(.2*c3Smooth(-1,1,s)+.6*c3Smooth(-.3,3.6/pot,s))*pot;}
     // big hills: the green stands up on a shelf of its own, the tee on a level step, and the land comes down to meet any water
-    if(LK.hill){const gg=c3Smooth(-15,-1.5,gr),tt2=c3Smooth(LK.cliff?-8:-16,-1,tee);let v=hill(x,z)*(1-gg)+(hillG+LK.rise)*gg;v=v*(1-tt2)+hillT*tt2;y+=CL?v:v*(1-c3Smooth(-34,-3,w));}
+    if(LK.hill){const gg=c3Smooth(-15,-1.5,gr),tt2=c3Smooth(LK.cliff?-8:-16,-1,tee);let v=hill(x,z)*(1-gg)+(hillG+LK.rise)*gg;v=v*(1-tt2)+hillT*tt2;const f=wf(w);y+=CL?v:v*(f*(1-gg)+Math.min(f,gwf)*gg);}
     if(CL){// the edge of the land: turf rolls over, a rock face drops to a strip of sand (or straight into the surf), then the sea bed with rocks standing out of it
       if(w>-1.5){const e=c3Noise(x/34,z/34,4096,sd+61),big=c3Noise(x/14,z/14,4096,sd+69),bw=Math.max(0,c3Smooth(.46,.68,e)*17),r1=c3Noise(x/6.5,z/6.5,4096,sd+63),r2=c3Noise(x/2.6,z/2.6,4096,sd+65),cw=2.4+Math.max(0,y)*.2+r1*2.4+big*5,sdS=w-cw-bw;
         const t=Math.max(0,Math.min(1,(w+((r1-.5)*3.4+(big-.5)*4+(r2-.5)*1.3)*c3Smooth(.3,2.4,w))/cw)),ft=c3Smooth(0,1,t)*.45+t*.55,foot=bw>1?1.15:-.4,led=(Math.sin(t*11+big*7)*.55+(r2-.5)*2.4+(r1-.5)*2.2)*c3Smooth(0,.22,t)*(1-c3Smooth(.86,1,t));
