@@ -1059,7 +1059,7 @@ function rollOf(sh){const h=ROLLH,ud=landOf(h);let R=ROLLS.get(sh);if(R&&(R.g||!
   // a shot the game itself ran out over the land (runOut in core.js): draw exactly the way it went, a long run in under half the time it really takes, with a shorter pause after it (restMs), so a hole still fits its slot
   if(sh.rl&&sh.rl.length>3){const Q=sh.rl.map(q=>q.slice()),n=Q.length-1;for(let i=1;i<n;i++)for(const k of [0,1])Q[i][k]=(sh.rl[i-1][k]+2*sh.rl[i][k]+sh.rl[i+1][k])/4;Q[n]=sh.to;const tb=[];
     for(let i=0;i<=40;i++){const q=i/40*n,j=Math.min(n-1,Math.floor(q)),t=q-j,a=Q[Math.max(0,j-1)],b=Q[j],c=Q[j+1],e=Q[Math.min(n,j+2)];tb.push([0,1].map(k=>b[k]+.5*t*(c[k]-a[k]+t*(2*a[k]-5*b[k]+4*c[k]-e[k]+t*(3*(b[k]-c[k])+e[k]-a[k])))));}
-    R.L=Q[0];R.tb=tb;R.r=Math.max(.5,dist(Q[0],sh.to));R.cf=.82;R.ms=Math.min(4600,550+sh.rt*380);if(ud){const s=slopeOf(ud,Q[0][0]*C3K,-Q[0][1]*C3K);R.up=s[0]*ux-s[1]*uy;}ROLLS.set(sh,R);return R;}
+    R.L=Q[0];R.tb=tb;R.wet=!!h&&lieAt(h,sh.to)==='water';R.r=Math.max(.5,dist(Q[0],sh.to));R.cf=.82;R.ms=Math.min(4600,550+sh.rt*380);if(ud){const s=slopeOf(ud,Q[0][0]*C3K,-Q[0][1]*C3K);R.up=s[0]*ux-s[1]*uy;}ROLLS.set(sh,R);return R;}
   if(ud&&sh.k==='putt'&&d>.8){const q=rollBack(h,ud,sh.to,d*C3K,[ux,-uy],sh.from,sh.holed?.55:.08);if(q){R.tb=sh.holed?q.tb:pastCup(q.tb,h.pin);const c=puttPace(ud,q.tb,sh.holed);if(c){R.tm=c.tm;R.k=c.k;}}
     else{const tb=[];for(let i=0;i<=40;i++)tb.push(bez(sh,sh.to,i/40));const c=puttPace(ud,tb,sh.holed);if(c){R.tb=sh.holed?tb:pastCup(tb,h.pin);R.tm=c.tm;R.k=c.k;}}}
   if(h&&d>1&&(sh.k==='full'||sh.k==='chip')){const rnd=n=>{const v=Math.sin(sh.from[0]*12.99+sh.from[1]*4.1+sh.to[0]*37.7+sh.to[1]*78.23+n*19.19)*43758.55;return v-Math.floor(v);},t=sh.text||'',end=lieAt(h,sh.to),st=lieAt(h,sh.from),q=sh.q?sh.q[2]:75,a=rnd(1),clean=st==='tee'||st==='fairway'||st==='fringe';let r;
@@ -1087,7 +1087,7 @@ function pathF(sh,p){
 const bez=(sh,L,f)=>{const q=shotCtl(sh,L),a=1-f;return [a*a*sh.from[0]+2*a*f*q[0]+f*f*L[0],a*a*sh.from[1]+2*a*f*q[1]+f*f*L[1]];};
 // a long run is drawn faster than life, so its last third is eased or the ball would pull up dead
 const dieAt=v=>{const a=.36,g=1/(1-a/2);return v<1-a?v*g:1-(1-v)*(1-v)*g/(2*a);};
-const shotAt=(sh,f)=>{const R=rollOf(sh);if(R.tb&&sh.k==='putt')return tbAt(R.tb,f);if(f<=R.cf)return bez(sh,R.L,f/R.cf);const v=Math.min(1,(f-R.cf)/(1-R.cf));if(R.tb){if(R.r>0)return tbAt(R.tb,sh.rl?dieAt(v):v);if(v>.27)return tbAt(R.tb,(v-.27)/.73);const q=1-Math.pow(1-v/.27,1.6);return [R.L[0]+R.u[0]*R.hop*q,R.L[1]+R.u[1]*R.hop*q];}let s;
+const shotAt=(sh,f)=>{const R=rollOf(sh);if(R.tb&&sh.k==='putt')return tbAt(R.tb,f);if(f<=R.cf)return bez(sh,R.L,f/R.cf);const v=Math.min(1,(f-R.cf)/(1-R.cf));if(R.tb){if(R.r>0)return tbAt(R.tb,sh.rl&&!R.wet?dieAt(v):v);if(v>.27)return tbAt(R.tb,(v-.27)/.73);const q=1-Math.pow(1-v/.27,1.6);return [R.L[0]+R.u[0]*R.hop*q,R.L[1]+R.u[1]*R.hop*q];}let s;
   if(R.r>0)s=R.r*(1-Math.pow(1-v,2.1));
   else{const sm=(a,b)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};s=R.hop*(1-Math.pow(1-Math.min(1,v/.3),1.6))-(R.hop-R.r)*sm(.27,1);}
   return [R.L[0]+R.u[0]*s,R.L[1]+R.u[1]*s];};
@@ -2315,8 +2315,8 @@ function drawHole3D(dt){const A=ui.anim,cv=document.getElementById('cv');if(!cv|
     const b0=U1.uBall.value;if(b0.distanceTo(bp)>400||c3.fanB!==shotKey){if(!c3.fanB)b0.copy(bp);c3.fanB=shotKey;}b0.lerp(flying||landed?bp:from,1-Math.exp(-(dt||16)/220));}
   // a splash of turf, sand or water where the club or the ball meets the ground
   {const now=moving?A.t*shotDur(sh):shotDur(sh)+(A.w||0),t0=now-swingMs(sh),t1=t0-tfr*flightMs(sh),st=lieAt(h,sh.from),en=lieAt(h,RL.L),hit=full||sh.k==='chip';let ev=null;
-    if(hit&&t1>=0&&t1<1100)ev={p:c3W(RL.L),a:t1,l:en,pw:full?1:.4};else if(hit&&t0>=0&&t0<900&&!/^Driver/.test(sh.text||''))ev={p:from,a:t0,l:st,pw:st==='sand'?1.5:.8,d:dir};
-    if(ev&&ev.l==='water'&&ud.clf&&gy(ev.p)>C3WL+.1)ev.l='sand'; /* on the beach below the cliff */c3Puff(ev,gy);if((en==='water'||en==='ob'&&h.over)&&t1>0&&hit){c3.ball.visible=c3.ballSh.visible=false;}}
+    if(hit&&t1>=0&&t1<1100)ev={p:c3W(RL.L),a:t1,l:en,pw:full?1:.4};else if(RL.wet&&t1>900&&t0>=flightMs(sh)-120&&t0<flightMs(sh)+980)ev={p:to,a:t0-flightMs(sh)+120,l:'water',pw:.55};else if(hit&&t0>=0&&t0<900&&!/^Driver/.test(sh.text||''))ev={p:from,a:t0,l:st,pw:st==='sand'?1.5:.8,d:dir};
+    if(ev&&ev.l==='water'&&ud.clf&&gy(ev.p)>C3WL+.1)ev.l='sand'; /* on the beach below the cliff */c3Puff(ev,gy);if((en==='water'||en==='ob'&&h.over)&&t1>0&&hit||RL.wet&&t0>=flightMs(sh)-60){c3.ball.visible=c3.ballSh.visible=false;}}
   c3.rd.render(c3.scene,c3.cam);
   const c=cv.getContext('2d');c.drawImage(c3.cv,0,0,W,H);
   if(c3.fdT>0){const q=c3.fdT/FADE;c.save();c.globalAlpha=q*q*(3-2*q);c.drawImage(c3.fdC,0,0,W,H);c.restore();c3.fdT-=dt||16;}

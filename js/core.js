@@ -171,9 +171,11 @@ function inEll(w,p){const rx=p[0]-w.x,ry=p[1]-w.y,al=rx*w.d[0]+ry*w.d[1],la=rx*w
 const hRand=(h,k)=>{let x=Math.sin((h.len||1)*12.9898+(h.green?h.green[0]*78.233+h.green[1]*3.71:0)+k*37.719)*43758.5453;return x-Math.floor(x);};
 let SHAPED=false;const setShaped=v=>{SHAPED=!!v;},SHP=new WeakMap();
 function shapesOf(h){let s=SHP.get(h);if(!s){const b=(k,el,rot,amp)=>({ph:[0,1,2,3].map(i=>hRand(h,k*7+i)*6.28),q:Math.sqrt(el),c:Math.cos(rot),s:Math.sin(rot),amp});
-  s={g:b(7,1+hRand(h,6)*.18,hRand(h,5)*3.1,.09),b:h.sand.map((_,i)=>b(50+i,1.3+hRand(h,40+i)*.5,hRand(h,30+i)*6.28,.16)),f:[hRand(h,3)*6,hRand(h,4)*6]};SHP.set(h,s);}return s;}
+  s={g:b(7,1+hRand(h,6)*.18,hRand(h,5)*3.1,.09),b:h.sand.map((_,i)=>b(50+i,1.3+hRand(h,40+i)*.5,hRand(h,30+i)*6.28,.16)),w:h.water.map((w,i)=>b(20+i,w.rx/w.ry,-w.rot,w.sea?.003:.06)),f:[hRand(h,3)*6,hRand(h,4)*6]};SHP.set(h,s);}return s;}
 // how far inside a wavy outline of size r a point is (yards; negative outside)
 function inShape(o,dx,dy,r){const u=(dx*o.c+dy*o.s)/o.q,v=(dy*o.c-dx*o.s)*o.q,a=Math.atan2(v,u);return r*(1+o.amp*(.55*Math.sin(2*a+o.ph[0])+.3*Math.sin(3*a+o.ph[1])+.15*Math.sin(5*a+o.ph[2])))-Math.hypot(u,v);}
+// the water as it's drawn, wavy shoreline and all
+const wetShaped=(h,p)=>!(h.isl&&dist(p,h.green)<=h.isl)&&h.water.some((w,i)=>{const dx=p[0]-w.x,dy=p[1]-w.y,m=Math.max(w.rx,w.ry)*1.12+1;return dx*dx+dy*dy<m*m&&inShape(shapesOf(h).w[i],dx,dy,Math.sqrt(w.rx*w.ry))>=0;});
 function fwHalf(h,s){const f=shapesOf(h).f,e=Math.min(1,(s-h.fs0)/18,(h.fs1-s)/18);return h.fw*(1+.16*Math.sin(s/31+f[0])+.08*Math.sin(s/13+f[1]))*(.55+.45*e);}
 function lieShaped(h,p){const S=shapesOf(h),dg=dist(p,h.green);
   for(let i=0;i<h.sand.length;i++){const b=h.sand[i],dx=p[0]-b.x,dy=p[1]-b.y;if(dx*dx+dy*dy<b.r*b.r*2.6&&inShape(S.b[i],dx,dy,b.r*.98)>=0)return'sand';}
@@ -186,7 +188,7 @@ function lieShaped(h,p){const S=shapesOf(h),dg=dist(p,h.green);
 }
 function lieAt(h,p){
   if(h.ob&&obAt(h,p))return'ob';
-  if(h.water.length&&wetAt(h,p))return'water';
+  if(h.water.length&&(SHAPED?wetShaped:wetAt)(h,p))return'water';
   if(SHAPED)return lieShaped(h,p);
   const dg=dist(p,h.green);if(dg<=h.gr)return'green';
   for(const b of h.sand)if(Math.hypot(p[0]-b.x,p[1]-b.y)<=b.r)return'sand';
@@ -336,7 +338,7 @@ function clubName(g,L,lie){
   for(const[t,n]of[[.74,'4-iron'],[.7,'5-iron'],[.66,'6-iron'],[.61,'7-iron'],[.56,'8-iron'],[.51,'9-iron'],[.45,'Pitching wedge'],[.38,'Gap wedge']])if(f>t)return n;
   return'Wedge';
 }
-function fullText(g,h,from,lieFrom,to,lieTo,mis,L){
+function fullText(g,h,from,lieFrom,to,lieTo,mis,L,rolled){
   const club=clubName(g,L,lieFrom),d0=Math.round(dist(from,h.pin)),carry=Math.round(dist(from,to));
   const pre=lieFrom==='tee'&&h.par>3?`${club} off the tee, ${carry} yards.`:lieFrom==='trees'?`Punches out from the trees.`:`${club} from ${d0} yards.`;
   let post;const ft=Math.round(dist(to,h.pin)*3);
@@ -348,7 +350,7 @@ function fullText(g,h,from,lieFrom,to,lieTo,mis,L){
     case'sand':post=dist(to,h.green)<h.gr+18?'Finds the greenside bunker.':'Catches the fairway bunker.';break;
     case'trees':post=mis==='wild'?'Sprays it deep into the trees.':'Runs into the trees.';break;
     case'fescue':post=mis==='wild'?'Sprays it deep into the long grass.':'Runs into the long grass.';break;
-    case'water':post='Splash. That one is wet.';break;
+    case'water':post=rolled?pick(['Rolls on down the bank and into the water.','It keeps rolling, and it\u2019s in the water.','Trickles over the edge into the water.']):'Splash. That one is wet.';break;
     case'ob':post=h.obt&&h.obt[inRect(h.ob[0],to)?0:1]||'Over the wall and out of bounds.';break;
     default:post='Safely in play.';
   }
@@ -363,6 +365,7 @@ function fullText(g,h,from,lieFrom,to,lieTo,mis,L){
    for the grass to hold a ball. On level ground it finishes exactly where the swing sent it. Everything in yards and seconds; TURFMU is how hard
    each lie slows a ball, which is also the steepest slope it will sit on. The path it took is kept with the shot (`rl`, equal steps of time over
    `rt` seconds) so the page draws what happened. */
+const BANKV=4.2; // yards a second at the water's edge: anything quicker goes in
 let LAND=null;const setLand=f=>{LAND=f;};
 const TURFMU={fairway:.1,tee:.1,fringe:.13,green:.15,rough:.25,trees:.42,fescue:.42,sand:1,water:1},RUNB=.012,RUNG=10.72;
 const runOf=(club,a)=>/^Driver/.test(club)?13+a*13:/wood/.test(club)?9+a*8:/Hybrid/.test(club)?6+a*7:/^[45]-iron/.test(club)?4+a*6:/^[67]-iron/.test(club)?2+a*5:1.5+a*3.5;
@@ -373,21 +376,26 @@ function runOut(h,from,to,club,lieFrom){
   for(let i=0;i<6;i++){const l=lieAt(h,[to[0]-ux*r,to[1]-uy*r]);if(l!=='water'&&l!=='sand'&&l!=='ob')break;r=i===5?0:r*.6;}
   // the speed it lands with: what carries it exactly to `to` over level ground
   let v=0;for(let s=0;s<r;s+=.5){const m=TURFMU[lieAt(h,[to[0]-ux*s,to[1]-uy*s])]||.25;v=Math.sqrt(v*v+RUNG*(m+RUNB*v));}
-  let x=to[0]-ux*r,y=to[1]-uy*r,vx=ux*v,vy=uy*v,lie=end,far=9,t=0,gone=0;const P=[[x,y]],dt=.05;
+  let wet=null,x=to[0]-ux*r,y=to[1]-uy*r,vx=ux*v,vy=uy*v,lie=end,far=9,t=0,gone=0;const P=[[x,y]],dt=.05;
+  const near=q=>[[.7,0],[-.7,0],[0,.7],[0,-.7]].some(o=>lieAt(h,[q[0]+o[0],q[1]+o[1]])==='water');
   for(;t<16;t+=dt){
     if(far>=1){lie=lieAt(h,[x,y]);far=0;if(lie==='sand')break;}
     const s=S(x,y).map(q=>q*.85),mu=TURFMU[lie]+(gone>55?.004*(gone-55):0),sp=Math.hypot(vx,vy),sl=Math.hypot(s[0],s[1]);
     if(sp<.3&&sl<=mu)break;
     let ax=-s[0]*RUNG,ay=-s[1]*RUNG;const f=(mu+RUNB*sp)*RUNG*dt;
     vx+=ax*dt;vy+=ay*dt;const q=Math.hypot(vx,vy);if(q<=f){if(sl<=mu){break;}vx=vy=0;const k=(sl-mu)*RUNG*dt/sl;vx=-s[0]*k;vy=-s[1]*k;}else{vx*=(q-f)/q;vy*=(q-f)/q;}
-    const nx=x+vx*dt,ny=y+vy*dt;if((h.water.length||h.ob)&&/water|ob/.test(lieAt(h,[nx,ny])))break; // a wall or the longer grass at the edge holds it
+    const nx=x+vx*dt,ny=y+vy*dt;if(h.water.length||h.ob){const l=lieAt(h,[nx,ny]);if(l==='ob')break; // a wall holds it
+      if(l==='water'&&Math.hypot(vx,vy)<BANKV){while(P.length>4&&near(P[P.length-1]))P.pop();break;} // a slow one hangs up in the long grass on the bank
+      if(l==='water'){ // over the edge and in: on a yard or so to where it sinks. He drops a couple of yards back from where it went over
+        let b=P.length-1;while(b>0&&Math.hypot(P[b][0]-nx,P[b][1]-ny)<2)b--;const q=Math.hypot(vx,vy)||1;wet=P[b];for(const k of [1.6,1,.5,.25,0]){const e=[nx+vx/q*k,ny+vy/q*k].map(v=>Math.round(v*10)/10);if(k&&lieAt(h,e)!=='water')continue;const m=Math.max(4,Math.ceil(k/(q*dt)));for(let i=1;i<=m;i++)P.push([x+(e[0]-x)*i/m,y+(e[1]-y)*i/m]);t+=m*dt;break;}
+        break;}}
     const d=Math.hypot(vx,vy)*dt;x=nx;y=ny;far+=d;gone+=d;P.push([x,y]);
   }
   if(P.length<4)return {p:to};
   const n=Math.min(24,Math.max(6,Math.ceil(P.length*dt/.35))),r1=v=>Math.round(v*10)/10,rl=[];for(let i=0;i<=n;i++){const q=P[Math.round(i/n*(P.length-1))];rl.push([r1(q[0]),r1(q[1])]);}
   // what the slope did to it, in words, when it did a lot
-  const dx=rl[n][0]-to[0],dy=rl[n][1]-to[1],on=dx*ux+dy*uy,side=dx*uy-dy*ux,say=on>14?'The slope takes it on.':on<-9?'It dies into the hill.':Math.abs(side)>9?`The slope takes it ${side>0?'right':'left'}.`:'';
-  return {p:rl[n],rl,rt:r1(P.length*dt),say};
+  const dx=rl[n][0]-to[0],dy=rl[n][1]-to[1],on=dx*ux+dy*uy,side=dx*uy-dy*ux,say=wet?'':on>14?'The slope takes it on.':on<-9?'It dies into the hill.':Math.abs(side)>9?`The slope takes it ${side>0?'right':'left'}.`:'';
+  return {p:rl[n],rl,rt:r1(P.length*dt),say,wet};
 }
 
 // ctx.duo: two golfers sharing one ball ([{g,st},{g,st}], the first tees off), hitting in turn; each shot then says who played it (by)
@@ -415,13 +423,13 @@ function playHole(g,st,h,ctx){
       next();const t=chooseTarget(g,e,h,pos,lie,w,st,ctx),sw=swing(g,e,pos,t,lie,w);n++;kind='full';land=sw.p;
       if(dist(land,h.pin)<.35){shots.push({k:'full',from:pos,to:h.pin,holed:true,q:sw.q,text:`${clubName(g,sw.L,lie)} from ${Math.round(d)} yards. It's in the hole!`});holeOut=true;break;}
       run=runOut(h,pos,land,clubName(g,sw.L,lie),lie);if(run)land=run.p;
-      sq=sw.q;text=fullText(g,h,pos,lie,land,lieAt(h,land),sw.mis,sw.L)+(run&&run.say?' '+run.say:'');
+      sq=sw.q;text=fullText(g,h,pos,lie,land,lieAt(h,land),sw.mis,sw.L,run&&run.wet)+(run&&run.say?' '+run.say:'');
     }
     let nl=lieAt(h,land);
     if(nl==='water'){
-      shots.push({k:kind,from:pos,to:land,text,q:sq});n++;wet++;
-      let drop=pos;for(let t=1;t>=0;t-=.02){const q=lerp(pos,land,t);if(lieAt(h,q)!=='water'){drop=lerp(pos,land,Math.max(0,t-.02));if(lieAt(h,drop)==='water')drop=q;break;}}
-      nl=lieAt(h,drop);shots.push({k:'drop',from:land,to:drop,text:'Takes a penalty drop.'});pos=drop;lie=nl==='water'?'rough':nl;continue;
+      shots.push({k:kind,from:pos,to:land,text,q:sq,...(run&&run.rl?{rl:run.rl,rt:run.rt}:{})});n++;wet++;
+      let drop=pos;if(run&&run.wet)drop=run.wet;else for(let t=1;t>=0;t-=.02){const q=lerp(pos,land,t);if(lieAt(h,q)!=='water'){drop=lerp(pos,land,Math.max(0,t-.02));if(lieAt(h,drop)==='water')drop=q;break;}}
+      nl=lieAt(h,drop);shots.push({k:'drop',from:land,to:drop,text:'In the water. Takes a penalty drop.'});pos=drop;lie=nl==='water'?'rough':nl;continue;
     }
     if(nl==='ob'){ // stroke and distance: he plays again from where he was
       shots.push({k:kind,from:pos,to:land,text,q:sq});n++;wet++;shots.push({k:'drop',from:land,to:pos,text:'Out of bounds: a penalty shot, and he plays it again from the same spot.'});continue;
