@@ -717,7 +717,7 @@ async function simRound(ev: any) {
     const sd = E.suddenDeath(eng);
     if (sd) {
       let t = 20; const at: number[] = [];
-      sd.holes.forEach((H: any[], i: number) => { at.push(t); t += 10 + 24 * H.length; for (const x of H) shots.push(row(x.p, x.res, r + 1, i)); });
+      sd.holes.forEach((H: any[], i: number) => { at.push(t); t += 10 + 28 * H.length; for (const x of H) shots.push(row(x.p, x.res, r + 1, i)); });
       playoff = { ids: sd.all.map((p: any) => p.g.id), holes: sd.holes.map((H: any[]) => Object.fromEntries(H.map((x: any) => [x.p.g.id, x.res.score]))), at, end: t, win: sd.win.g.id };
     }
   }

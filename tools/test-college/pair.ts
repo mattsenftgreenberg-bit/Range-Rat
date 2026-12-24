@@ -3,11 +3,11 @@ import { DB } from './fake.ts'; import * as C from './src/clock/index.ts'; impor
 const s = { ...(await settings()), fee_mult: 0 }, done: string[] = []; let bad = 0; const warn = (c: boolean, m: string) => { if (!c) { bad++; console.log('!! ' + m); } };
 await C.ensureWorld(s, done); DB.managers = ['A', 'B', 'C'].map((n) => ({ id: n, name: n, cash: 1e5, news: [] }));
 DB.golfers.filter((g) => ['p1', 'jr'].includes(g.tour)).forEach((g, i) => { if (i % 6 === 0) { g.manager_id = 'ABC'[(i / 6) % 3]; g.career = true; } });
-const sched = DB.events.filter((e) => !e.tour.includes(':')); warn(sched.every((e) => E.isCol(e.tour) ? e.late_min == null : e.late_min === 13), 'late_min on schedule'); warn(DB.events.filter((e) => e.tour === 'wc:p1').every((e) => e.late_min == null), 'cup keeps its pace');
+const sched = DB.events.filter((e) => !e.tour.includes(':')); warn(sched.every((e) => E.isCol(e.tour) ? e.late_min == null : e.late_min === 18), 'late_min on schedule'); warn(DB.events.filter((e) => e.tour === 'wc:p1').every((e) => e.late_min == null), 'cup keeps its pace');
 let po = 0, multi = 0, three = 0;
 for (let k = 0; k < 40; k++) {
   const tour = ['p1', 'jr', 'col0'][k % 3], n = tour === 'col0' ? 3 : 4, total = tour === 'col0' ? 27 : 44;
-  const ev: any = { id: 'pr' + k, tour, name: 'Pair Open', type: 'Standard', ci: k % 9, purse: 9e5, fee: 0, pm: 1, season: 1, rounds: n, rounds_done: 0, round_min: 9, late_min: tour === 'col0' ? null : 13, status: 'open', meta: {}, cut_line: null, test: false, week: 1, starts_at: new Date(Date.now() - (total + .05) * 60e3).toISOString() };
+  const ev: any = { id: 'pr' + k, tour, name: 'Pair Open', type: 'Standard', ci: k % 9, purse: 9e5, fee: 0, pm: 1, season: 1, rounds: n, rounds_done: 0, round_min: 9, late_min: tour === 'col0' ? null : 18, status: 'open', meta: {}, cut_line: null, test: false, week: 1, starts_at: new Date(Date.now() - (total + .05) * 60e3).toISOString() };
   DB.events.push(ev); const get = () => structuredClone(DB.events.find((e) => e.id === ev.id)); await C.lockEvent(get(), done);
   for (let r = 0; r < n; r++) await C.simRound(get());
   const ps = DB.event_players.filter((p) => p.event_id === ev.id), sh = DB.event_shots.filter((x) => x.event_id === ev.id), man = new Set(ps.filter((p) => p.managed).map((p) => p.golfer_id));
