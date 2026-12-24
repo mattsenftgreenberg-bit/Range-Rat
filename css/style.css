@@ -964,3 +964,17 @@ button.bkr{cursor:pointer}button.bkr:hover{background:color-mix(in srgb,var(--fi
 .cbn{display:flex;align-items:center;justify-content:space-between;gap:3px 8px}.cbn>span{min-width:0;overflow-wrap:anywhere}.board.cboard .cbn .btn.xs{flex:none;margin:0}
 @media (max-width:620px){.cbn{flex-direction:column;align-items:flex-start}.board.cboard .cbn .btn.xs{margin:0 0 3px;padding:3px 9px;min-height:0;line-height:1.35}}
 .cboard .cutchip{flex-basis:100%;margin:-6px 0 0}
+/* standings */
+.stpick .chips{gap:6px}
+.stc{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:7px 13px;font:600 .9rem/1.2 inherit;font-family:inherit;cursor:pointer}
+.stc[aria-pressed=true]{background:var(--fill);border-color:var(--fill);color:#fff}
+.stse{flex:0 0 auto;width:126px}.sttl .stct{flex-basis:100%;max-width:420px}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sttl{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:6px}.sttl h2{margin:0}.stct{margin:0;min-width:210px}.stct button{padding:8px 10px}
+.sthd{display:flex;justify-content:space-between;font-size:.8rem;color:var(--muted);padding:6px 10px 6px 4px;border-bottom:1px solid var(--line)}
+.stl{list-style:none;margin:0 0 12px;padding:0}.stl li{display:flex;align-items:center;gap:10px;padding:9px 10px 9px 4px;border-bottom:1px solid var(--line);min-width:0}
+.stn{flex:0 0 2.1em;text-align:right;font-family:var(--display);font-size:1.1rem;color:var(--muted);font-variant-numeric:tabular-nums}.stl .top .stn{color:var(--fill);font-weight:700}
+.stw{flex:1;min-width:0;overflow-wrap:anywhere}.stw b{font-weight:600;display:block}.stw .linkbtn{text-align:left}.stl small{display:block;font-size:.82rem;color:var(--muted);line-height:1.35}
+.stv{text-align:right;flex:none;font-variant-numeric:tabular-nums}.stv b{font-family:var(--display);font-size:1.2rem}
+.stl .me{background:color-mix(in srgb,var(--fill) 13%,transparent);box-shadow:inset 3px 0 0 var(--fill)}.stl .gap{justify-content:center;color:var(--muted);letter-spacing:.3em;padding:3px}
+.stl .cut{border:0;padding:7px 4px;gap:8px;font-size:.8rem;color:var(--muted);text-align:center}.stl .cut::before,.stl .cut::after{content:"";flex:1 1 12px;border-top:2px dashed var(--fill);opacity:.55}.stl .cut span{flex:0 1 auto}
+.stfoot{margin-top:10px}
