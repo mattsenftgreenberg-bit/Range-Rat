@@ -142,8 +142,10 @@ async function ensureWorld(s: any, done: string[]) {
 }
 
 // ---------- the calendar ----------
-// courses 0-2 are the everyday ones; each major has a course of its own (MAJOR_AT in the engine)
-const BASE_COURSES = 3;
+// courses 0-3 are the everyday ones (3, Crown Point, joined them in Dec 2026); each major has a course of its own (MAJOR_AT in the engine)
+const BASE_COURSES = 4;
+const FINALE_CI = 9; // the Premier Tour Finale is always at Cormorant Cliffs
+const CROWN = ['Crown Point Classic', 'Red Mesa Invitational', 'Crown Point Open'];
 // every tour's major: Wednesday night, on its own course, with a bigger purse and more points
 // The four majors (Premier Tour only, one each Wednesday, in turn by season): a golfer's wins are kept under these names
 export const MAJORS = ['The Crown Jewel', 'The National Open', 'The Links Championship', "The Players' Cup"];
@@ -177,6 +179,9 @@ async function scheduleSeason(s: any, season: number, start: string, end: string
       // one major a week, Premier Tour only, always on Wednesday; the old random "Signature" weeks become standard events
       if (!last && wed && tour === 'p1') c = majorOf(tour, season);
       else if (c.type === 'Signature') { const T = E.TOURS[tour]; c = { ...c, type: 'Standard', purse: T.purse, fee: T.fee, pm: 1 }; }
+      // the calendar itself only knows courses 0-2 (the solo game shares it), so one regular event in four moves to Crown Point here
+      if (!last && c.type !== 'Major' && (k + ti + season) % 4 === 3) c = { ...c, ci: 3, name: CROWN[Math.floor((k + ti + season) / 4) % 3] };
+      if (last && tour === 'p1') c = { ...c, ci: FINALE_CI };
       if (last && E.isCol(tour)) c = { ...c, name: NAT_NAME };
       // Saturday on the Premier Tour is the World Team Cup, in place of the usual event
       const cupDay = tour === 'p1' && !last && s.cup_on && new Date(Date.UTC(dd.y, dd.m - 1, dd.d)).getUTCDay() === 6;
