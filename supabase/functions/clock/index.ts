@@ -1123,13 +1123,15 @@ async function hourly(s: any, done: string[]) {
   await aiLessons(s, done);
 }
 
-// the record books, on their own clock tick (an hour apart, never on the same call as the hourly jobs)
+// the record books, on their own clock tick (never on the same call as the hourly jobs)
 async function recordsTick(done: string[]) {
   const { data: w } = await sb.from('world').select('*').maybeSingle();
   if (!w || w.meta?.setting_up) return;
   const now = Date.now();
-  if (now - Date.parse(w.meta?.records_at || 0) < 3600e3 || now - Date.parse(w.meta?.hourly_at || 0) < 5 * 60e3) return;
-  await sb.from('world').update({ meta: { ...w.meta, records_at: new Date().toISOString() } }).eq('id', 1);
+  // the database works the heavy part out again soon after a tour event finishes (records_if_due, migration 0059); rebuild whenever it has
+  const { data: raw } = await sb.from('records_raw').select('at').eq('id', 1).maybeSingle();
+  if (!raw?.at || raw.at === w.meta?.records_raw || now - Date.parse(w.meta?.hourly_at || 0) < 40e3) return;
+  await sb.from('world').update({ meta: { ...w.meta, records_at: new Date().toISOString(), records_raw: raw.at } }).eq('id', 1);
   try { await buildRecords(w, done); } catch (e) { console.error('records failed', (e as any)?.message || JSON.stringify(e)); done.push(`records failed: ${(e as any)?.message || JSON.stringify(e)}`); }
   try { await worldNo1(done); } catch (e) { console.error('world ranking check failed', (e as any)?.message || JSON.stringify(e)); }
 }
