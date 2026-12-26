@@ -45,7 +45,7 @@ const SMALLF=t=>t==='Winner Take All'||t==='Skins';
 const DX_FEE={jr:1000,col:2000,p3:3000,p2:5000,p1:10000,c2:3000,c1:5000},dxFeeL=lv=>S()['dx_fee_'+lv]??DX_FEE[lv]??5000;
 const DX_SH={10:[20,15,12,10,9,8,7,7,6,6],15:[17,12.5,10,8.5,7.5,6.5,6,5.5,5,4.5,4,3.5,3.5,3,3]};
 const feeShortC=f=>f>=1000&&f%1000===0?fmt$(f).replace(/,000$/,'K'):fmt$(f);
-const DXDESC={'Double Up':'Finish in the top half and double your entry.','Triple Up':'Finish in the top third and triple your entry.','Winner Take All':'20-golfer fields. The winner takes the whole pot.','Par 3 Challenge':'Eighteen par 3s at Gull Rock. The top 15 get paid, and every hole in one hits the ace jackpot.','Skins':'20-golfer fields. Win a hole outright to take its skin; ties carry the pot to the next hole.','Shootout':'The bottom half is cut after round 1. Survive and get your entry back, then the top 10 split the pot.'};
+const DXDESC={'Double Up':'Finish in the top half and double your entry.','Triple Up':'Finish in the top third and triple your entry.','Winner Take All':'20-golfer fields. The winner takes the whole pot.','Par 3 Challenge':'Eighteen par 3s at Gull Rock. The top 15 get paid, and every hole in one hits the ace jackpot.','Skins':'20-golfer fields. Win a hole outright to take its skin; ties carry to the next hole. Win any skin and get your entry back. The last three holes count double.','Shootout':'The bottom half is cut after round 1. Survive and get your entry back, then the top 10 split the pot.'};
 const T=t=>String(t).startsWith('cx:')?{name:'Custom event'}:t==='wc:p1'?{name:'World Team Cup'}:t===QF?{name:'Quick-Fire Opens'}:t===DU?{name:'Daily special'}:/^d[abc]:/.test(String(t))?{name:`Daily special \u00b7 ${lvName(t.slice(3))}`}:t===MP?{name:'Match Play'}:t===TM?{name:'Team Match Play'}:String(t).startsWith('tm:')?{name:'Team Match Play · '+lvName(t.slice(3))}:String(t).startsWith('qf:')?{name:'Quick-Fire · '+lvName(t.slice(3))}:String(t).startsWith('mp:')?{name:'Match Play · '+lvName(t.slice(3))}:TOURS[t]||{name:t};
 const nR=e=>(e&&e.rounds)||4;
 const etFmt=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
@@ -510,20 +510,22 @@ function pairingsHTML(b,e){if(!pairsOn(e)||e.status==='final')return '';const v=
 function boxHTML(b,e){return playoffHTML(b,e)+boxHTML0(b,e)+pairingsHTML(b,e);}
 function boxHTML0(b,e){if(isW(e))return cupHTML(b,e);if(teamEv(b))return colBoardHTML(b,e);const t=isD(e)?dxFmt(e):'';return (isQF(e)&&e.status!=='final'?qfLiveHTML(b,e):'')+(t==='Skins'?skinsHTML(b,e):'')+(!isQF(e)?aceWatchHTML(tourAces(b),t==='Par 3 Challenge'?10*e.fee:e.test?0:S().ace_bonus,t==='Par 3 Challenge'?'Ace jackpot':''):'')+boardHTML(b,e);}
 // Skins, worked out from the scorecards so far (the same rule the clock uses when it pays out)
-function skinsOf(P,pot){const per=pot/36,out=[];let carry=0,h=0;
+// the last three holes are worth two skins each, and any skin brings the entry back (not in games locked before Dec 26 2026, with their 18x pot)
+const skPot=e=>e.purse||27*e.fee,skNew=e=>skPot(e)>20*e.fee,skW=(e,h)=>skNew(e)&&h>=33?2:1;
+function skinsOf(P,e){const per=skPot(e)/(skNew(e)?39:36),out=[];let carry=0,h=0;
   for(;h<36;h++){const v=P.map(p=>{const x=((p.scores||[])[Math.floor(h/18)]||[])[h%18];return x==null?null:x;});if(v.some(x=>x==null))break;
-    const m=Math.min(...v),k=v.filter(x=>x===m).length;carry++;if(k===1){out.push({h,p:P[v.indexOf(m)],n:carry,v:Math.round(carry*per)});carry=0;}}
+    const m=Math.min(...v),k=v.filter(x=>x===m).length;carry+=skW(e,h);if(k===1){out.push({h,p:P[v.indexOf(m)],n:carry,v:Math.round(carry*per)});carry=0;}}
   return {out,carry,per,done:h};}
 const isSk=e=>isD(e)&&dxFmt(e)==='Skins',skN=n=>`${n} skin${n===1?'':'s'}`,skHole=h=>h>=36?'Leftover':`R${Math.floor(h/18)+1} #${h%18+1}`;
 // everyone's skins so far: how many, what they're worth and the holes they came on. At the end, holes still carrying go to the low score
-function skinTab(b,e){const P=b.players||[],S0=skinsOf(P,e.purse||18*e.fee),fin=e.status==='final',list=S0.out.slice(),w=P.find(p=>p.won)||P.find(p=>p.pos_n===1);
+function skinTab(b,e){const P=b.players||[],S0=skinsOf(P,e),fin=e.status==='final',list=S0.out.slice(),w=P.find(p=>p.won)||P.find(p=>p.pos_n===1);
   if(fin&&S0.carry&&w)list.push({h:36,p:w,n:S0.carry,v:Math.round(S0.carry*S0.per)});
   const by=new Map();list.forEach(k=>{const x=by.get(k.p.id)||{n:0,v:0,k:[]};x.n+=k.n;x.v+=k.v;x.k.push(k);by.set(k.p.id,x);});
   return {...S0,list,by,of:id=>by.get(id)||{n:0,v:0,k:[]}};}
 // "R1: 3, 7 (3 skins)  R2: 12"
 const skWhere=x=>[0,1].map(r=>{const L=x.k.filter(k=>k.h<36&&Math.floor(k.h/18)===r);return L.length?`R${r+1}: ${L.map(k=>`#${k.h%18+1}${k.n>1?` (${skN(k.n)})`:''}`).join(', ')}`:'';}).concat(x.k.some(k=>k.h>=36)?'Leftover holes':'').filter(Boolean).join(' \u00b7 ');
 function skinsHTML(b,e){const X=skinTab(b,e),fin=e.status==='final',on=X.done<36;
-  return `<section class="qflive">${fin?'':`<div class="qfcard skcard"><h3>On the line</h3>${on?`<p class="skpot"><b>${fmt$(Math.round((X.carry+1)*X.per))}</b> ${skHole(X.done)}</p><p class="small">${X.carry?`${skN(X.carry+1)}: this hole plus ${X.carry} tied before it.`:'One skin. A tie carries it to the next hole.'}</p>`:'<p class="small">All 36 holes are in.</p>'}</div>`}
+  return `<section class="qflive">${fin?'':`<div class="qfcard skcard"><h3>On the line</h3>${on?`<p class="skpot"><b>${fmt$(Math.round((X.carry+skW(e,X.done))*X.per))}</b> ${skHole(X.done)}</p><p class="small">${X.carry||skW(e,X.done)>1?`${skN(X.carry+skW(e,X.done))}${skW(e,X.done)>1?': a double-value hole':': this hole'}${X.carry?` plus ${skN(X.carry)} carried over`:''}.`:'One skin. A tie carries it to the next hole.'}${skNew(e)&&X.done<33?' The last three holes count double.':''}</p>`:'<p class="small">All 36 holes are in.</p>'}</div>`}
  <div class="qfcard"><h3>Skins won</h3><ol class="sklist">${X.list.length?X.list.slice().reverse().slice(0,fin?36:6).map(k=>`<li class="${k.p.mine?'me':''}"><span>${skHole(k.h)}</span> ${esc(k.p.name||'')}${k.n>1?` <small>${skN(k.n)}</small>`:''}<b>${fmt$(k.v)}</b></li>`).join(''):'<li class="muted">Every hole tied so far</li>'}</ol>${fin&&X.carry?'<p class="muted small">Holes still tied after the last hole went to the lowest score.</p>':''}</div></section>`;}
 // Ace watch: every hole in one so far, gold when there's one; a new one flashes the first time it appears
 function tourAces(b){const out=[];(b.players||[]).forEach(p=>(p.scores||[]).forEach((rd,ri)=>rd.forEach((s,h)=>{if(s===1)out.push({p,key:p.id+':'+ri+':'+h,where:`R${ri+1} #${hnum(b.event,h)}`});})));return out;}
@@ -625,7 +627,7 @@ const under=v=>v<0?' under':'';
 function colMineHTML(b,e,K,X){const fin=K.fin,R=X?X.R:rdsOf(b);
   return `<div class="cbmine">${K.rows.filter(r=>r.p.mine).map(r=>{const p=r.p,tm=X&&p.team&&X.T.find(t=>t.school===p.team),me=tm&&tm.M.find(m=>m.p.id===p.id),on=me&&me.r[R-1]!=null,td=toPar(p,e,R-1);
     const cell=(lab,pos,tot,sub)=>`<div><small>${lab}</small><b>${pos}</b><span class="${under(tot)}">${fmtPar(tot)}</span><em>${sub}</em></div>`;
-    if(K.sk)return `<article><header>${flagHTML(p.country)}<b>${esc(p.name)}</b>${cbWatch(p)}</header><div class="cbtwo"><div><small>Skins${r.sk.n?` \u00b7 ${r.pos}`:''}</small><b>${r.sk.n}</b><span>${r.sk.v?fmt$(r.sk.v):''}</span><em>${r.sk.n?skWhere(r.sk):fin?'Didn\u2019t win a hole':'None yet'}${aceNote(p,e)}</em></div><div><small>Score</small><b class="${under(r.tot)}">${fmtPar(r.tot)}</b><em>${fin?'Two rounds':td===null?'Yet to start':`Today ${fmtPar(td)}, thru ${r.thru}`}</em></div></div></article>`;
+    if(K.sk)return `<article><header>${flagHTML(p.country)}<b>${esc(p.name)}</b>${cbWatch(p)}</header><div class="cbtwo"><div><small>Skins${r.sk.n?` \u00b7 ${r.pos}`:''}</small><b>${r.sk.n}</b><span>${r.sk.v?fmt$(r.sk.v):''}</span><em>${r.sk.n?skWhere(r.sk)+(skNew(e)?' \u00b7 entry back':''):fin?'Didn\u2019t win a hole':'None yet'}${aceNote(p,e)}</em></div><div><small>Score</small><b class="${under(r.tot)}">${fmtPar(r.tot)}</b><em>${fin?'Two rounds':td===null?'Yet to start':`Today ${fmtPar(td)}, thru ${r.thru}`}</em></div></div></article>`;
     if(!X){const i=K.rows.indexOf(r),st=p.cut?'Missed the cut':fin||K.proj===null?'':i>K.lastIn?(K.duL?K.dx.outT:'Outside the cut'):(K.duL?K.dx.inT:'Inside the cut');
       return `<article><header>${flagHTML(p.country)}<b>${esc(p.name)}</b>${cbWatch(p)}</header><div class="cbtwo">${cell(fin?'Finished':'Place',r.pos||'–',r.tot,fin?`${r.strokes.reduce((x,c)=>x+c,0)||'–'} strokes`:p.cut?'Missed the cut':td===null?'Yet to start':`Today ${fmtPar(td)}, thru ${r.thru}`)}
  ${fin?`<div><small>Won</small><b>${p.pay?fmt$(p.pay):'Nothing'}</b><em>${[p.pts?`${fmtPts(p.pts)} pts`:'',p.cut?'Missed the cut':''].filter(Boolean).join(' \u00b7 ')}${aceNote(p,e)}</em></div>`:p.cut?'<div class="none"><em>His week is over.</em></div>':`<div><small>Chance to win</small><b>${r.odds||'–'}</b><em>${[r.t10?`${K.dx?K.dx.col:'Top 10'}: ${r.t10}`:'',st].filter(Boolean).join(' \u00b7 ')}</em></div>`}</div></article>`;}
@@ -700,7 +702,7 @@ function bonusHTML(rows){rows=rows.filter(r=>r.p.managed);const X=r=>r.p.extra||
 // the end of a skins game: whoever won the most money is the winner, whatever he shot
 function skPodiumHTML(b,e){const K=rankBoard(b,e),W=K.rows.filter(r=>r.sk.n),w=W[0];if(!w)return '';const two=W[1]&&W[1].sk.v===w.sk.v;
   const step=(r,n)=>r?`<div class="pod p${n}"><div class="pname">${flagHTML(r.p.country)}${esc(r.p.name)}</div><div class="psub">${r.p.managed?esc(r.p.stable||''):'Tour regular'}</div><div class="pblock"><b>${r.pos}</b><span>${skN(r.sk.n)}</span><small>${fmt$(r.sk.v)}</small></div></div>`:'';
-  const line=r=>`<div class="item"><b>${flagHTML(r.p.country)}${esc(r.p.name)}</b><span>${r.sk.n?`${skN(r.sk.n)} (${skWhere(r.sk)})`:'No skins'}, shot ${fmtPar(r.tot)}.</span>${r.sk.v||aceNote(r.p,e)?`<span class="tag hot">${[r.sk.v?fmt$(r.sk.v):'',aceNote(r.p,e)?`${fmt$(aceBon(e.tour,acesIn(r.p)))} ace`:''].filter(Boolean).join(' \u00b7 ')}</span>`:''}</div>`;
+  const line=r=>`<div class="item"><b>${flagHTML(r.p.country)}${esc(r.p.name)}</b><span>${r.sk.n?`${skN(r.sk.n)} (${skWhere(r.sk)})`:'No skins'}, shot ${fmtPar(r.tot)}.${r.sk.n&&skNew(e)?` Entry back: ${fmt$(e.fee)}.`:''}</span>${r.sk.v||aceNote(r.p,e)?`<span class="tag hot">${[r.sk.v?fmt$(r.sk.v):'',aceNote(r.p,e)?`${fmt$(aceBon(e.tour,acesIn(r.p)))} ace`:''].filter(Boolean).join(' \u00b7 ')}</span>`:''}</div>`;
   const big=K.sk.list.slice().sort((a,c)=>c.v-a.v)[0],low=K.rows.slice().sort((a,c)=>a.tot-c.tot)[0],me=K.rows.filter(r=>r.p.mine),oth=K.rows.filter(r=>r.p.managed&&!r.p.mine);
   return `<section class="podium-wrap"><p class="eyebrow">Final</p><h2 class="champ">${flagHTML(w.p.country)}${esc(w.p.name)} ${two?'ties for the most':'wins the most'}</h2><p class="lede">${skN(w.sk.n)} worth ${fmt$(w.sk.v)}. ${W.length} golfer${W.length===1?'':'s'} won at least one.</p>
  <div class="podium">${step(W[1],2)}${step(w,1)}${step(W[2],3)}</div>
@@ -723,7 +725,7 @@ function podiumHTML(b,e){const rows=boardRows(b,e).filter(r=>r.p.pos_n).sort((a,
  ${allOth.length&&!teamEv(b)?`<h3>Other managers</h3><div class="shop">${allOth.sort((a,c)=>(a.p.pos_n||999)-(c.p.pos_n||999)).map(line).join('')}</div>`:''}
 </section>`;}
 // A Double Up: no prize table, just the line.
-function duPayHTML(e){const t=dxFmt(e),f=e.fee,N=SMALLF(t)?20:FIELD,pot=e.purse||(SMALLF(t)?18*f:t==='Par 3 Challenge'?Math.round(.4*N*f/100)*100:t==='Shootout'?Math.round(.3*N*f/100)*100:0);
+function duPayHTML(e){const t=dxFmt(e),f=e.fee,N=SMALLF(t)?20:FIELD,pot=e.purse||(t==='Skins'?27*f:SMALLF(t)?18*f:t==='Par 3 Challenge'?Math.round(.4*N*f/100)*100:t==='Shootout'?Math.round(.3*N*f/100)*100:0);
   const ord=i=>{const n=i+1,x=['th','st','nd','rd'][n%10>3||[11,12,13].includes(n%100)?0:n%10];return n+x;};
   const share=k=>{const a=DX_SH[k],tt=a.reduce((x,y)=>x+y,0);return a.map(x=>Math.round(pot*x/tt/100)*100);};
   // rows: [from, to, prize text]
@@ -735,10 +737,10 @@ function duPayHTML(e){const t=dxFmt(e),f=e.fee,N=SMALLF(t)?20:FIELD,pot=e.purse|
     rows=g.filter(([a])=>a<k).map(([a,b])=>[a,b,a===b?v(a):`${v(b)}\u2013${v(a)}`]);
     if(t==='Shootout'){const c=Math.ceil(N/2);rows.push([k,c-1,`${fmt$(f)} (entry back)`],[c,N-1,'Cut after round 1: nothing']);note='Survive the first-round cut (top half and ties) and your entry comes back; the top 10 also split the pot. Tied golfers share the money for the places they cover.';}
     else {rows.push([k,N-1,'Nothing']);note=`Tied golfers share the money for the places they cover. <b>Ace jackpot:</b> ${fmt$(10*f)} for every hole in one by a manager's golfer, on top of his prize.`;}}
-  if(t==='Skins'){const per=Math.round(pot/36);
-    return `<section class="sec paysec"><h2>Prize money</h2><p class="muted small">Skins: ${N} golfers, two rounds, 36 holes. Pot ${fmt$(pot)}.</p>
+  if(t==='Skins'){const nw=pot>20*f,u=pot/(nw?39:36),m=n=>fmt$(Math.round(n*u));
+    return `<section class="sec paysec"><h2>Prize money</h2><p class="muted small">Skins: ${N} golfers, two rounds, 36 holes. Pot ${fmt$(pot)}.${nw?' <b>Win any skin and your entry comes back too.</b>':''}</p>
  <div class="scroll"><table class="tbl"><thead><tr><th>Hole result</th><th class="num">Prize</th></tr></thead><tbody>
- <tr><td>Win a hole outright</td><td class="num">${fmt$(per)}</td></tr><tr><td>Win it after 1 tied hole</td><td class="num">${fmt$(2*per)}</td></tr><tr><td>Win it after 2 tied holes</td><td class="num">${fmt$(3*per)}</td></tr><tr><td>Each extra tied hole</td><td class="num">+${fmt$(per)}</td></tr><tr><td>Holes still tied after the last</td><td class="num">To the winner</td></tr></tbody></table></div>
+ <tr><td>Win a hole outright</td><td class="num">${m(1)}</td></tr><tr><td>Win it after 1 tied hole</td><td class="num">${m(2)}</td></tr><tr><td>Win it after 2 tied holes</td><td class="num">${m(3)}</td></tr><tr><td>Each extra tied hole</td><td class="num">+${m(1)}</td></tr>${nw?`<tr><td>Last three holes</td><td class="num">Double, ${m(2)}</td></tr><tr><td>Any skin: entry back</td><td class="num">+${fmt$(f)}</td></tr>`:''}<tr><td>Holes still tied after the last</td><td class="num">To the lowest score</td></tr></tbody></table></div>
  <p class="muted small">The lowest score on a hole, alone, wins that hole's skin. If two or more tie for low, nobody wins it and its money carries to the next hole. Entry costs ${fmt$(f)}. Plus ${fmt$(S().ace_bonus)} for a hole in one.</p></section>`;}
   const tr=([a,b,v])=>`<tr><td>${a===b?ord(a):`${ord(a)}\u2013${ord(b)}`}</td><td class="num">${v}</td></tr>`;
   const more=t==='Par 3 Challenge'||t==='Shootout';

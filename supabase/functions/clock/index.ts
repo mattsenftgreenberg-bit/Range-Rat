@@ -895,25 +895,29 @@ async function finalizeQuick(ev: any, s: any, done: string[]) {
 
 // The daily specials' prize money. The house keeps about a tenth: on average a golfer gets back about what he pays.
 //  Double Up: top `du_places` (and ties) get 2x the entry. Triple Up: the top third (and ties) get 3x.
-//  Winner Take All (20 golfers): the winner takes 18x the entry. Skins (20 golfers): 18x the entry split over the 36 holes.
+//  Winner Take All (20 golfers): the winner takes 18x the entry. Skins (20 golfers): 27x the entry (half as much again
+//  as the entries less the house's tenth) over 39 skins, the last three holes counting two each; win any skin and the entry comes back too.
 //  Par 3 Challenge: 40% of the field's entries paid to the top 15, plus an ace jackpot of 10x the entry for every hole in one.
 //  Shootout: everyone who survives the first-round cut gets his entry back, and 30% of the field's entries goes to the top 10.
 // Only managers' golfers are paid; money a regular "wins" stays with the house.
 function dxPot(t: string, fee: number, field: number) {
   const r = (v: number) => Math.round(v / 100) * 100;
-  return t === 'Winner Take All' || t === 'Skins' ? r(18 * fee) : t === 'Par 3 Challenge' ? r(0.4 * field * fee) : t === 'Shootout' ? r(0.3 * field * fee) : 0;
+  return t === 'Skins' ? r(27 * fee) : t === 'Winner Take All' ? r(18 * fee) : t === 'Par 3 Challenge' ? r(0.4 * field * fee) : t === 'Shootout' ? r(0.3 * field * fee) : 0;
 }
 const dxPaid = (t: string) => (t === 'Par 3 Challenge' ? 15 : t === 'Shootout' ? 10 : 0);
 const XLINE = (t: string, s: any, n: number) => (t === 'Triple Up' ? Math.round(n / 3) : s.du_places || 60);
 // Skins, hole by hole over both rounds: the outright low score wins the hole and any carried-over holes; a tie carries.
 // Holes still carrying after the last one go to the event's winner.
-export function skinsOf(players: { id: string; scores: number[][] }[], pot: number) {
-  const holes = 36, per = pot / holes, out: { h: number; id: string | null; n: number; v: number }[] = [];
+// Since Dec 26 2026 the last three holes are worth two skins each and any skin brings the entry back; games locked with the
+// old 18x pot (`skNew` false) keep the old rules. The page has the same rule (skinsOf in online.src.js): keep them matching.
+export const skNew = (pot: number, fee: number) => pot > 20 * fee;
+export function skinsOf(players: { id: string; scores: number[][] }[], pot: number, nw: boolean) {
+  const holes = 36, per = pot / (nw ? 39 : 36), out: { h: number; id: string | null; n: number; v: number }[] = [];
   let carry = 0;
   for (let h = 0; h < holes; h++) {
     const v = players.map((p) => p.scores?.[Math.floor(h / 18)]?.[h % 18]).map((x) => (x == null ? 99 : x));
     const m = Math.min(...v), who = v.filter((x) => x === m).length === 1 && m < 99 ? players[v.indexOf(m)].id : null;
-    carry++;
+    carry += nw && h >= 33 ? 2 : 1;
     if (who) { out.push({ h, id: who, n: carry, v: Math.round(carry * per) }); carry = 0; }
   }
   return { skins: out, left: carry, per };
@@ -939,7 +943,7 @@ async function finalizeDouble(ev: any, s: any, done: string[]) {
   // skins: who won which holes
   let SK: any = null;
   if (t === 'Skins') {
-    SK = skinsOf(F.map(({ ep }: any) => ({ id: ep.golfer_id, scores: ep.scores || [] })), pot);
+    SK = skinsOf(F.map(({ ep }: any) => ({ id: ep.golfer_id, scores: ep.scores || [] })), pot, skNew(pot, ev.fee));
     const win = eng.players.find((p: any) => p.won);
     if (SK.left && win) SK.skins.push({ h: 36, id: win.g.id, n: SK.left, v: Math.round(SK.left * SK.per) });
   }
@@ -949,7 +953,7 @@ async function finalizeDouble(ev: any, s: any, done: string[]) {
     p.in = false; p.pay = 0;
     if (t === 'Double Up' || t === 'Triple Up') { p.in = !p.cut && p.evPar <= lineScore; p.pay = p.in ? (t === 'Triple Up' ? 3 : 2) * fee : 0; }
     else if (t === 'Winner Take All') { p.in = !!p.won; p.pay = p.won ? pot : 0; }
-    else if (t === 'Skins') { const mine = SK.skins.filter((k: any) => k.id === p.g.id); p.skins = mine.reduce((a: number, k: any) => a + k.n, 0); p.in = p.skins > 0; p.pay = mine.reduce((a: number, k: any) => a + k.v, 0); }
+    else if (t === 'Skins') { const mine = SK.skins.filter((k: any) => k.id === p.g.id); p.skins = mine.reduce((a: number, k: any) => a + k.n, 0); p.in = p.skins > 0; p.pay = mine.reduce((a: number, k: any) => a + k.v, 0); if (p.in && skNew(pot, ev.fee)) p.back = fee; }
     else { p.pay = Math.round((p.payf || 0) * pot); p.in = p.pay > 0; if (t === 'Shootout' && !p.cut) { p.back = fee; } }
     if (!p.managed) p.pay = 0;
     p.back = p.managed ? p.back || 0 : 0;
@@ -965,7 +969,7 @@ async function finalizeDouble(ev: any, s: any, done: string[]) {
     const g = p.g; if (!g.manager_id) continue;
     const fee = feeOf.get(g.id) ?? ev.fee;
     if (p.pay) await cash(g.manager_id, p.pay, 'prize', `${g.name}: ${p.pos} at the ${ev.name}`, true, g.id);
-    if (p.back) await cash(g.manager_id, p.back, 'prize', `${g.name}: survived the cut at the ${ev.name}, entry back`, true, g.id);
+    if (p.back) await cash(g.manager_id, p.back, 'prize', `${g.name}: ${t === 'Skins' ? 'won a skin' : 'survived the cut'} at the ${ev.name}, entry back`, true, g.id);
     if (p.bon) await cash(g.manager_id, p.bon, 'bonus', `${g.name}: ${p.x.aces > 1 ? `${p.x.aces} holes in one` : 'hole in one'} at the ${ev.name}${t === 'Par 3 Challenge' ? ' (ace jackpot)' : ''}`, true, g.id);
     const S = { ...(g.stats || {}) }; S.du_ev = (S.du_ev || 0) + 1; S.du_in = (S.du_in || 0) + (p.in ? 1 : 0); S.du_net = (S.du_net || 0) + p.pay + p.back + p.bon - fee;
     await sb.from('golfers').update({ stats: S }).eq('id', g.id);
@@ -974,7 +978,7 @@ async function finalizeDouble(ev: any, s: any, done: string[]) {
     const msg = t === 'Double Up' || t === 'Triple Up'
       ? (p.in ? `${g.name} finished ${p.pos} in the ${ev.name} and ${t === 'Triple Up' ? 'tripled' : 'doubled'} up: ${fmt$(p.pay)}.` : `${g.name} finished ${p.pos} in the ${ev.name}, outside the top ${line}: ${lost}`)
       : t === 'Winner Take All' ? (p.won ? `${g.name} won the ${ev.name} and takes the lot: ${fmt$(p.pay)}!` : `${g.name} finished ${p.pos} in the ${ev.name}. Only the winner gets paid: ${lost}`)
-      : t === 'Skins' ? (p.skins ? `${g.name} won ${p.skins} skin${p.skins === 1 ? '' : 's'} in the ${ev.name}: ${fmt$(p.pay)}.` : `${g.name} didn't win a skin in the ${ev.name}: ${lost}`)
+      : t === 'Skins' ? (p.skins ? `${g.name} won ${p.skins} skin${p.skins === 1 ? '' : 's'} in the ${ev.name}: ${fmt$(p.pay)}${p.back ? `, plus his ${fmt$(p.back)} entry back` : ''}.` : `${g.name} didn't win a skin in the ${ev.name}: ${lost}`)
       : t === 'Shootout' ? (p.cut ? `${g.name} was cut after the first round of the ${ev.name}: ${lost}` : `${g.name} survived the cut in the ${ev.name} (entry back) and finished ${p.pos}${p.pay ? `, winning ${fmt$(p.pay)}` : ''}.`)
       : (p.pay ? `${g.name} finished ${p.pos} in the ${ev.name}: ${fmt$(p.pay)}.` : `${g.name} finished ${p.pos} in the ${ev.name}, outside the top ${paidN}: ${lost}`);
     (news[g.manager_id] ??= []).push(msg + ace);
