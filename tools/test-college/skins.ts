@@ -1,0 +1,14 @@
+// Skins against the pretend database: the pot set at the lock, entry back with any skin, the last three holes double, and money that adds up. Old 18x games keep the old rules.
+import { DB } from './fake.ts'; import * as C from './src/clock/index.ts'; import { settings } from './src/_shared/common.ts';
+const s = { ...(await settings()), fee_mult: 0 }, done: string[] = []; let bad = 0, won = 0, lost = 0, dbl = 0, aces = 0; const warn = (c: boolean, m: string) => { if (!c) { bad++; console.log('!! ' + m); } };
+await C.ensureWorld(s, done); DB.managers = [{ id: 'A', name: 'A', cash: 1e7, news: [] }]; DB.golfers.filter((g) => g.tour === 'p1').slice(0, 6).forEach((g) => { g.manager_id = 'A'; g.career = true; }); const mine = DB.golfers.filter((g) => g.manager_id === 'A');
+for (let k = 0; k < 40; k++) {
+  const old = k % 5 === 4, fee = 10000, ev: any = { id: 'sk' + k, tour: 'da:p1', name: 'Skins $10K', type: 'Skins', ci: k % 4, purse: 0, fee, pm: 0, season: 1, week: 0, rounds: 2, rounds_done: 0, round_min: 9, late_min: null, break_s: null, status: 'open', meta: {}, cut_line: null, test: false, cx: null, starts_at: new Date(Date.now() + 60e3).toISOString() };
+  DB.events.push(ev); mine.forEach((g) => (DB.entries ??= []).push({ event_id: ev.id, golfer_id: g.id, manager_id: 'A', fee, status: 'in' }));
+  const get = () => DB.events.find((e) => e.id === ev.id); await C.lockDue({ ...s, deadline_min: 2 }, done); warn(get().status === 'locked', 'locked'); warn(get().purse === 27 * fee, 'pot ' + get().purse); if (old) get().purse = 18 * fee;
+  for (let r = 0; r < 2; r++) await C.simRound(structuredClone(get())); const cash = DB.managers[0].cash; get().starts_at = new Date(Date.now() - 19 * 60e3).toISOString(); await C.finalizeDue(s, done); warn(get().status === 'final', 'final');
+  const sk = get().meta.skins, pot = get().purse, ps = DB.event_players.filter((p) => p.event_id === ev.id); let owed = 0; warn(ps.length === 20, 'field'); warn(Math.abs(sk.reduce((a: number, x: any) => a + x.v, 0) - pot) < 30, 'pot paid'); warn(sk.reduce((a: number, x: any) => a + x.n, 0) === (old ? 36 : 39), 'skins'); if (sk.some((x: any) => x.h >= 33 && x.h < 36 && x.n >= 2)) dbl++;
+  for (const p of ps.filter((p) => p.managed)) { const v = sk.filter((x: any) => x.id === p.golfer_id).reduce((a: number, x: any) => a + x.v, 0), b = v && !old ? fee : 0, bon = p.extra.bonus || 0; if (bon) aces++; warn(p.extra.back === b, 'back'); warn(p.pay === v + b + bon, `pay ${p.pay} v ${v + b + bon}`); owed += p.pay; v ? won++ : lost++; }
+  warn(DB.managers[0].cash - cash === owed, `cash ${DB.managers[0].cash - cash} v ${owed}`);
+}
+console.log('skins: won something', won, 'nothing', lost, 'games decided on double holes', dbl, 'aces', aces, 'problems', bad); console.log(DB.managers[0].news.slice(0, 5).map((n: any) => n.t || n));
