@@ -989,3 +989,6 @@ button.stw::after{content:"";position:absolute;inset:0}button.stw b::after{conte
 .wd-chip .ap-fl{width:24px;height:23px}.flpick{max-width:320px;margin:6px 0 10px}
 .ap-flags .ap-n{flex:1 1 calc(100% - 60px)}.ap-flags .ap-n b{overflow-wrap:break-word}.ap-flags .ap-item>.btn,.ap-flags .ap-item>.tag{margin-left:auto}
 @media(max-width:480px){.stats>div{min-width:0}.stats>div>b{font-size:min(1.35rem,5.4vw);letter-spacing:-.01em}}
+
+.skc b{display:block;font-size:1.25em;line-height:1.1}.skc small{display:block;font-size:.72em;opacity:.85;white-space:nowrap}.cboard tr.skw .skc{color:#f0cf65}
+.skpot{font-family:var(--display);font-size:1.05rem}.skpot b{font-size:1.7rem;margin-right:.3em}.sklist li small{opacity:.7}
