@@ -992,3 +992,4 @@ button.stw::after{content:"";position:absolute;inset:0}button.stw b::after{conte
 
 .skc b{display:block;font-size:1.25em;line-height:1.1}.skc small{display:block;font-size:.72em;opacity:.85;white-space:nowrap}.cboard tr.skw .skc{color:#f0cf65}
 .skpot{font-family:var(--display);font-size:1.05rem}.skpot b{font-size:1.7rem;margin-right:.3em}.sklist li small{opacity:.7}
+.sklist li{display:flex;align-items:baseline;gap:.6em}.sklist li>div{flex:1;min-width:0}.sklist li small{display:block;line-height:1.25}.sklist li>span{flex:none}
