@@ -593,6 +593,8 @@ function cupDraw2(cup,pts){const met=new Set(cup.r1.map(([a,b])=>a<b?a+'-'+b:b+'
   while(o.length){const a=o.shift();let j=o.findIndex(b=>!met.has(a<b?a+'-'+b:b+'-'+a));if(j<0)j=0;p.push([a,o.splice(j,1)[0]]);}return p;}
 // alternate shot: best with fourth, second with third; they take turns on the tee and at every stroke
 const cupPairs=ids=>[[ids[0],ids[3]],[ids[1],ids[2]]];
+// who a golfer is out with in round r (0 singles, 1 alternate shot): his side, the other side and their team; null if there's no match
+function cupSides(cup,id,r){const t=cup.T.findIndex(x=>x.ids.includes(id)),m=t>=0&&r<2&&((r?cup.r2:cup.r1)||[]).find(q=>q.includes(t));if(!m)return null;const o=m[0]===t?m[1]:m[0],sp=ids=>r?cupPairs(ids):ids.map(i=>[i]),A=sp(cup.T[t].ids),i=A.findIndex(x=>x.includes(id));return{us:A[i],them:sp(cup.T[o].ids)[i],foe:cup.T[o]};}
 function cupMatch(x,y){const n=Math.min(x.length,y.length);let up=0;for(let i=0;i<n;i++){up+=Math.sign(y[i]-x[i]);const left=HOLES-1-i;if(Math.abs(up)>left)return{up,thru:i+1,over:true,res:left?`${Math.abs(up)}&${left}`:`${Math.abs(up)} up`};}
   return{up,thru:n,over:n>=HOLES,res:n>=HOLES?'tied':''};}
 const cupShare=(vals,tab,lo)=>{const o=vals.map((v,i)=>({v,i})).filter(x=>x.v!==null).sort((a,b)=>lo?a.v-b.v:b.v-a.v),out=vals.map(()=>0);let i=0;while(i<o.length){let j=i,s=tab[i]||0;while(j+1<o.length&&o[j+1].v===o[i].v)s+=tab[++j]||0;for(let q=i;q<=j;q++)out[o[q].i]=Math.round(s/(j-i+1)*100)/100;i=j+1;}return out;};

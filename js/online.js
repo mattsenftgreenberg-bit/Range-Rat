@@ -79,7 +79,7 @@ const when=iso=>etFmt.format(new Date(iso))+' ET';
 function until(iso){let s=Math.round((Date.parse(iso)-Date.now())/1000);if(s<=0)return'now';const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?`${d}d ${h}h`:h?`${h}h ${m}m`:m?`${m}m ${s%60}s`:`${s}s`;}
 const deadline=e=>Date.parse(e.starts_at)-S().deadline_min*60e3;
 const rmin=e=>Number(e&&e.round_min)||S().round_min;
-const lmin=e=>Math.max(Number(e&&e.late_min)||0,rmin(e)); // rounds 3 and 4 of tour events are played in twos and take longer
+const lmin=e=>Number(e&&e.late_min)||rmin(e); // rounds 3 and 4: longer in tour events (played in twos), shorter at the World Team Cup (its matches are rounds 1 and 2)
 const brk=e=>Number(e&&e.break_s)||0; // seconds before rounds 3 and 4, while the pairings go up
 const durMin=e=>(Math.min(nR(e),2)*rmin(e)+Math.max(0,nR(e)-2)*lmin(e))*holesIn(e)/18+Math.max(0,nR(e)-2)*brk(e)/60;
 const endsAt=e=>Date.parse(e.starts_at)+durMin(e)*60e3;
@@ -481,18 +481,24 @@ function letBoardOn(){if(ui.fplay||!ui.raw||!ui.board)return;const was=ui.board.
 // who he plays with in a round (from the standings before it), or null
 function mateOf(id,r){const b=ui.raw,e=b&&b.event;if(!b||!b.players||!e||r<2||!pairsOn(e)||(b.vis||[])[r-1]<18)return null;const g=pairsFor(b,r).find(x=>x.includes(id));return g&&g.find(x=>x!==id)||null;}
 const pairsFor=(b,r)=>pairUp(b.players.map(p=>({id:p.id,s:p.scores||[],cut:p.cut})),r);
+// the World Team Cup's matches (rounds 1 and 2). They're shown shot by shot, both sides, when a hole is long enough (`cupDuo`); the match score always is
+const cupDuo=e=>isW(e)&&rmin(e)>=15;
+function cupVs(id,r,b=ui.board){const e=b&&b.event;if(!e||!isW(e)||!b.cup||r>1)return null;const g=cupSides(b.cup,id,r);if(!g)return null;const sc=i=>(((b.players||[]).find(p=>p.id===i)||{}).scores||[])[r]||[],m=cupMatch(sc(g.us[0]),sc(g.them[0])),nm=(l,s)=>l.map(i=>s?lastN(nameIn(i)):nameIn(i));
+  return{...g,m,txt:!m.thru?'':m.over?(m.up?`${m.up>0?'Won':'Lost'} ${m.res}`:'Tied'):`${m.up?`${Math.abs(m.up)} ${m.up>0?'up':'down'}`:'Level'} thru ${m.thru}`,vs:nm(g.them,1).join(' / '),full:nm(g.them).join(' and '),mate:g.us.filter(i=>i!==id).map(nameIn)[0]};}
+const sideN=(x,id,s)=>((x.lab&&x.lab[id])||[id]).map(i=>s?lastN(nameIn(i)):nameIn(i)).join(' / ');
 async function loadWatch(){const eid=ui.ev,gid=ui.watch,get=async id=>(await SB.rpc('event_watch',{eid,gid:id})).data||[],b=ui.raw,e=b&&b.event,po=b&&b.po,own=await get(gid);if(ui.ev!==eid||ui.watch!==gid)return;
   const n=e?nR(e):4,k=eid+gid;if(!ui.mf||ui.mf.k!==k)ui.mf={k};const M=ui.mf,mates={};
   for(const r of [2,3]){const m=e&&own.some(x=>x.round===r)?mateOf(gid,r):null;if(!m)continue;mates[r]=m;const c=M['r'+r],need=own.filter(x=>x.round===r).length;if(!c||c.length<need)M['r'+r]=(await get(m)).filter(x=>x.round===r);}
+  const vs={};if(e&&b.cup&&cupDuo(e))for(const r of [0,1]){const g=own.some(x=>x.round===r)&&cupSides(b.cup,gid,r);if(!g)continue;const m=g.them[0];mates[r]=m;vs[r]={[gid]:g.us,[m]:g.them};const c=M['r'+r],need=own.filter(x=>x.round===r).length;if(!c||c.length<need)M['r'+r]=(await get(m)).filter(x=>x.round===r);}
   const oth=po&&po.ids.includes(gid)?po.ids.filter(x=>x!==gid):[],pf=await Promise.all(oth.map(get));if(ui.ev!==eid||ui.watch!==gid)return;
-  const out=own.filter(x=>x.round<n).map(x=>{const y=mates[x.round]&&(M['r'+x.round]||[]).find(q=>q.hole===x.hole);return y?joinShots(x,[[gid,x.shots],[mates[x.round],y.shots]],e):x;});
+  const out=own.filter(x=>x.round<n).map(x=>{const y=mates[x.round]&&(M['r'+x.round]||[]).find(q=>q.hole===x.hole);return y?Object.assign(joinShots(x,[[gid,x.shots],[mates[x.round],y.shots]],e),vs[x.round]?{lab:vs[x.round]}:{}):x;});
   const ph=new Map();[[gid,own],...oth.map((id,i)=>[id,pf[i]])].forEach(([id,f])=>f.filter(x=>x.round>=n).forEach(x=>{if(!ph.has(x.hole))ph.set(x.hole,[]);ph.get(x.hole).push([id,x]);}));
   [...ph.keys()].sort((a,c)=>a-c).forEach(h=>{const L=ph.get(h),me=L.find(q=>q[0]===gid);out.push(joinShots({round:n,hole:h,mood:me?me[1].mood:null,run:me?me[1].run:0,shots:me?me[1].shots:[]},L.map(q=>[q[0],q[1].shots]),e));});
   ui.feed=out;}
 // golfers sharing a hole: everyone tees off, then whoever is farthest from the hole plays next (a penalty drop goes with the shot before it)
 function joinShots(x,L,e){const pin=courseOf(e).holes[x.round>=nR(e)?holesIn(e)-1:x.hole].pin,Q=L.map(([id,sh])=>({id,sh,i:0})),out=[],sc={};
   L.forEach(([id,sh])=>{const v=madeOn({shots:sh});if(v!==null)sc[id]=v;});
-  const play=q=>{do{out.push({...q.sh[q.i],by:q.id,n:q.i+1,v:1});q.i++;}while(q.i<q.sh.length&&q.sh[q.i].k==='drop');};
+  const play=q=>{do{out.push({...q.sh[q.i],by:q.sh[q.i].by||q.id,bl:q.id,n:q.i+1,v:1});q.i++;}while(q.i<q.sh.length&&q.sh[q.i].k==='drop');};
   Q.forEach(q=>q.sh.length&&play(q));for(;;){const R=Q.filter(q=>q.i<q.sh.length);if(!R.length)break;play(R.sort((a,b)=>dist(b.sh[b.i].from,pin)-dist(a.sh[a.i].from,pin))[0]);}
   return {...x,own:x.shots,shots:out,sc,with:L.map(q=>q[0])};}
 function boardRows(b,e){const pars=courseOf(e).holes.map(h=>h.par);
@@ -859,7 +865,7 @@ function watchHTML(b,e){if(!ui.watch)return '';const p=b.players.find(x=>x.id===
   <div class="status"><span class="lab">${flagHTML(p.country)}${esc(p.name)}</span><span class="tag" id="posTag"></span><span class="tag" id="withTag" hidden></span><span class="tag" id="moodTag"></span><span id="runTag"></span></div>
   <div class="feed" id="feed" aria-live="polite"></div>
   <div id="wcard"></div>
-  <p class="muted small">He plays a hole every ${Math.round(rmin(e)*60/18)} seconds${lmin(e)>rmin(e)?` (${Math.round(lmin(e)*60/18)} in rounds 3 and 4, when golfers play in twos)`:''}. While you watch live, the leaderboard waits for him to finish each hole. Tap a score to replay that hole.</p>
+  <p class="muted small">He plays a hole every ${Math.round(rmin(e)*60/18)} seconds${isW(e)&&lmin(e)<rmin(e)?` in the matches and every ${Math.round(lmin(e)*60/18)} in rounds 3 and 4`:lmin(e)>rmin(e)?` (${Math.round(lmin(e)*60/18)} in rounds 3 and 4, when golfers play in twos)`:''}. While you watch live, the leaderboard waits for him to finish each hole. Tap a score to replay that hole.</p>
  </div></section>`;}
 // what he made on a hole, from the shots themselves (a drop is a stroke; a pick-up is a 10)
 const madeOn=x=>{const S=x.own||x.shots,l=S[S.length-1];return !l?null:l.k==='pick'?10:l.holed?S.length:null;};
@@ -902,7 +908,7 @@ function paintSide(){const A=ui.anim,el=document.getElementById('wcard');if(!A||
   const rounds=sc.map((r,i)=>i).filter(i=>sc[i]&&sc[i].length),R=A.cardR!==null&&A.cardR!==undefined&&!(A.cardR>=nR(e))?A.cardR:rounds[rounds.length-1]||0;
   el.innerHTML=(rounds.length>1?`<div class="ctrl">${rounds.map(i=>`<button class="btn sm${i===R?' on':''}" data-act="wRound" data-v="${i}">R${i+1}: ${sum(sc[i])}</button>`).join('')}</div>`:'')+wcardHTML(courseOf(e),A.live?(sc[R]||[]).filter((s,j)=>hkey(R,j)<=(A.shown??-1)):(sc[R]||[]),R);
   const pt=document.getElementById('posTag');if(pt)pt.textContent=ui.posMap&&ui.posMap.get(ui.watch)||'';
-  const wt=document.getElementById('withTag');if(wt){const o=(A.cur&&A.cur.with||[]).filter(id=>id!==ui.watch);wt.textContent=o.length?(isPo(A.cur)?'Playoff with ':'Playing with ')+o.map(id=>{const q=nameIn(id),z=!isPo(A.cur)&&ui.posMap&&ui.posMap.get(id);return q+(z?` (${z})`:'');}).join(', '):'';wt.hidden=!o.length;}
+  const wt=document.getElementById('withTag'),cg=A.cur&&cupVs(ui.watch,A.cur.round);if(wt&&cg){wt.textContent=`${cg.mate?`With ${cg.mate}, against `:'Against '}${cg.full} (${cg.foe.n})${cg.txt?`: ${cg.txt}`:''}`;wt.hidden=false;}else if(wt){const o=(A.cur&&A.cur.with||[]).filter(id=>id!==ui.watch);wt.textContent=o.length?(isPo(A.cur)?'Playoff with ':'Playing with ')+o.map(id=>{const q=nameIn(id),z=!isPo(A.cur)&&ui.posMap&&ui.posMap.get(id);return q+(z?` (${z})`:'');}).join(', '):'';wt.hidden=!o.length;}
   const x=A.cur,mt=document.getElementById('moodTag');if(mt)mt.textContent=x&&x.mood!==null&&x.mood!==undefined?moodWord(x.mood):'';
   const rt=document.getElementById('runTag');if(rt)rt.innerHTML=x&&x.run>=2?'<span class="tag hot">Hot streak</span>':x&&x.run<=-2?'<span class="tag">Gone cold</span>':'';
   const pb=document.getElementById('pauseBtn');if(pb)pb.textContent=A.paused?'Play':'Pause';
@@ -912,7 +918,7 @@ function totThrough(r,h){const e=D.events.find(q=>q.id===ui.ev)||ui.board.event,
 function endHoleA(){const A=ui.anim,x=A.cur,s=madeOn(x)??(watchScores()[x.round]||[])[x.hole];A.shown=Math.max(A.shown??-1,hkey(x.round,x.hole));
   if(isPo(x)&&x.sc){const v=Object.values(x.sc),m=Math.min(...v),on=x.with.filter(id=>x.sc[id]===m),off=x.with.filter(id=>x.sc[id]!==m);feedA(on.length===1?`${nameIn(on[0])} wins the playoff!`:`Still level${off.length?`, but ${off.map(nameIn).join(' and ')} ${off.length>1?'are':'is'} out`:''}. Back to the ${ordS(hnum(evA(),holesIn(evA())-1))} tee.`,'big');}
   else{  if(s!==undefined&&s!==null){const d=s-A.h.par,t=totThrough(x.round,x.hole);feedA(`${SCORE_NAMES[d]||'A '+s}. He is ${t===0?'level par':fmtPar(t)}${x.round?isCx(evA())?' overall':' for the week':''} through ${x.hole+1}.`,'big');}
-    (x.with||[]).filter(id=>id!==ui.watch&&x.sc[id]).forEach(id=>feedA(`${nameIn(id)}: ${(SCORE_NAMES[x.sc[id]-A.h.par]||'a '+x.sc[id]).toLowerCase()}.`));}
+    (x.with||[]).filter(id=>id!==ui.watch&&x.sc[id]).forEach(id=>feedA(`${sideN(x,id)}: ${(SCORE_NAMES[x.sc[id]-A.h.par]||'a '+x.sc[id]).toLowerCase()}.`));}
   A.phase='post';A.w=0;paintSide();if(ui.fplay)fPaint();else if(A.live&&!A.quiet)letBoardOn();}
 function fitCanvas(){const cv=document.getElementById('cv');if(!cv)return;const dpr=Math.min(2,window.devicePixelRatio||1),r=cv.getBoundingClientRect();cv.width=Math.max(200,Math.round(r.width*dpr));cv.height=Math.max(250,Math.round(r.height*dpr));if(ui.anim)ui.anim.cam=null;}
 function camFor(A,green,cv){cv=cv||document.getElementById('cv');const W=cv.width,H=cv.height,h=A.h;
@@ -937,11 +943,12 @@ function goneTxt(sh,f){if(sh.k==='drop'||sh.k==='pick'||f<=0)return '';const D=d
 let shudH='';
 function paintShud(){const el=document.getElementById('shud'),A=ui.anim;if(!el)return;if(!ui.w3d||(C3&&C3.fail)||!A||!A.cur){if(!el.hidden)el.hidden=true;return;}
   const h=A.h,sh=A.cur.shots[A.si],mv=A.phase==='shot',P=mv?shotPhase(sh,A.t):{f:1},p=mv?(P.f>0?shotAt(sh,pathF(sh,P.f)):sh.from):sh.to,done=A.phase==='post'||A.phase==='idle',d=dist(p,h.pin),lie=lieAt(h,sh.from),wh=sh.by&&ui.board&&(ui.board.players||[]).find(q=>q.id===sh.by);
-  let H=`<div class="sh1"><b>${done?`Hole ${isPo(A.cur)||ui.fplay?A.cur.hole+1:hnum(evA(),A.cur.hole)}`:sh.k==='drop'?'Penalty':sh.k==='pick'?'Picks up':sh.n&&wh?esc(lastN(wh.name)):'Shot '+(sh.n||A.si+1)}</b><span>${!done&&sh.n&&wh?ordS(sh.n)+' shot':'Par '+h.par}</span></div>`;
+  let H=`<div class="sh1"><b>${done?`Hole ${isPo(A.cur)||ui.fplay?A.cur.hole+1:hnum(evA(),A.cur.hole)}`:sh.k==='drop'?'Penalty':sh.k==='pick'?'Picks up':wh?esc(lastN(wh.name)):'Shot '+(sh.n||A.si+1)}</b><span>${!done&&wh?ordS(sh.n||A.si+1)+' shot':'Par '+h.par}</span></div>`;
   if(done){const v=madeOn(A.cur),e=evA(),k=nxK(e,hkey(A.cur.round,A.cur.hole)),left=!ui.fplay&&A.live&&A.phase==='idle'&&e.status!=='final'&&k!==18*nR(e)&&(ui.feed||[]).some(x=>hkey(x.round,x.hole)===k)?Math.ceil((holeAt(e,k)-srvNow())/1000):0;
-    H+=A.cur.sc?`${A.cur.with.map(id=>`<div class="sh3"><span>${esc(lastN(nameIn(id)))}</span><b>${A.cur.sc[id]?SCORE_NAMES[A.cur.sc[id]-h.par]||'A '+A.cur.sc[id]:''}</b></div>`).join('')}${left>0?`<p>Next hole in ${left}</p>`:''}`:`<div class="sh2">${v?SCORE_NAMES[v-h.par]||'A '+v:'Done'}</div>${left>0?`<p>Next hole in ${left}</p>`:''}`;}
+    H+=A.cur.sc?`${A.cur.with.map(id=>`<div class="sh3"><span>${esc(sideN(A.cur,id,1))}</span><b>${A.cur.sc[id]?SCORE_NAMES[A.cur.sc[id]-h.par]||'A '+A.cur.sc[id]:''}</b></div>`).join('')}${left>0?`<p>Next hole in ${left}</p>`:''}`:`<div class="sh2">${v?SCORE_NAMES[v-h.par]||'A '+v:'Done'}</div>${left>0?`<p>Next hole in ${left}</p>`:''}`;}
   else{const inn=sh.holed&&!mv;H+=`<div class="sh2">${inn?'In the hole':`${farTxt(d,lie==='green'||sh.k==='putt')}<small>to hole</small>`}</div>`;
     const c=clubOf(sh,h);if(mv){if(c)H+=`<p><b>${c}</b>${sh.k==='drop'||sh.k==='pick'?'':' '+(LIEN[lie]||'')}</p>`;if(wh&&!sh.n)H+=`<p>${esc(lastN(wh.name))} to hit</p>`;}else H+=`<p>${esc(shotLine(sh))}</p>`;}
+  {const g=!ui.fplay&&cupVs(ui.watch,A.cur.round);if(g)H+=`<p class="shv">${A.cur.sc&&done?'':`v ${esc(g.vs)}<br>`}<b>${g.txt||'Match just starting'}</b></p>`;}
   if(el.hidden)el.hidden=false;if(H!==shudH||!el.firstChild){shudH=H;el.innerHTML=H;}}
 // over to the playoff, following your own golfer if he's in it
 function watchPo(){const po=ui.raw&&ui.raw.po;if(!po)return;const id=po.ids.find(x=>mine().some(g=>g.id===x))||po.ids[0];ui.watch=id;ui.anim=null;loadWatch().then(()=>{syncAnim();render();const v=document.getElementById('watchBox');if(v)v.scrollIntoView({block:'start'});});}
@@ -2257,7 +2264,7 @@ function c3Puff(ev,gy){const c3=C3,T3=c3.T3;if(!c3.puff){const g=new T3.BufferGe
 function c3Pace(){const c3=C3,n=performance.now(),d=n-(c3.lt||n);c3.lt=n;if(d<=0||d>3000)return;c3.ft.push(d);if(c3.ft.length<30)return;const s=c3.ft.slice().sort((a,b)=>a-b)[15];c3.ft=[];if(s>30&&c3.q<2){c3.q++;c3.trP=null;c3.gK=null;}}
 const whoIs=id=>D.golfers.find(g=>g.id===id)||(ui.board&&(ui.board.players||[]).find(p=>p.id===id))||{};
 // where the balls of the others on this hole lie while somebody else plays (not once they're holed or in the water)
-function restBalls(A){const S=A.cur&&A.cur.shots,sh=S&&S[Math.min(A.si,S.length-1)];if(!sh||!sh.n)return [];const last=new Map();for(let i=0;i<Math.min(A.si,S.length);i++)last.set(S[i].by,S[i]);last.delete(sh.by);return [...last.values()].filter(x=>!x.holed&&x.k!=='pick').map(x=>x.to);}
+function restBalls(A){const S=A.cur&&A.cur.shots,sh=S&&S[Math.min(A.si,S.length-1)];if(!sh||!sh.n)return [];const last=new Map();for(let i=0;i<Math.min(A.si,S.length);i++)last.set(S[i].bl||S[i].by,S[i]);last.delete(sh.bl||sh.by);return [...last.values()].filter(x=>!x.holed&&x.k!=='pick').map(x=>x.to);}
 // draw the hole in 3D onto the watch canvas; false if 3D isn't ready (the map is drawn instead)
 // turn the ball the way it's going (slowed when it's quick, or it would only shimmer)
 function c3Spin(bp,br,sh,on){const c3=C3,b=c3.ball,l=c3.spP;if(l&&on&&c3.spS===sh){const dx=bp.x-l.x,dz=bp.z-l.z,d=Math.hypot(dx,dz);if(d>1e-5&&d<3){const q=new c3.T3.Quaternion().setFromAxisAngle(new c3.T3.Vector3(dz/d,0,-dx/d),Math.min(.55,d/br*.6));b.quaternion.premultiply(q);}}

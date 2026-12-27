@@ -189,7 +189,8 @@ async function scheduleSeason(s: any, season: number, start: string, end: string
       if (cupDay) c = { ...c, ci: CUP_CI, name: CUP_NAME, type: 'Cup', purse: s.cup_purse, fee: 0, pm: 0 };
       const at = etInstant(dd.y, dd.m, dd.d, hours[(ti + k) % hours.length]);
       if (at.getTime() < cutoff) return;
-      rows.push({ tour: cupDay ? 'wc:p1' : tour, season, week: k + 1, name: c.name, ci: c.ci, type: c.type, purse: Math.round(c.purse * s.purse_mult), fee: Math.round(c.fee * s.fee_mult), pm: c.pm, starts_at: at.toISOString(), round_min: s.round_min, late_min: !cupDay && !E.isCol(tour) ? lateMin(s) : null, break_s: !cupDay && !E.isCol(tour) ? BREAK_S : null,
+      rows.push({ tour: cupDay ? 'wc:p1' : tour, season, week: k + 1, name: c.name, ci: c.ci, type: c.type, purse: Math.round(c.purse * s.purse_mult), fee: Math.round(c.fee * s.fee_mult), pm: c.pm, starts_at: at.toISOString(), // the Cup's matches (rounds 1 and 2) get twice as long a hole, so both sides can be watched; rounds 3 and 4 are on your own
+        round_min: cupDay ? 2 * s.round_min : s.round_min, late_min: cupDay ? s.round_min : !E.isCol(tour) ? lateMin(s) : null, break_s: !cupDay && !E.isCol(tour) ? BREAK_S : null,
         // college events are 54 holes, and the National Championship 72
         rounds: E.isCol(tour) && !last ? 3 : 4 });
     });
@@ -693,8 +694,8 @@ async function simNext(s: any, done: string[]) {
   // This runs every few seconds, so ask only for the small scheduling columns, and only for events that still have a
   // round to play (usually none). The full row, with its large meta, is fetched only for the one event being played.
   const LEFT = 'and(rounds.eq.1,rounds_done.lt.1),and(rounds.eq.2,rounds_done.lt.2),and(rounds.eq.3,rounds_done.lt.3),and(rounds.eq.4,rounds_done.lt.4),and(rounds.is.null,rounds_done.lt.4)';
-  const { data: evs } = await sb.from('events').select('id,name,tour,starts_at,rounds_done,rounds,round_min').eq('status', 'locked').not('tour', 'like', 'mp:%').not('tour', 'like', 'tm:%').or(LEFT).order('starts_at').limit(60);
-  const due = (e: any) => Date.parse(e.starts_at) + e.rounds_done * (e.round_min || 5) * 60e3;
+  const { data: evs } = await sb.from('events').select('id,name,tour,starts_at,rounds_done,rounds,round_min,late_min').eq('status', 'locked').not('tour', 'like', 'mp:%').not('tour', 'like', 'tm:%').or(LEFT).order('starts_at').limit(60);
+  const due = (e: any) => Date.parse(e.starts_at) + (Math.min(e.rounds_done, 2) * (e.round_min || 5) + Math.max(0, e.rounds_done - 2) * (e.late_min || e.round_min || 5)) * 60e3;
   const todo = (evs || []).filter((e: any) => e.rounds_done < (e.rounds || 4)).sort((a: any, b: any) => due(a) - due(b));
   const stale = new Date(Date.now() - 90e3).toISOString();
   for (const ev of todo.slice(0, 6)) {
@@ -722,6 +723,8 @@ async function simRound(ev: any) {
   // playing partners: a golfer drawn with a manager's golfer has his shots kept too, so the pair can be watched together
   const keep = new Set<string>(act.filter((p: any) => p.managed).map((p: any) => p.g.id));
   if (r >= 2 && E.pairsOn(ev)) for (const pr of E.pairUp(eng.players.map((p: any) => ({ id: p.g.id, s: p.ep.scores || [], cut: p.cut })), r) as string[][]) if (pr.some((id) => keep.has(id))) pr.forEach((id) => keep.add(id));
+  // the World Team Cup's matches: the other side's shots are kept as well, so a match can be watched whole
+  if (isW(ev.tour) && r < 2) for (const id of [...keep]) { const g = E.cupSides(ev.meta.cup, id, r); if (g) [...g.us, ...g.them].forEach((x: string) => keep.add(x)); }
   const row = (p: any, res: any, rd: number, h: number) => ({
     event_id: ev.id, golfer_id: p.g.id, round: rd, hole: h, mood: r1(p.st.mood), run: p.st.run,
     shots: res.shots.map((x: any) => ({ k: x.k, from: x.from.map(r1), to: x.to.map(r1), text: x.text, holed: !!x.holed, ...(x.q ? { q: x.q } : {}), ...(x.rl ? { rl: x.rl, rt: x.rt } : {}), ...(x.by ? { by: x.by } : {}) })),
