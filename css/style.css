@@ -1020,3 +1020,5 @@ button.stw::after{content:"";position:absolute;inset:0}button.stw b::after{conte
 .ms i.u{background:var(--flag);border-color:var(--flag);color:#1c2a22}.ms i.t{background:var(--board-under);border-color:var(--board-under);color:#1c2a22}.ms i.e{background:var(--board-ink);border-color:var(--board-ink);color:#1c2a22}.ms i.off{opacity:.35}
 .ms-k{font-size:.82rem;margin-top:8px!important;line-height:1.7}.ms-k i{display:inline-block;width:.8em;height:.8em;vertical-align:-.06em;margin:0 .35em 0 0}.ms-k span{display:inline-block;margin-right:1em}
 .cuptie .tg i .btn{display:block;margin:6px auto 2px}
+.ms.two .ms-t{display:flex;justify-content:flex-end;gap:10px}.ms.two .ms-t span{width:3.7rem}.ms.two .ms-t .wd{width:5.4rem}.ms.two .ms-r strong{font-size:1.5rem;width:3.7rem;min-width:0}.ms.two .ms-r .wd{width:5.4rem;font-size:1.35rem;white-space:nowrap}.ms.two .ms-r.me{background:var(--board-hi);margin-inline:-8px;padding-inline:8px;border-radius:6px}
+.ms-his{border-top:1px solid var(--board-line);padding:9px 0 0}.ms-his+.ms-d{border-top:0;padding-top:7px}
