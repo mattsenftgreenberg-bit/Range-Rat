@@ -865,19 +865,11 @@ b.neg{color:var(--bad)}
 .rojump{display:flex;justify-content:space-between;gap:10px;align-items:center;width:100%;text-align:left;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--flag);border-radius:8px;padding:11px 12px;cursor:pointer;margin-block:4px 14px}.rojump span{white-space:nowrap;text-decoration:underline}
 
 /* the World Team Cup */
-.cupstrip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-block:4px 14px}@media (max-width:560px){.cupstrip{grid-template-columns:1fr 1fr}}
-.cupstrip button{display:flex;flex-direction:column;gap:2px;text-align:left;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer}.cupstrip b{font-family:var(--display);font-size:1.1rem;line-height:1.1}.cupstrip small{color:var(--muted)}.cupstrip .done{border-top-color:var(--fill)}.cupstrip .on{border-color:var(--ink);border-top-color:var(--flag)}
 .cint{display:inline-block;margin-right:.35em;font-family:var(--emoji)}
-.cupboard td.rp{opacity:.75}.cupboard td.tot{font-weight:700;font-size:1.1em}.cupboard .tname .flag{margin-right:.4em}
 .cupfour>div{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:5px 0;border-top:1px solid var(--board-line)}.cupfour>div>span:first-child{flex:1 1 9em}.cupfour small{display:block;opacity:.7}.cupfour .me{font-weight:700}
 .cupwhat{margin:0;opacity:.85}
-.cuptie{border-top:1px solid var(--board-line);padding:8px 0}.cuptie.mine{background:var(--board-hi);margin-inline:-8px;padding-inline:8px;border-radius:6px}
-.cuptie .th,.cuptie .tg{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}.cuptie .th{font-family:var(--display);font-size:1.12rem;margin-bottom:3px}.cuptie .th b{white-space:nowrap}.cuptie span:last-child{text-align:right}.cuptie .flag{margin:0 .35em 0 0}.cuptie .th span:last-child .flag,.cuptie .th span:last-child .cint{margin:0 0 0 .35em}
-.cuptie .tg{font-size:.9rem;padding:2px 0}.cuptie .tg span{opacity:.75;overflow-wrap:anywhere}.cuptie .tg .w,.cuptie .th .w{opacity:1;font-weight:700}.cuptie i{font-style:normal;text-align:center;min-width:3.6em;font-variant-numeric:tabular-nums}.cuptie i small{display:block;font-size:.75em;opacity:.7}
-.cuplead .flag{margin-right:.4em}.cuplead th:first-child{width:2.4em}.cuplead th:nth-child(3){width:5.4em}.cuplead th:last-child{width:4em}
 .cuphow{padding-left:1.3em;display:grid;gap:8px}.cupteams{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.cupteam{display:flex;flex-direction:column;gap:3px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}.cupteam.mine{border:2px solid var(--flag)}.cupteam .linkbtn{text-align:left;text-decoration:none;overflow-wrap:anywhere}.cupteam .linkbtn small{color:var(--muted);margin-left:5px}.linkbtn.me{font-weight:700}
 .cupban{border:1px solid var(--line);border-left:5px solid var(--flag);border-radius:8px;padding:12px 14px}.cupban h2{margin:0}
-.cupboard .tname{text-transform:none;letter-spacing:0;font-size:1.05rem;line-height:1.2}.cupboard .tname::after{content:none}.cupboard .tname .flag,.cuplead .flag{width:1.15em;height:.86em;background-size:cover;margin-right:.35em}.cupboard td.rp{font-size:.92em}.cuplead td:nth-child(2){text-transform:none;letter-spacing:0}
 
 /* the range list */
 .rgbar{margin-top:12px}.rgbar>.btn{min-height:42px}
@@ -891,7 +883,6 @@ b.neg{color:var(--bad)}
 .rgr.done .rgs{color:var(--muted);font-weight:500}.rgr.done .rgw b{font-weight:500;color:var(--muted)}
 .rgo{display:flex;flex-direction:column;align-items:center;font-size:1.25rem;font-weight:700;line-height:1}.rgo small{font-size:.6rem;color:var(--muted);font-weight:600}
 .rgnav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
-.cupover{margin-top:16px}.cupover tbody td:nth-child(2){white-space:normal;overflow:visible;line-height:1.2}.cupover td .flag{margin-right:.35em}
 .nchamp td:first-child{white-space:nowrap}
 
 /* the college leaderboard: one board, three tabs */
@@ -995,3 +986,17 @@ button.stw::after{content:"";position:absolute;inset:0}button.stw b::after{conte
 .sklist li{display:flex;align-items:baseline;gap:.6em}.sklist li>div{flex:1;min-width:0}.sklist li small{display:block;line-height:1.25}.sklist li>span{flex:none}
 .shud .shv{margin-top:4px;padding-top:4px;border-top:1px solid rgba(255,255,255,.25);line-height:1.25}
 #withTag{white-space:normal;max-width:100%;text-align:left}
+
+.cupb .flag{width:1.35em;height:1em;background-size:cover;margin:0;flex:none}
+.cuprs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.cuprs button{font:inherit;color:inherit;background:none;border:1px solid var(--board-line);border-radius:6px;padding:7px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px}.cuprs b{font-family:var(--display);font-size:1.15rem;line-height:1}.cuprs small{font-size:.72rem;opacity:.85;white-space:nowrap}.cuprs button[aria-pressed=true]{background:var(--board-hi);border-color:var(--flag)}
+.board.cupb .cupnat{table-layout:fixed;width:100%}.board.cupb .cupnat td{padding:9px 5px}.cupnat .tname{display:flex;align-items:center;gap:.55em;max-width:100%;background:none;border:0;padding:0;color:inherit;font-family:inherit;font-size:1.02rem;font-weight:inherit;text-transform:none;letter-spacing:0;text-align:left;text-decoration:none}.cupnat .tname::after{content:none}.cupnat .tname>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cupnat .tyou{padding-left:2.55em;margin-top:2px;overflow:hidden;text-overflow:ellipsis;font-weight:400}.cupnat td.rp{opacity:.8;font-weight:400}.cupnat td.tot{font-weight:700;font-size:1.12em}.cupnat td:first-child{opacity:.8}
+.cupby{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;text-align:center;padding:4px 0 8px}.cupby small{display:block;font-size:.72rem;opacity:.75}.cupby b{font-family:var(--display);font-size:1.15rem}
+.cupmy{display:grid;gap:10px}.cupmy article{border:1px solid var(--board-line);border-radius:8px;overflow:hidden}.cupmy header{display:flex;align-items:center;gap:.6em;background:var(--board-hi);padding:9px 12px;font-size:1.05rem}.cupmy header>span:last-child:not(.flag){margin-left:auto;white-space:nowrap}.cupmy .cupwon{margin:0;padding:8px 12px 0;color:var(--flag);font-weight:700}
+.cupmy .g{display:flex;align-items:center;gap:10px;padding:10px 12px}.cupmy .g+.g{border-top:1px solid var(--board-line)}.cupmy .g>div{flex:1;min-width:0}.cupmy .g p{margin:2px 0 0;line-height:1.35}.cupmy .g small{display:block;opacity:.75;margin-top:2px;line-height:1.35}.cupmy .g .btn{align-self:center;flex:none}.cupmy .up{color:var(--flag)}.cupmy .dn{color:var(--board-under)}
+.cuptie{border:1px solid var(--board-line);border-radius:8px;padding:0 10px}.cuptie.mine{background:var(--board-hi)}.cuptie .th{all:unset;box-sizing:border-box;width:100%;cursor:pointer;padding:10px 0}.cuptie .th:focus-visible{outline:2px solid var(--flag);outline-offset:2px}.cuptie .th,.cuptie .tg{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center}.cuptie .th span{display:flex;align-items:center;gap:.5em;min-width:0}.cuptie .th span:not(.w) em{opacity:.85}.cuptie .th em{font-style:normal;line-height:1.15}.cuptie .th span:last-child{justify-content:flex-end;text-align:right}.cuptie .th b{font-family:var(--display);font-size:1.2rem;white-space:nowrap;min-width:3.6em;text-align:center}.cuptie .thru{margin:-6px 0 2px;text-align:center;font-size:.75rem;opacity:.75}
+.cuptie .tg{font-size:.9rem;padding:6px 0;border-top:1px solid var(--board-line)}.cuptie .tg span{opacity:.75;overflow-wrap:anywhere;line-height:1.2}.cuptie .tg span:last-child{text-align:right}.cuptie .w,.cuptie .th .w{opacity:1;font-weight:700}.cuptie .tg .w{opacity:1}.cuptie u{text-decoration-color:var(--flag);text-decoration-thickness:2px;text-underline-offset:3px}.cuptie i{font-style:normal;text-align:center;min-width:4.2em;padding:2px 4px;border-radius:4px;font-variant-numeric:tabular-nums}.cuptie i.l{box-shadow:inset 3px 0 0 var(--flag)}.cuptie i.r{box-shadow:inset -3px 0 0 var(--flag)}
+.cupsoon{padding:18px 0;text-align:center;margin:0}
+.cupsteps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.cupsteps li{border:1px solid var(--board-line);border-radius:6px;padding:7px 8px;min-width:0;opacity:.7}.cupsteps li.on{border-color:var(--flag);opacity:1}.cupsteps li.done{opacity:1}.cupsteps small{display:block;font-size:.72rem;opacity:.85}.cupsteps b{display:flex;gap:.4em;align-items:center;font-size:.9rem;line-height:1.2}
+.cupmy .past{display:flex;flex-wrap:wrap;gap:3px 12px;margin-top:4px;font-size:.84rem}.cupmy .past span{white-space:nowrap;opacity:.85}.cupnat th{white-space:nowrap;letter-spacing:.04em}
