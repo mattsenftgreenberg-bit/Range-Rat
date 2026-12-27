@@ -1061,10 +1061,13 @@ let rafOn=false,lastTs=0;
 function startLoop(){fitCanvas();paintHUD();paintSide();if(!rafOn){rafOn=true;lastTs=performance.now();requestAnimationFrame(frame);}}
 // move the hole on by dt ms: over the ball, the shot, a look at the result, and a moment at the end of the hole
 function stepA(dt){const A=ui.anim,sh=A.cur.shots[A.si];
-  if(A.phase==='shot'){if(A.pre>0){A.pre-=dt;return;}A.t+=dt*(sh.v||1)/shotDur(sh);if(A.t>=1){A.t=1;feedA(shotLine(sh));A.trail.push(sh);A.phase='wait';A.w=0;}}
+  if(A.phase==='shot'){if(A.pre>0){A.pre-=dt;return;}A.t+=dt*(sh.v||1)/shotDur(sh);if(A.t>=1){A.t=1;if(sh.alt)feedA(altLine(sh));feedA(shotLine(sh));A.trail.push(sh);A.phase='wait';A.w=0;}}
   else if(A.phase==='wait'){A.w+=dt;if(A.w>restMs(sh)){A.si++;if(A.si>=A.cur.shots.length){A.si=A.cur.shots.length-1;endHoleA();}else{A.phase='shot';A.t=0;A.pre=preMs(A.cur.shots[A.si]);}}}
   else if(A.phase==='post'){A.w+=dt;if(A.w>POSTMS){A.phase='idle';if(!A.quiet){if(ui.fplay)firstDone();else if(A.live){syncAnim();if(ui.anim.phase==='idle')letBoardOn();}}}}}
 // the shot in words, with who hit it when partners share a ball
+// a scramble: both partners hit and the better ball is played. The view shows the better one; `alt` is where the other finished (events before Dec 27 2026 didn't keep it)
+const isScr=x=>!!(x&&x.sc&&x.round===2&&isB2(ui.board)),altLine=sh=>`${lastN(nameIn(sh.alt.by))}: ${sh.alt.k==='full'?sh.alt.text.replace(/^.*? off the tee, |^.*? from \d+ yards?\. /,'').replace(/ (It dies into|The slope takes)[^.]*\./,''):sh.alt.text}`;
+const scrLine=(sh,mv)=>{const A=ui.anim;if(!isScr(A.cur)||sh.k==='drop'||sh.k==='pick')return '';if(sh.alt)return mv?`<p>${esc(altLine(sh))}</p>`:`<p><b>Playing ${esc(lastN(nameIn(sh.by)))}\u2019s ball</b></p>`;return A.cur.shots.some(s=>s.alt)||tapIn(sh)?'':'<p>Both hit. This is the better ball.</p>';};
 function shotLine(sh){const A=ui.anim,wh=sh.by&&ui.board&&(ui.board.players||[]).find(p=>p.id===sh.by);return (wh?lastN(wh.name)+': ':'')+(sh.holed?holedFor(sh.text,A.cur.sc&&sh.by?A.cur.sc[sh.by]:madeOn(A.cur),A.h.par):sh.text);}
 // what he's hitting, as the caddie would put it
 function clubOf(sh,h){const t=sh.text||'',m=t.match(/^(Driver|\d-wood|Hybrid|\d-iron|Pitching wedge|Gap wedge|Wedge)\b/i),l=lieAt(h,sh.from),d=dist(sh.from,h.pin);
@@ -1081,7 +1084,7 @@ function paintShud(){const el=document.getElementById('shud'),A=ui.anim;if(!el)r
   if(done){const v=madeOn(A.cur),e=evA(),k=nxK(e,hkey(A.cur.round,A.cur.hole)),left=!ui.fplay&&A.live&&A.phase==='idle'&&e.status!=='final'&&k!==18*nR(e)&&(ui.feed||[]).some(x=>hkey(x.round,x.hole)===k)?Math.ceil((holeAt(e,k)-srvNow())/1000):0;
     H+=A.cur.sc?`${A.cur.with.map(id=>`<div class="sh3"><span>${esc(sideN(A.cur,id,1))}</span><b>${A.cur.sc[id]?SCORE_NAMES[A.cur.sc[id]-h.par]||'A '+A.cur.sc[id]:''}</b></div>`).join('')}${left>0?`<p>Next hole in ${left}</p>`:''}`:`<div class="sh2">${v?SCORE_NAMES[v-h.par]||'A '+v:'Done'}</div>${left>0?`<p>Next hole in ${left}</p>`:''}`;}
   else{const inn=sh.holed&&!mv;H+=`<div class="sh2">${inn?'In the hole':`${farTxt(d,lie==='green'||sh.k==='putt')}<small>to hole</small>`}</div>`;
-    const c=clubOf(sh,h);if(mv){if(c)H+=`<p><b>${c}</b>${sh.k==='drop'||sh.k==='pick'?'':' '+(LIEN[lie]||'')}</p>`;if(wh&&!sh.n)H+=`<p>${esc(lastN(wh.name))} to hit</p>`;}else H+=`<p>${esc(shotLine(sh))}</p>`;}
+    const c=clubOf(sh,h);if(mv){if(c)H+=`<p><b>${c}</b>${sh.k==='drop'||sh.k==='pick'?'':' '+(LIEN[lie]||'')}</p>`;if(wh&&!sh.n)H+=`<p>${esc(lastN(wh.name))} to hit</p>`;}else H+=`<p>${esc(shotLine(sh))}</p>`;H+=scrLine(sh,mv);}
   {const g=!ui.fplay&&cupVs(ui.watch,A.cur.round);if(g)H+=`<p class="shv">${A.cur.sc&&done?'':`against ${esc(g.vs)}<br>`}<b>${g.txt||'Match just starting'}</b></p>`;}
   if(el.hidden)el.hidden=false;if(H!==shudH||!el.firstChild){shudH=H;el.innerHTML=H;}}
 // over to the playoff, following your own golfer if he's in it
@@ -2399,7 +2402,7 @@ function c3Puff(ev,gy){const c3=C3,T3=c3.T3;if(!c3.puff){const g=new T3.BufferGe
 function c3Pace(){const c3=C3,n=performance.now(),d=n-(c3.lt||n);c3.lt=n;if(d<=0||d>3000)return;c3.ft.push(d);if(c3.ft.length<30)return;const s=c3.ft.slice().sort((a,b)=>a-b)[15];c3.ft=[];if(s>30&&c3.q<2){c3.q++;c3.trP=null;c3.gK=null;}}
 const whoIs=id=>D.golfers.find(g=>g.id===id)||(ui.board&&(ui.board.players||[]).find(p=>p.id===id))||{};
 // where the balls of the others on this hole lie while somebody else plays (not once they're holed or in the water)
-function restBalls(A){const S=A.cur&&A.cur.shots,sh=S&&S[Math.min(A.si,S.length-1)];if(!sh||!sh.n)return [];const last=new Map();for(let i=0;i<Math.min(A.si,S.length);i++)last.set(S[i].bl||S[i].by,S[i]);last.delete(sh.bl||sh.by);return [...last.values()].filter(x=>!x.holed&&x.k!=='pick').map(x=>x.to);}
+function restBalls(A){const S=A.cur&&A.cur.shots,sh=S&&S[Math.min(A.si,S.length-1)];if(!sh||!sh.n)return [];const last=new Map();for(let i=0;i<Math.min(A.si,S.length);i++)last.set(S[i].bl||S[i].by,S[i]);last.delete(sh.bl||sh.by);const L=[...last.values()].filter(x=>!x.holed&&x.k!=='pick').map(x=>x.to);if(sh.alt&&!/water|ob/.test(lieAt(A.h,sh.alt.to)))L.push(sh.alt.to);return L;}
 // draw the hole in 3D onto the watch canvas; false if 3D isn't ready (the map is drawn instead)
 // turn the ball the way it's going (slowed when it's quick, or it would only shimmer)
 function c3Spin(bp,br,sh,on){const c3=C3,b=c3.ball,l=c3.spP;if(l&&on&&c3.spS===sh){const dx=bp.x-l.x,dz=bp.z-l.z,d=Math.hypot(dx,dz);if(d>1e-5&&d<3){const q=new c3.T3.Quaternion().setFromAxisAngle(new c3.T3.Vector3(dz/d,0,-dx/d),Math.min(.55,d/br*.6));b.quaternion.premultiply(q);}}

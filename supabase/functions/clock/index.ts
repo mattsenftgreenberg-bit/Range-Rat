@@ -734,7 +734,7 @@ async function simRound(ev: any) {
   if (b2) cupKeep(ev, b2, keep); else if (isW(ev.tour) && r < 2) for (const id of [...keep]) { const g = E.cupSides(ev.meta.cup, id, r); if (g) [...g.us, ...g.them].forEach((x: string) => keep.add(x)); }
   const row = (p: any, res: any, rd: number, h: number) => ({
     event_id: ev.id, golfer_id: p.g.id, round: rd, hole: h, mood: r1(p.st.mood), run: p.st.run,
-    shots: res.shots.map((x: any) => ({ k: x.k, from: x.from.map(r1), to: x.to.map(r1), text: x.text, holed: !!x.holed, ...(x.q ? { q: x.q } : {}), ...(x.rl ? { rl: x.rl, rt: x.rt } : {}), ...(x.by ? { by: x.by } : {}) })),
+    shots: res.shots.map((x: any) => ({ k: x.k, from: x.from.map(r1), to: x.to.map(r1), text: x.text, holed: !!x.holed, ...(x.q ? { q: x.q } : {}), ...(x.rl ? { rl: x.rl, rt: x.rt } : {}), ...(x.by ? { by: x.by } : {}), ...(x.alt ? { alt: { ...x.alt, to: x.alt.to.map(r1) } } : {}) })),
   });
   for (let h = 0; h < eng.course.holes.length; h++) {
     eng.hole = h;

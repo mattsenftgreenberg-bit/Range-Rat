@@ -406,7 +406,8 @@ function playHole(g,st,h,ctx){
   for(let guard=0;guard<40;guard++){
     if(B.n>=10){shots.push({k:'pick',from:B.pos,to:B.pos,text:'Picks up. Mark it a 10.',...(two?{by:two[0].g.id}:{})});break;}
     let b;
-    if(scr){const C=two.map((x,i)=>({...stroke(x.g,x.st,fx[i],h,B,ctx),i}));b=C.sort((x,y)=>scrLeft(x,h)-scrLeft(y,h))[0];b.shots=b.shots.map(o=>({...o,by:two[b.i].g.id}));}
+    if(scr){const C=two.map((x,i)=>({...stroke(x.g,x.st,fx[i],h,B,ctx),i}));b=C.sort((x,y)=>scrLeft(x,h)-scrLeft(y,h))[0];b.shots=b.shots.map(o=>({...o,by:two[b.i].g.id}));
+      const l=C[1],q=l.shots[0];if(!l.done&&!(q.k==='putt'&&dist(B.pos,h.pin)*3<5))b.shots[0].alt={by:two[l.i].g.id,k:q.k,to:q.to,text:q.text};} // the partner's ball, for the page to show (not from tap-in range)
     else if(duo){const x=turn++%2;b=stroke(duo[x].g,duo[x].st,fx[x],h,B,ctx);b.shots=b.shots.map(o=>({...o,by:duo[x].g.id}));}
     else b=stroke(g,st,e0,h,B,ctx);
     shots.push(...b.shots);B=b;if(b.done)break;
