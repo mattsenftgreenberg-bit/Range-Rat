@@ -3,7 +3,7 @@
 // set up the world, lock fields at the entry deadline, play rounds, pay out finished events,
 // run the daily refresh at midnight New York time, and close the season at the end of each month.
 import { land } from '../_shared/land.js';
-import { CUP_NAME, cupHole, cupKeep, cupNext, cupPairHole, cupState, finalizeCup, isB2, isW, lockCup } from '../_shared/cup.ts';
+import { CUP_NAME, cupHole, cupKeep, cupNext, cupPairHole, cupPlayoff, cupState, finalizeCup, isB2, isW, lockCup } from '../_shared/cup.ts';
 import { NAT_NAME, clearLeftovers, collegeField, collegeSetup, joinSchool, recruit, spendNil, teamFinish } from '../_shared/college.ts';
 import {
   sb, E, settings, clockSecretOk, json, CORS, etParts, etDate, etInstant, uniqueName, TORDER, RIVALS, rawCo, coLift, coachRatings,
@@ -758,8 +758,8 @@ async function simRound(ev: any) {
   // level at the top of a tour event: sudden death on the 18th, played now and shown on the clock after the last round
   // (each extra hole is stored as a hole of an extra round; `at` is when each starts and `end` when it's over, in seconds after the last putt)
   let playoff: any = null;
-  if (r === eng.last && (isX(ev.tour) || !String(ev.tour).includes(':'))) {
-    const sd = E.suddenDeath(eng);
+  if (r === eng.last && (b2 || isX(ev.tour) || !String(ev.tour).includes(':'))) {
+    const sd = b2 ? cupPlayoff(eng, ev, b2, card) : E.suddenDeath(eng);
     if (sd) {
       let t = 20; const at: number[] = [];
       sd.holes.forEach((H: any[], i: number) => { at.push(t); t += 10 + 28 * H.length; for (const x of H) shots.push(row(x.p, x.res, r + 1, i)); });

@@ -65,6 +65,13 @@ export function cupPairHole(eng: any, cup: any, st: any) {
   }
   return out;
 }
+// the final finished level: the top-rated golfer of each side, sudden death on the 18th. Null if there's a winner already
+export function cupPlayoff(eng: any, ev: any, st: any, card: Map<any, number[]>) {
+  const t = st.ties[0], T = ev.meta.cup.T, P = new Map<string, any>(eng.players.map((p: any) => [p.g.id, p])), sum = (k: number) => T[k].ids.reduce((a: number, id: string) => a + sumA(card.get(P.get(id))!), 0);
+  if (sum(t.a) !== sum(t.b)) return null;
+  const top = (k: number) => T[k].ids.map((id: string) => P.get(id)).sort((x: any, y: any) => E.ratingFor(y.g, ev.ci) - E.ratingFor(x.g, ev.ci))[0];
+  return E.suddenDeath({ ...eng, players: [top(t.a), top(t.b)].map((p: any) => ({ ...p, evPar: 0, cut: false })) });
+}
 const B2 = { pos: [17, 9, 5, 3, 2, 1], share: [0, 0, 0.055, 0.115, 0.2, 0.35], went: ['lost in the round of 32', 'lost in the round of 16', 'lost in the quarterfinals', 'lost in the semifinals', 'lost in the final', 'won it'] };
 // the draw for round 2, made once round 1 is in the books
 export function cupNext(cup: any, players: any[], cards: Map<any, number[]>, ci: number) {
@@ -75,7 +82,7 @@ export async function finalizeCup(ev: any, s: any, done: string[]) {
   const { data: claimed } = await sb.from('events').update({ status: 'final' }).eq('id', ev.id).eq('status', 'locked').select('id');
   if (!claimed?.length) return;
   const { data: eps } = await sb.from('event_players').select('*').eq('event_id', ev.id), cup = ev.meta.cup, cd = new Map((eps || []).map((p: any) => [p.golfer_id, p.scores || []]));
-  const b2 = cup.v === 2, run = b2 ? E.cupRun(cup, (id: string) => cd.get(id), ev.ci) : null, S = b2 ? null : E.cupScore(cup, (id: string) => cd.get(id), ev.ci), ids4 = new Map(cup.T.map((t: any) => [t.k, t.ids]));
+  const b2 = cup.v === 2, run = b2 ? E.cupRun(cup, (id: string) => cd.get(id), ev.ci, ev.meta.playoff) : null, S = b2 ? null : E.cupScore(cup, (id: string) => cd.get(id), ev.ci), ids4 = new Map(cup.T.map((t: any) => [t.k, t.ids]));
   if (b2 && run.champ == null) throw new Error('cup: no champion yet');
   // the bracket: a place, a prize and points towards the three-event Cup, by how far each team got
   const teams = b2 ? cup.T.map((t: any, i: number) => { const g = run.out[i] ?? 5, pay = Math.round(ev.purse * B2.share[g]); return { k: t.k, n: t.n, c: t.c, pos: B2.pos[g], tot: E.CB_PTS[g], out: g, pay, each: Math.round(pay / 4) }; }).sort((x: any, y: any) => x.pos - y.pos)

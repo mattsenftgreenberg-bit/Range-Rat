@@ -623,17 +623,19 @@ function cupSeed(T){const n=T.length;let ord=[0];while(ord.length<n)ord=ord.flat
 const cbPairs=(ids,r)=>r===1||r===2?cupPairs(ids):ids.map(i=>[i]);
 const cbBird=(s,p)=>{const d=s-p;return s===1||d<=-3?5:d===-2?3:d===-1?1:0;};
 // one meeting. a, b: places in T. a/b score (`pa`,`pb`): matches won in rounds 0-2, birdie total, or shots to par. win: who's through, once every card is in
-function cbTie(cup,r,a,b,card,pars){const A=cup.T[a].ids,B=cup.T[b].ids,rd=i=>(card(i)||[])[r]||[],X=cbPairs(A,r),Y=cbPairs(B,r),t={r,a,b,games:null,pa:0,pb:0,up:0,by:'',win:null,thru:0};
+function cbTie(cup,r,a,b,card,pars,po){const A=cup.T[a].ids,B=cup.T[b].ids,rd=i=>(card(i)||[])[r]||[],X=cbPairs(A,r),Y=cbPairs(B,r),t={r,a,b,games:null,pa:0,pb:0,up:0,by:'',win:null,thru:0};
   const Sx=X.map(x=>rd(x[0])),Sy=Y.map(y=>rd(y[0])),par=c=>sum(c.map((s,h)=>s-pars[h])),bird=c=>sum(c.map((s,h)=>cbBird(s,pars[h])));t.thru=Math.min(...Sx.concat(Sy).map(c=>c.length));
   const sa=sum(Sx.map(par)),sb=sum(Sy.map(par)),ba=sum(Sx.map(bird)),bb=sum(Sy.map(bird));t.sa=sa;t.sb=sb;
   let L;if(r<3){t.games=X.map((x,i)=>({x,y:Y[i],...cupMatch(Sx[i],Sy[i])}));for(const g of t.games)if(g.thru){t.pa+=g.up>0?1:g.up<0?0:.5;t.pb+=g.up<0?1:g.up>0?0:.5;}t.up=sum(t.games.map(g=>g.up));L=[[t.pa-t.pb,''],[t.up,'holes'],[sb-sa,'shots'],[ba-bb,'birdies']];}
-  else if(r===3){t.pa=ba;t.pb=bb;L=[[ba-bb,''],[sb-sa,'shots']];}else{t.pa=sa;t.pb=sb;L=[[sb-sa,''],[ba-bb,'birdies']];}
+  else if(r===3){t.pa=ba;t.pb=bb;L=[[ba-bb,''],[sb-sa,'shots']];}else{t.pa=sa;t.pb=sb;L=[[sb-sa,'']];}
+  // the final is never settled by a tie-break: level means a playoff between each side's top man (po: {ids, win} once it's under way or over)
+  if(r===4&&t.pa===t.pb&&t.thru>=HOLES){t.lead=t.ahead=0;t.po=true;t.by='po';const w=po&&po.win;if(w)t.win=A.includes(w)?a:b;return t;}
   // still level: the best single card, then the next best, and so on; then the better seed
   const lo=Sx.map(par).sort((x,y)=>x-y),lp=Sy.map(par).sort((x,y)=>x-y);lo.forEach((v,i)=>L.push([lp[i]-v,'card']));L.push([cup.T[b].sd-cup.T[a].sd,'seed']);
   const d=L.find(q=>q[0]);t.lead=Math.sign(L[0][0]);t.ahead=Math.sign(d[0]);t.by=d[1];if(t.thru>=HOLES)t.win=d[0]>0?a:b;return t;}
 // the whole bracket as it stands: rounds[r] = the meetings (null while a side isn't known), out: the round each team lost in, champ
-function cupRun(cup,card,ci){const pars=COURSES[ci].holes.map(h=>h.par),n=cup.T.length,rounds=[],out=cup.T.map(()=>null);let P=cup.T.map((_,i)=>i),r=0;
-  while(P.length>1){const M=[];for(let i=0;i<P.length;i+=2)M.push(P[i]==null||P[i+1]==null?null:cbTie(cup,r,P[i],P[i+1],card,pars));M.forEach(t=>{if(t&&t.win!=null)out[t.win===t.a?t.b:t.a]=r;});rounds.push(M);P=M.map(t=>t?t.win:null);r++;}
+function cupRun(cup,card,ci,po){const pars=COURSES[ci].holes.map(h=>h.par),n=cup.T.length,rounds=[],out=cup.T.map(()=>null);let P=cup.T.map((_,i)=>i),r=0;
+  while(P.length>1){const M=[];for(let i=0;i<P.length;i+=2)M.push(P[i]==null||P[i+1]==null?null:cbTie(cup,r,P[i],P[i+1],card,pars,po));M.forEach(t=>{if(t&&t.win!=null)out[t.win===t.a?t.b:t.a]=r;});rounds.push(M);P=M.map(t=>t?t.win:null);r++;}
   return{rounds,out,champ:P[0],n};}
 // his match in round r: his side, the other side and the two teams; null if his team isn't playing
 function cbSides(cup,run,id,r){const t=cup.T.findIndex(x=>x.ids.includes(id)),m=t<0?null:(run.rounds[r]||[]).find(q=>q&&(q.a===t||q.b===t));if(!m)return null;const o=m.a===t?m.b:m.a,X=cbPairs(cup.T[t].ids,r),i=X.findIndex(x=>x.includes(id));return{us:X[i],them:cbPairs(cup.T[o].ids,r)[i],own:cup.T[t],foe:cup.T[o],tie:m,first:m.a===t};}
