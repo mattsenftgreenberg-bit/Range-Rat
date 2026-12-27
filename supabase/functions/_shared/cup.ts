@@ -27,7 +27,7 @@ export async function lockCup(ev: any, done: string[]) {
   for (const t of T) for (const id of t.ids) { const g: any = gm.get(id); if (!g.manager_id) continue; (by[g.manager_id] ??= []).push(`${g.name} (${t.n})`); ents.push({ event_id: ev.id, golfer_id: id, manager_id: g.manager_id, status: 'in', fee: 0 }); }
   if (ents.length) await sb.from('entries').upsert(ents);
   for (const mid in by) {
-    const l = by[mid], names = l.length === 1 ? l[0] : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`, msg = `Called up for the ${CUP_NAME}: ${names}.`;
+    const l = by[mid], names = l.length === 1 ? l[0] : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`, msg = `Called up for ${ev.test ? 'a no-money test of ' : ''}the ${CUP_NAME}: ${names}.`;
     await addNews(mid, [msg]);
     if (!ev.test) await pushTo(mid, 'start', [`${msg} Starting in a few minutes.`], { tag: 'start-' + ev.id, ttl: 900, url: '#board/' + ev.id }).catch(() => {});
   }
