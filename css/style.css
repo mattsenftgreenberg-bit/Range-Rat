@@ -1007,5 +1007,7 @@ button.stw::after{content:"";position:absolute;inset:0}button.stw b::after{conte
 .cupb .cupfour>div{padding:9px 0;flex-wrap:nowrap;white-space:normal;letter-spacing:0;font-family:var(--body,inherit)}.cupb .cupfour>div:first-child{border-top:0}.cupb .cupfour small{line-height:1.4;opacity:.8;font-size:.86rem}.cupb .cupfour .me{font-weight:400}.cupfour em{font-style:normal;font-size:.72rem;border:1px solid var(--flag);border-radius:4px;padding:1px 5px;margin-left:.5em}.cupfour .up{color:var(--flag)}.cupfour .dn{color:var(--board-under)}
 .cuprule{border-left:4px solid var(--flag);padding:4px 0 4px 12px}.cuprule>b{font-size:1.05rem}.cuprule>span{opacity:.75;font-size:.88rem;margin-left:.3em}.cuprule p{margin:4px 0 0;line-height:1.4;font-size:.94rem}
 .cuprs button{padding:7px 1px}.cuprs small{font-size:.68rem}.cupby small{font-size:.68rem;letter-spacing:0}
-.cupnat .tname>span:last-child{white-space:normal;overflow:visible;line-height:1.15}.cupnat col:nth-last-child(2){width:5em}
+.cupnat .tname>span:last-child{white-space:normal;overflow:visible;line-height:1.15}
 .cuptie .tg i{padding:2px 7px;min-width:5em;white-space:nowrap}.cuptie .th,.cuptie .tg{gap:8px}.cuptie .th b{font-size:1.12rem;min-width:3.4em}.cuptie .th .flag{width:1.2em;height:.9em}.cuptie .th em{font-size:.95em}
+@media (max-width:379px){.cupb .cbtabs button{font-size:.76rem;padding-inline:0}.cuprs small{font-size:.62rem}.cupb .tname,.cupnat .tname{gap:.4em}.cupnat .tname{font-size:.96rem}.cupb .flag{width:1.15em;height:.86em}.cupnat td,.cupnat th{padding-inline:3px!important}}
+.cupnat .tname>span:last-child,.cupnat .tname{overflow-wrap:normal;word-break:normal}
