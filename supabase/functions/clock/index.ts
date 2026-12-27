@@ -3,7 +3,7 @@
 // set up the world, lock fields at the entry deadline, play rounds, pay out finished events,
 // run the daily refresh at midnight New York time, and close the season at the end of each month.
 import { land } from '../_shared/land.js';
-import { CUP_NAME, cupHole, cupNext, finalizeCup, isW, lockCup } from '../_shared/cup.ts';
+import { CUP_NAME, cupHole, cupKeep, cupNext, cupPairHole, cupState, finalizeCup, isB2, isW, lockCup } from '../_shared/cup.ts';
 import { NAT_NAME, clearLeftovers, collegeField, collegeSetup, joinSchool, recruit, spendNil, teamFinish } from '../_shared/college.ts';
 import {
   sb, E, settings, clockSecretOk, json, CORS, etParts, etDate, etInstant, uniqueName, TORDER, RIVALS, rawCo, coLift, coachRatings,
@@ -161,7 +161,7 @@ function majorOf(tour: string, season: number) {
 const BREAK_S = 45; // seconds before rounds 3 and 4, while the pairings go up
 const lateMin = (s: any) => Math.max(Number(s.round_min), Number(s.late_min) || 0);
 // seconds from the first tee shot to the end of the last round
-const regSecs = (ev: any, s: any) => { const a = Number(ev.round_min || s.round_min), b = Number(ev.late_min || a), n = ev.rounds || 4; return (Math.min(n, 2) * a + Math.max(0, n - 2) * b) * 60 * E.holesIn(ev) / 18 + Math.max(0, n - 2) * (Number(ev.break_s) || 0); };
+const regSecs = (ev: any, s: any) => { const a = Number(ev.round_min || s.round_min), b = Number(ev.late_min || a), n = ev.rounds || 4; if (n > 4) return n * a * 60 + (n - 1) * (Number(ev.break_s) || 0); return (Math.min(n, 2) * a + Math.max(0, n - 2) * b) * 60 * E.holesIn(ev) / 18 + Math.max(0, n - 2) * (Number(ev.break_s) || 0); };
 async function scheduleSeason(s: any, season: number, start: string, end: string) {
   const days: { y: number; m: number; d: number }[] = [];
   for (let t = Date.parse(start + 'T12:00:00Z'); t <= Date.parse(end + 'T12:00:00Z'); t += 864e5) {
@@ -189,10 +189,10 @@ async function scheduleSeason(s: any, season: number, start: string, end: string
       if (cupDay) c = { ...c, ci: CUP_CI, name: CUP_NAME, type: 'Cup', purse: s.cup_purse, fee: 0, pm: 0 };
       const at = etInstant(dd.y, dd.m, dd.d, hours[(ti + k) % hours.length]);
       if (at.getTime() < cutoff) return;
-      rows.push({ tour: cupDay ? 'wc:p1' : tour, season, week: k + 1, name: c.name, ci: c.ci, type: c.type, purse: Math.round(c.purse * s.purse_mult), fee: Math.round(c.fee * s.fee_mult), pm: c.pm, starts_at: at.toISOString(), // the Cup's matches (rounds 1 and 2) get twice as long a hole, so both sides can be watched; rounds 3 and 4 are on your own
-        round_min: cupDay ? 2 * s.round_min : s.round_min, late_min: cupDay ? s.round_min : !E.isCol(tour) ? lateMin(s) : null, break_s: !cupDay && !E.isCol(tour) ? BREAK_S : null,
+      rows.push({ tour: cupDay ? 'wc:p1' : tour, season, week: k + 1, name: c.name, ci: c.ci, type: c.type, purse: Math.round(c.purse * s.purse_mult), fee: Math.round(c.fee * s.fee_mult), pm: c.pm, starts_at: at.toISOString(), // every hole of the Cup is long enough to watch both sides
+        round_min: cupDay ? 2 * s.round_min : s.round_min, late_min: cupDay ? null : !E.isCol(tour) ? lateMin(s) : null, break_s: !E.isCol(tour) ? BREAK_S : null,
         // college events are 54 holes, and the National Championship 72
-        rounds: E.isCol(tour) && !last ? 3 : 4 });
+        rounds: cupDay ? 5 : E.isCol(tour) && !last ? 3 : 4 }); // the Cup is a bracket of five rounds
     });
   });
   if (rows.length) { const { error } = await sb.from('events').upsert(rows, { onConflict: 'tour,starts_at', ignoreDuplicates: true }); if (error) throw new Error('schedule: ' + error.message); }
@@ -693,7 +693,7 @@ async function simNext(s: any, done: string[]) {
   // most overdue round first (when its round should start showing), and each round is claimed so two runners never play it twice
   // This runs every few seconds, so ask only for the small scheduling columns, and only for events that still have a
   // round to play (usually none). The full row, with its large meta, is fetched only for the one event being played.
-  const LEFT = 'and(rounds.eq.1,rounds_done.lt.1),and(rounds.eq.2,rounds_done.lt.2),and(rounds.eq.3,rounds_done.lt.3),and(rounds.eq.4,rounds_done.lt.4),and(rounds.is.null,rounds_done.lt.4)';
+  const LEFT = 'and(rounds.eq.1,rounds_done.lt.1),and(rounds.eq.2,rounds_done.lt.2),and(rounds.eq.3,rounds_done.lt.3),and(rounds.eq.4,rounds_done.lt.4),and(rounds.eq.5,rounds_done.lt.5),and(rounds.is.null,rounds_done.lt.4)';
   const { data: evs } = await sb.from('events').select('id,name,tour,starts_at,rounds_done,rounds,round_min,late_min').eq('status', 'locked').not('tour', 'like', 'mp:%').not('tour', 'like', 'tm:%').or(LEFT).order('starts_at').limit(60);
   const due = (e: any) => Date.parse(e.starts_at) + (Math.min(e.rounds_done, 2) * (e.round_min || 5) + Math.max(0, e.rounds_done - 2) * (e.late_min || e.round_min || 5)) * 60e3;
   const todo = (evs || []).filter((e: any) => e.rounds_done < (e.rounds || 4)).sort((a: any, b: any) => due(a) - due(b));
@@ -721,6 +721,9 @@ async function simRound(ev: any) {
     players: F.map(({ ep, g }: any) => ({ g, ep, managed: ep.managed, evPar: ep.ev_par, rounds: [], cut: ep.cut, weekForm: ep.week_form, slot0: ep.slot0, slot: ep.slot ?? undefined, st: r ? { mood: ep.mood } : undefined })),
   };
   if (r === 0) eng.players.forEach((p: any) => (p.weekForm = E.gauss() * (6 - p.g.sk.mental * 0.035) * 0.9));
+  // the Cup's bracket: only the teams still in it play this round
+  const b2 = isB2(ev) ? cupState(ev, F) : null;
+  if (b2) { if (!b2.alive.size) throw new Error('cup: nobody left to play'); for (const p of eng.players) p.cut = !b2.alive.has(p.g.id); }
   E.beginRound(eng);
   const act = eng.players.filter((p: any) => !p.cut), card = new Map<any, number[]>(act.map((p: any) => [p, [] as number[]])), shots: any[] = [];
   const quick = isQ(ev.tour), ext = new Map<any, any>(eng.players.map((p: any) => [p, { gir: 0, drive: 0, aces: 0, fw: 0, fwc: 0, putts: 0, ud: 0, udc: 0, holes: 0, ...(p.ep.extra || {}) }]));
@@ -728,15 +731,15 @@ async function simRound(ev: any) {
   const keep = new Set<string>(act.filter((p: any) => p.managed).map((p: any) => p.g.id));
   if (r >= 2 && E.pairsOn(ev)) for (const pr of E.pairUp(eng.players.map((p: any) => ({ id: p.g.id, s: p.ep.scores || [], cut: p.cut })), r) as string[][]) if (pr.some((id) => keep.has(id))) pr.forEach((id) => keep.add(id));
   // the World Team Cup's matches: the other side's shots are kept as well, so a match can be watched whole
-  if (isW(ev.tour) && r < 2) for (const id of [...keep]) { const g = E.cupSides(ev.meta.cup, id, r); if (g) [...g.us, ...g.them].forEach((x: string) => keep.add(x)); }
+  if (b2) cupKeep(ev, b2, keep); else if (isW(ev.tour) && r < 2) for (const id of [...keep]) { const g = E.cupSides(ev.meta.cup, id, r); if (g) [...g.us, ...g.them].forEach((x: string) => keep.add(x)); }
   const row = (p: any, res: any, rd: number, h: number) => ({
     event_id: ev.id, golfer_id: p.g.id, round: rd, hole: h, mood: r1(p.st.mood), run: p.st.run,
     shots: res.shots.map((x: any) => ({ k: x.k, from: x.from.map(r1), to: x.to.map(r1), text: x.text, holed: !!x.holed, ...(x.q ? { q: x.q } : {}), ...(x.rl ? { rl: x.rl, rt: x.rt } : {}), ...(x.by ? { by: x.by } : {}) })),
   });
   for (let h = 0; h < eng.course.holes.length; h++) {
     eng.hole = h;
-    const duo = isW(ev.tour) && r === 1; // the cup's alternate-shot round
-    const out = duo ? cupHole(eng, ev.meta.cup) : E.simHole(eng);
+    const duo = b2 ? r === 1 || r === 2 : isW(ev.tour) && r === 1; // the cup's alternate-shot round
+    const out = duo ? (b2 ? cupPairHole(eng, ev.meta.cup, b2) : cupHole(eng, ev.meta.cup)) : E.simHole(eng);
     for (const [p, res] of out as Map<any, any>) {
       card.get(p)!.push(res.score);
       if (duo) { if (res.score === 1) ext.get(p).aces++; } else { const x = holeExtras(res, eng.course.holes[h]), o = ext.get(p); o.holes++; o.gir += x.gir; o.aces += x.ace; o.drive = Math.max(o.drive, x.drive); o.fw += x.fw; o.fwc += x.fwc; o.putts += x.putts; o.ud += x.ud; o.udc += x.udc;
@@ -765,7 +768,7 @@ async function simRound(ev: any) {
   }
   const rows = eng.players.map((p: any) => ({
     event_id: ev.id, golfer_id: p.g.id, managed: p.managed, slot0: p.slot0, slot: p.slot ?? null, week_form: p.weekForm,
-    mood: p.st ? p.st.mood : p.ep.mood, ev_par: p.evPar, cut: p.cut,
+    mood: p.st ? p.st.mood : p.ep.mood, ev_par: p.evPar, cut: b2 ? false : p.cut,
     scores: card.has(p) ? (p.ep.scores || []).concat([card.get(p)]) : p.ep.scores,
     extra: ext.get(p),
   }));
@@ -773,7 +776,7 @@ async function simRound(ev: any) {
   for (let i = 0; i < shots.length; i += 500) await sb.from('event_shots').upsert(shots.slice(i, i + 500));
   const { error } = await sb.from('event_players').upsert(rows);
   if (error) throw new Error('round save: ' + error.message);
-  await sb.from('events').update({ sim_claim: null, rounds_done: r + 1, cut_line: (ev.type === 'Shootout' ? r === 0 : r === 1) ? eng.cutLine : ev.cut_line, meta: { ...ev.meta, ...(playoff ? { playoff } : {}), ...(isW(ev.tour) && r === 0 ? { cup: cupNext(ev.meta.cup, eng.players, card, ev.ci) } : {}), wind: [...(ev.meta?.wind || []), eng.wind] } }).eq('id', ev.id);
+  await sb.from('events').update({ sim_claim: null, rounds_done: r + 1, cut_line: (ev.type === 'Shootout' ? r === 0 : r === 1) ? eng.cutLine : ev.cut_line, meta: { ...ev.meta, ...(playoff ? { playoff } : {}), ...(isW(ev.tour) && !b2 && r === 0 ? { cup: cupNext(ev.meta.cup, eng.players, card, ev.ci) } : {}), wind: [...(ev.meta?.wind || []), eng.wind] } }).eq('id', ev.id);
 }
 async function finalizeDue(s: any, done: string[]) {
   // a light look first (a bracket's meta is big); the full row only for the ones that are due
@@ -1227,7 +1230,7 @@ async function captureFeats(ev: any) {
   let drive: any = null, putt: any = null; const aces: any[] = [];
   for (const r of rows) {
     if (!ours.has(r.golfer_id)) continue;
-    if (isW(ev.tour) && r.round === 1) continue; // shared balls: no one golfer's record
+    if (isW(ev.tour) && (r.round === 1 || ((ev.rounds || 4) > 4 && r.round === 2))) continue; // shared balls: no one golfer's record
     const sh = (r.shots || []).filter((x: any) => x && x.from && x.to && x.k !== 'drop' && x.k !== 'pick'), h = C.holes[r.hole];
     if (!sh.length || !h) continue;
     const t0 = sh[0];

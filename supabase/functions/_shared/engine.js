@@ -400,29 +400,41 @@ function runOut(h,from,to,club,lieFrom){
 }
 
 // ctx.duo: two golfers sharing one ball ([{g,st},{g,st}], the first tees off), hitting in turn; each shot then says who played it (by)
+// ctx.scr: a scramble, two golfers ([{g,st},{g,st}]) who both hit every shot and carry on from the better one
 function playHole(g,st,h,ctx){
-  const duo=ctx.duo,fx=duo&&duo.map(x=>effective(x.g,x.st,ctx)),w=ctx.wind,shots=[];let e=duo?fx[0]:effective(g,st,ctx),turn=0;
-  const next=()=>{if(duo){const x=turn++%2;g=duo[x].g;st=duo[x].st;e=fx[x];}};
-  if(duo)shots.push=o=>Array.prototype.push.call(shots,{...o,by:g.id});
-  let pos=[0,0],lie='tee',n=0,putts=0,wet=0,holeOut=false;
+  const duo=ctx.duo,scr=ctx.scr,two=duo||scr,fx=two&&two.map(x=>effective(x.g,x.st,ctx)),e0=two?null:effective(g,st,ctx),shots=[];let turn=0;
+  let B={pos:[0,0],lie:'tee',n:0,putts:0,wet:0,holeOut:false};
   for(let guard=0;guard<40;guard++){
-    if(n>=10){shots.push({k:'pick',from:pos,to:pos,text:'Picks up. Mark it a 10.'});break;}
+    if(B.n>=10){shots.push({k:'pick',from:B.pos,to:B.pos,text:'Picks up. Mark it a 10.',...(two?{by:two[0].g.id}:{})});break;}
+    let b;
+    if(scr){const C=two.map((x,i)=>({...stroke(x.g,x.st,fx[i],h,B,ctx),i}));b=C.sort((x,y)=>scrLeft(x,h)-scrLeft(y,h))[0];b.shots=b.shots.map(o=>({...o,by:two[b.i].g.id}));}
+    else if(duo){const x=turn++%2;b=stroke(duo[x].g,duo[x].st,fx[x],h,B,ctx);b.shots=b.shots.map(o=>({...o,by:duo[x].g.id}));}
+    else b=stroke(g,st,e0,h,B,ctx);
+    shots.push(...b.shots);B=b;if(b.done)break;
+  }
+  return{score:B.n,shots,putts:B.putts,wet:B.wet,holeOut:B.holeOut};
+}
+// roughly how many shots a side has used and still needs, to pick the better ball in a scramble
+const scrLeft=(b,h)=>{if(b.done)return b.n-1;const d=dist(b.pos,h.pin);return b.n+(b.lie==='green'?1+Math.min(1.15,Math.pow(d*3/28,.75)*.62):2+d/190+({fairway:0,fringe:-.35,rough:.18,sand:.4,fescue:.45,trees:.55,tree:.55}[b.lie]??.25));};
+// one swing or putt (and any penalty drop after it) from where the ball lies: the shots to show and where that leaves it
+function stroke(g,st,e,h,B,ctx){
+  const w=ctx.wind,shots=[];let {pos,lie,n,putts,wet,holeOut}=B;const ret=(p,l,done)=>({pos:p,lie:l,n,putts,wet,holeOut,done:!!done,shots});
     const d=dist(pos,h.pin);
     if(lie==='green'){
-      next();const ft=Math.max(1,d*3),left=putt(g,e,ft);n++;putts++;
-      if(!left){shots.push({k:'putt',from:pos,to:h.pin,holed:true,text:ft<=2.5?'Taps in.':`Holes it from ${Math.round(ft)} feet.`});if(ft>=20)holeOut=true;break;}
+      const ft=Math.max(1,d*3),left=putt(g,e,ft);n++;putts++;
+      if(!left){shots.push({k:'putt',from:pos,to:h.pin,holed:true,text:ft<=2.5?'Taps in.':`Holes it from ${Math.round(ft)} feet.`});if(ft>=20)holeOut=true;return ret(h.pin,'green',true);}
       const a=R()*6.283,np=[h.pin[0]+Math.cos(a)*left/3,h.pin[1]+Math.sin(a)*left/3];
-      shots.push({k:'putt',from:pos,to:np,text:`Putt from ${Math.round(ft)} feet stays out. ${Math.round(left)<=1?'A foot':Math.round(left)+' feet'} left.`});pos=np;continue;
+      shots.push({k:'putt',from:pos,to:np,text:`Putt from ${Math.round(ft)} feet stays out. ${Math.round(left)<=1?'A foot':Math.round(left)+' feet'} left.`});return ret(np,'green');
     }
     let land,text,kind,sq,run=null;
     if(d<=45&&lie!=='tee'){
-      next();const c=chip(g,e,pos,h,lie);n++;kind='chip';
-      if(c.holed){shots.push({k:'chip',from:pos,to:h.pin,holed:true,q:[0,0,99,''],text:lie==='sand'?'Holes the bunker shot!':'Chips in!'});holeOut=true;break;}
+      const c=chip(g,e,pos,h,lie);n++;kind='chip';
+      if(c.holed){shots.push({k:'chip',from:pos,to:h.pin,holed:true,q:[0,0,99,''],text:lie==='sand'?'Holes the bunker shot!':'Chips in!'});holeOut=true;return ret(h.pin,'green',true);}
       land=c.p;sq=c.mis?[0,-.8,20,'f']:c.q;const nl=lieAt(h,land),ft=Math.round(dist(land,h.pin)*3);
       text=c.mis?'Chunks it. Still short.':nl==='green'?(lie==='sand'?`Splashes out to ${ft} feet.`:d>20?`Pitches to ${ft} feet.`:`Chips to ${ft} feet.`):nl==='water'?'Skulls it into the water.':nl==='ob'?'Skulls it over the green and out of bounds.':`Chip runs through into the ${nl==='sand'?'bunker':nl==='fescue'?'long grass':nl}.`;
     }else{
-      next();const t=chooseTarget(g,e,h,pos,lie,w,st,ctx),sw=swing(g,e,pos,t,lie,w);n++;kind='full';land=sw.p;
-      if(dist(land,h.pin)<.35){shots.push({k:'full',from:pos,to:h.pin,holed:true,q:sw.q,text:`${clubName(g,sw.L,lie)} from ${Math.round(d)} yards. It's in the hole!`});holeOut=true;break;}
+      const t=chooseTarget(g,e,h,pos,lie,w,st,ctx),sw=swing(g,e,pos,t,lie,w);n++;kind='full';land=sw.p;
+      if(dist(land,h.pin)<.35){shots.push({k:'full',from:pos,to:h.pin,holed:true,q:sw.q,text:`${clubName(g,sw.L,lie)} from ${Math.round(d)} yards. It's in the hole!`});holeOut=true;return ret(h.pin,'green',true);}
       run=runOut(h,pos,land,clubName(g,sw.L,lie),lie);if(run)land=run.p;
       sq=sw.q;text=fullText(g,h,pos,lie,land,lieAt(h,land),sw.mis,sw.L,run&&run.wet)+(run&&run.say?' '+run.say:'');
     }
@@ -430,14 +442,12 @@ function playHole(g,st,h,ctx){
     if(nl==='water'){
       shots.push({k:kind,from:pos,to:land,text,q:sq,...(run&&run.rl?{rl:run.rl,rt:run.rt}:{})});n++;wet++;
       let drop=pos;if(run&&run.wet)drop=run.wet;else for(let t=1;t>=0;t-=.02){const q=lerp(pos,land,t);if(lieAt(h,q)!=='water'){drop=lerp(pos,land,Math.max(0,t-.02));if(lieAt(h,drop)==='water')drop=q;break;}}
-      nl=lieAt(h,drop);shots.push({k:'drop',from:land,to:drop,text:'In the water. Takes a penalty drop.'});pos=drop;lie=nl==='water'?'rough':nl;continue;
+      nl=lieAt(h,drop);shots.push({k:'drop',from:land,to:drop,text:'In the water. Takes a penalty drop.'});return ret(drop,nl==='water'?'rough':nl);
     }
     if(nl==='ob'){ // stroke and distance: he plays again from where he was
-      shots.push({k:kind,from:pos,to:land,text,q:sq});n++;wet++;shots.push({k:'drop',from:land,to:pos,text:'Out of bounds: a penalty shot, and he plays it again from the same spot.'});continue;
+      shots.push({k:kind,from:pos,to:land,text,q:sq});n++;wet++;shots.push({k:'drop',from:land,to:pos,text:'Out of bounds: a penalty shot, and he plays it again from the same spot.'});return ret(pos,lie);
     }
-    shots.push(run&&run.rl?{k:kind,from:pos,to:land,text,q:sq,rl:run.rl,rt:run.rt}:{k:kind,from:pos,to:land,text,q:sq});pos=land;lie=nl;
-  }
-  return{score:n,shots:duo?shots.slice():shots,putts,wet,holeOut};
+    shots.push(run&&run.rl?{k:kind,from:pos,to:land,text,q:sq,rl:run.rl,rt:run.rt}:{k:kind,from:pos,to:land,text,q:sq});return ret(land,nl);
 }
 const timeAdj=(peak,slot)=>[4,-.5,-4.5][Math.abs(peak-slot)];
 const formSd=g=>6-mentalOf(g,'mental')*.035;
@@ -587,6 +597,47 @@ function cupPick(list,ci,nm,prev){const us=prev&&prev.us,inn=k=>!!(prev&&prev.in
   out.sort((a,b)=>(inn(b.k)-inn(a.k))||(b.m-a.m)||b.str-a.str);const T=out.slice(0,Math.min(CUP_N,out.length-out.length%2));
   return T.sort((a,b)=>b.str-a.str).map(({k,n,c,ids})=>({k,n,c,ids}));
 }
+/* ---- the bracket (cup.v 2, from season 8): 32 teams, five rounds, a different game in each, the winner goes through.
+   cup = {v:2, T:[32 teams in bracket order: 0 plays 1, 2 plays 3..., each {k,n,c,ids,sd: seed}]}. Nothing else is stored: who's through is worked
+   out from the scorecards by cupRun, the same on the page and the server.
+   Rounds: 0 singles, 1 two pairs sharing a ball, 2 two pairs in a scramble, 3 birdies (all four), 4 lowest total (all four). */
+const CB_N=32,CB_PTS=[0,1,2,4,6,10]; // points towards the three-event Cup, by round lost in (last: champions)
+function cupPick2(list,ci,nm,prev){const us=prev&&prev.us,inn=k=>!!(prev&&prev.in.has(k)),TO={p1:0,p2:1,p3:2},by=new Map(),srt=l=>l.sort((a,b)=>TO[a.tour]-TO[b.tour]||b._r-a._r);
+  for(const g of list)if(TO[g.tour]!==undefined){if(!by.has(g.country))by.set(g.country,[]);by.get(g.country).push({...g,_r:cupRate(g,ci)});}
+  const out=[],few=[],mk=(k,n,c,l,lv)=>{l.sort((a,b)=>b._r-a._r);out.push({k,n,c,ids:l.map(g=>g.id),str:avg(l.map(g=>g._r)),m:l.some(g=>g.manager_id),lv});};
+  for(const [c,l] of by){srt(l);let rest=l,lv=1;
+    if(c==='US'&&l.length>=8){const A=[],B=[],w=x=>x.reduce((a,g)=>a+g._r,0)/(x.length||1);
+      if(us&&l.some(g=>us[g.id])){const over=[];for(const g of l){if(A.length>3&&B.length>3)break;const k=us[g.id];if(k){const x=k==='US1'?A:B;(x.length<4?x:over).push(g);}else (A.length>3?B:B.length>3?A:w(A)<=w(B)?A:B).push(g);}while(A.length+B.length<8)(A.length<4?A:B).push(over.shift());}
+      else{A.push(...[0,3,4,7].map(i=>l[i]));B.push(...[1,2,5,6].map(i=>l[i]));}
+      const inT=new Set([...A,...B]);rest=l.filter(g=>!inT.has(g));mk('US1','USA Stars','US',A,0);mk('US2','USA Stripes','US',B,0);lv=2;}
+    else if(l.length>=4){mk(c,nm(c),c,l.slice(0,4),0);rest=l.slice(4);}else{few.push(...l);continue;}
+    // second teams (and third, if it ever takes that many) to fill the bracket
+    for(let q=lv;q<8&&rest.length>=4;q++,rest=rest.slice(4))mk(c+(q+1),`${c==='US'?'USA':nm(c)} ${'ABCDEFGH'[q]}`,c,rest.slice(0,4),q);}
+  if(few.length>=4)mk('INT','International','INT',srt(few).slice(0,4),0);
+  out.sort((a,b)=>a.lv-b.lv||(inn(b.k)-inn(a.k))||(b.m-a.m)||b.str-a.str);
+  return cupSeed(out.slice(0,CB_N).sort((a,b)=>b.str-a.str).map(({k,n,c,ids},i)=>({k,n,c,ids,sd:i+1})));}
+// the draw: the best are kept apart (1 and 2 can only meet in the final), the rest is luck, and a country's teams start in different quarters
+function cupSeed(T){const n=T.length;let ord=[0];while(ord.length<n)ord=ord.flatMap(x=>[x,2*ord.length-1-x]);const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};let best=null,bs=1e9;
+  for(let z=0;z<300&&bs>0;z++){const o=[];for(const [a,b] of [[0,1],[1,2],[2,4],[4,8],[8,16],[16,32]])o.push(...shuf(Array.from({length:Math.max(0,Math.min(n,b)-a)},(_,i)=>a+i)));
+    const P=ord.map(x=>T[o[x]]);let c=0;for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)if(P[i].c===P[j].c)c+=(i>>1)===(j>>1)?50:(i>>2)===(j>>2)?8:(i>>3)===(j>>3)?1:0;if(c<bs){bs=c;best=P;}}
+  return best;}
+const cbPairs=(ids,r)=>r===1||r===2?cupPairs(ids):ids.map(i=>[i]);
+const cbBird=(s,p)=>{const d=s-p;return s===1||d<=-3?5:d===-2?3:d===-1?1:0;};
+// one meeting. a, b: places in T. a/b score (`pa`,`pb`): matches won in rounds 0-2, birdie total, or shots to par. win: who's through, once every card is in
+function cbTie(cup,r,a,b,card,pars){const A=cup.T[a].ids,B=cup.T[b].ids,rd=i=>(card(i)||[])[r]||[],X=cbPairs(A,r),Y=cbPairs(B,r),t={r,a,b,games:null,pa:0,pb:0,up:0,by:'',win:null,thru:0};
+  const Sx=X.map(x=>rd(x[0])),Sy=Y.map(y=>rd(y[0])),par=c=>sum(c.map((s,h)=>s-pars[h])),bird=c=>sum(c.map((s,h)=>cbBird(s,pars[h])));t.thru=Math.min(...Sx.concat(Sy).map(c=>c.length));
+  const sa=sum(Sx.map(par)),sb=sum(Sy.map(par)),ba=sum(Sx.map(bird)),bb=sum(Sy.map(bird));t.sa=sa;t.sb=sb;
+  let L;if(r<3){t.games=X.map((x,i)=>({x,y:Y[i],...cupMatch(Sx[i],Sy[i])}));for(const g of t.games)if(g.thru){t.pa+=g.up>0?1:g.up<0?0:.5;t.pb+=g.up<0?1:g.up>0?0:.5;}t.up=sum(t.games.map(g=>g.up));L=[[t.pa-t.pb,''],[t.up,'holes'],[sb-sa,'shots'],[ba-bb,'birdies']];}
+  else if(r===3){t.pa=ba;t.pb=bb;L=[[ba-bb,''],[sb-sa,'shots']];}else{t.pa=sa;t.pb=sb;L=[[sb-sa,''],[ba-bb,'birdies']];}
+  // still level: the best single card, then the next best, and so on; then the better seed
+  const lo=Sx.map(par).sort((x,y)=>x-y),lp=Sy.map(par).sort((x,y)=>x-y);lo.forEach((v,i)=>L.push([lp[i]-v,'card']));L.push([cup.T[b].sd-cup.T[a].sd,'seed']);
+  const d=L.find(q=>q[0]);t.lead=Math.sign(L[0][0]);t.ahead=Math.sign(d[0]);t.by=d[1];if(t.thru>=HOLES)t.win=d[0]>0?a:b;return t;}
+// the whole bracket as it stands: rounds[r] = the meetings (null while a side isn't known), out: the round each team lost in, champ
+function cupRun(cup,card,ci){const pars=COURSES[ci].holes.map(h=>h.par),n=cup.T.length,rounds=[],out=cup.T.map(()=>null);let P=cup.T.map((_,i)=>i),r=0;
+  while(P.length>1){const M=[];for(let i=0;i<P.length;i+=2)M.push(P[i]==null||P[i+1]==null?null:cbTie(cup,r,P[i],P[i+1],card,pars));M.forEach(t=>{if(t&&t.win!=null)out[t.win===t.a?t.b:t.a]=r;});rounds.push(M);P=M.map(t=>t?t.win:null);r++;}
+  return{rounds,out,champ:P[0],n};}
+// his match in round r: his side, the other side and the two teams; null if his team isn't playing
+function cbSides(cup,run,id,r){const t=cup.T.findIndex(x=>x.ids.includes(id)),m=t<0?null:(run.rounds[r]||[]).find(q=>q&&(q.a===t||q.b===t));if(!m)return null;const o=m.a===t?m.b:m.a,X=cbPairs(cup.T[t].ids,r),i=X.findIndex(x=>x.includes(id));return{us:X[i],them:cbPairs(cup.T[o].ids,r)[i],own:cup.T[t],foe:cup.T[o],tie:m,first:m.a===t};}
 function cupDraw1(T){const usa=(a,b)=>T[a].c==='US'&&T[b].c==='US';for(let z=0;;z++){const o=T.map((_,i)=>i);for(let i=o.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[o[i],o[j]]=[o[j],o[i]];}
   const p=[];for(let i=0;i<o.length;i+=2)p.push([o[i],o[i+1]]);if(z>50||!p.some(([a,b])=>usa(a,b)))return p;}}
 // round 2: nations with similar points meet, never the same opponent twice
@@ -615,4 +666,4 @@ function cupScore(cup,card,ci){
   return{T,m1,m2,order};
 }
 
-export { lieAt, dist, R, mulberry32, gaussR, gauss, hash, clamp, avg, sum, pick, HOLES, PTS, PAYF, SLOTS, UMB, SUB, SUBW, SUBN, KEYS, um, ovr, TOURS, isCol, UP, DOWN, CLASS, WEEKS, calendar, NAMES, CN, CONFS, COLLEGES, confOf, pool, COURSES, MAJOR_AT, makeEvent, beginRound, simHole, endRound, finishEvent, pairsOn, courseOf, holesIn, pairUp, suddenDeath, initState, playHole, setLand, setShaped, afterHole, windOf, rollProspect, starters, ratingFor, winProbs, oddsLabel, FIELD, CUT, CUP_N, CUP3, CUP4, cupPick, cupDraw1, cupDraw2, cupPairs, cupSides, cupMatch, cupScore, cupLeg, cupTable, cupPrev };
+export { lieAt, dist, R, mulberry32, gaussR, gauss, hash, clamp, avg, sum, pick, HOLES, PTS, PAYF, SLOTS, UMB, SUB, SUBW, SUBN, KEYS, um, ovr, TOURS, isCol, UP, DOWN, CLASS, WEEKS, calendar, NAMES, CN, CONFS, COLLEGES, confOf, pool, COURSES, MAJOR_AT, makeEvent, beginRound, simHole, endRound, finishEvent, pairsOn, courseOf, holesIn, pairUp, suddenDeath, initState, playHole, setLand, setShaped, afterHole, windOf, rollProspect, starters, ratingFor, winProbs, oddsLabel, FIELD, CUT, CUP_N, CUP3, CUP4, cupPick, cupDraw1, cupDraw2, cupPairs, cupSides, cupPick2, cupSeed, cupRun, cbSides, cbPairs, CB_PTS, cupMatch, cupScore, cupLeg, cupTable, cupPrev };
