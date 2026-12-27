@@ -9,7 +9,7 @@ import {
   sb, E, settings, clockSecretOk, json, CORS, etParts, etDate, etInstant, uniqueName, TORDER, RIVALS, rawCo, coLift, coachRatings,
   fairPrice, coachValue, fameOf, pBook, golferRow, insertGolfers, marketProspect, valueOf, canSell, saleChanceDay, cash, addNews, pushTo,
   addSkill, trainOnce, fmt$, lesson, logTrain, ageOf, classOf, seasonal, Y, aiWorth, aiAsk, r500, dayMood, worthOf, botCeiling, coMult, rosterFull, notifyWatchers,
-  styleOf, styleLikes, rivalNeeds, rivalFit, relOf, relBump, scoutReport, publicWorth, FRANCHISE, rivalWill,
+  styleOf, styleLikes, rivalNeeds, rivalFit, relOf, relBump, scoutReport, publicWorth, FRANCHISE, rivalWill, conBonus,
 } from '../_shared/common.ts';
 
 E.setShaped(true); E.setLand(land(E.COURSES)); // full shots run out over the real shape of the ground
@@ -968,7 +968,7 @@ async function finalizeDouble(ev: any, s: any, done: string[]) {
   const CON = (ev.meta?.con || []).filter((c: any) => c.L.length), conSay = (c: any) => (c.k === 'ctp' ? 'closest to the pin' : 'longest drive');
   for (const p of eng.players) {
     const fee = feeOf.get(p.g.id) ?? ev.fee;
-    p.con = p.managed ? CON.filter((c: any) => c.L[0][0] === p.g.id).map(({ r, h, k }: any) => ({ r, h, k })) : []; p.conv = p.con.length * s.con_bonus;
+    p.con = p.managed ? CON.filter((c: any) => c.L[0][0] === p.g.id).map(({ r, h, k }: any) => ({ r, h, k })) : []; p.conv = p.con.length * conBonus(s, ev.tour);
     p.in = false; p.pay = 0;
     if (t === 'Double Up' || t === 'Triple Up') { p.in = !p.cut && p.evPar <= lineScore; p.pay = p.in ? (t === 'Triple Up' ? 3 : 2) * fee : 0; }
     else if (t === 'Winner Take All') { p.in = !!p.won; p.pay = p.won ? pot : 0; }
@@ -989,7 +989,7 @@ async function finalizeDouble(ev: any, s: any, done: string[]) {
     const fee = feeOf.get(g.id) ?? ev.fee;
     if (p.pay) await cash(g.manager_id, p.pay, 'prize', `${g.name}: ${p.pos} at the ${ev.name}`, true, g.id);
     if (p.back) await cash(g.manager_id, p.back, 'prize', `${g.name}: ${t === 'Skins' ? 'won a skin' : 'survived the cut'} at the ${ev.name}, entry back`, true, g.id);
-    for (const c of p.con) await cash(g.manager_id, s.con_bonus, 'prize', `${g.name}: ${conSay(c)}, round ${c.r + 1} hole ${c.h + 1} at the ${ev.name}`, true, g.id);
+    for (const c of p.con) await cash(g.manager_id, conBonus(s, ev.tour), 'prize', `${g.name}: ${conSay(c)}, round ${c.r + 1} hole ${c.h + 1} at the ${ev.name}`, true, g.id);
     if (p.bon) await cash(g.manager_id, p.bon, 'bonus', `${g.name}: ${p.x.aces > 1 ? `${p.x.aces} holes in one` : 'hole in one'} at the ${ev.name}${t === 'Par 3 Challenge' ? ' (ace jackpot)' : ''}`, true, g.id);
     const S = { ...(g.stats || {}) }; S.du_ev = (S.du_ev || 0) + 1; S.du_in = (S.du_in || 0) + (p.in ? 1 : 0); S.du_net = (S.du_net || 0) + p.pay + p.back + p.bon + p.conv - fee;
     await sb.from('golfers').update({ stats: S }).eq('id', g.id);

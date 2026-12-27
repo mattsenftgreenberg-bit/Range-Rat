@@ -32,7 +32,7 @@ export const DEFAULTS: Record<string, any> = {
   purse_mult: 1, fee_mult: 1, sale_chance_mult: 1, coach_age_yr: 26, recruit_cost: 5000, rename_cost: 8000,
   weekends: true,
   market_size: 14, market_new: 4, ai_coaches: 30, market_prodigy_pct: 1,
-  ace_bonus: 100000, con_bonus: 25000, market_coaches: 3,
+  ace_bonus: 100000, con_bonus: 25000, con_bonus_jr: 5000, con_bonus_col: 10000, market_coaches: 3,
   ai_offer_chance: 0.04, offer_hours: 48, ai_lessons_mult: 1, ai_coach_offer_chance: 0.03,
   ai_lesson_cap: 6, ai_lesson_power: 0.5, ai_market_lessons: 40, ai_lesson_share: 0.75,
   du_on: true, du_fee_a: 5000, du_fee_b: 25000, du_fee_c: 150000, du_places: 60,
@@ -46,6 +46,8 @@ export const DEFAULTS: Record<string, any> = {
   mp_on: true, mp_fee_jr: 250, mp_fee_col: 500, mp_fee_p3: 1000, mp_fee_c2: 1250, mp_fee_p2: 2000, mp_fee_c1: 3000, mp_fee_p1: 5000, mp_base: 0,
   qf_on: true, qf_every_min: 20, qf_fee: 200, qf_base: 20000, qf_add: 200, qf_bonus: 1000, qf_ace: 1000000,
 };
+// what each Shootout contest pays, by level
+export const conBonus = (s: any, tour: string) => (/:jr$/.test(tour) ? s.con_bonus_jr : /:col$/.test(tour) ? s.con_bonus_col : s.con_bonus);
 export async function settings() {
   const { data } = await sb.from('settings').select('key,value');
   const s: Record<string, any> = { ...DEFAULTS };
