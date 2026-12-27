@@ -14,7 +14,7 @@ for (let k = 0; k < 12; k++) {
   warn(new Set(cup.r1.flat()).size === cup.T.length && new Set(cup.r2.flat()).size === cup.T.length, 'draw'); warn(!cup.r2.some(([a, b]: any) => cup.r1.some(([c, d]: any) => (a === c && b === d) || (a === d && b === c))), 'rematch');
   for (const t of cup.T) for (const [a, b] of E.cupPairs(t.ids)) warn(JSON.stringify(sc(a)[1]) === JSON.stringify(sc(b)[1]), 'shared card');
   const S = E.cupScore(cup, sc, e.ci), col = (i: number) => S.T.reduce((a: number, x: any) => a + x.p[i], 0);
-  warn(col(0) === cup.T.length * 2 && col(1) === cup.T.length * 2, 'match points ' + col(0) + ' ' + col(1)); warn(Math.abs(col(2) - 18) < .1 && Math.abs(col(3) - 30) < .1, 'r3 r4 ' + col(2) + ' ' + col(3));
+  warn(col(0) === cup.T.length * 2 && col(1) === cup.T.length * 2, 'match points ' + col(0) + ' ' + col(1)); warn(S.T.every((x: any) => Number.isInteger(x.p[2]) && Number.isInteger(x.p[3])) && Math.max(...S.T.map((x: any) => x.p[2])) === 5 && Math.max(...S.T.map((x: any) => x.p[3])) === 8, 'r3 r4 ' + col(2) + ' ' + col(3));
   // one singles match worked out the long way
   { const [a, b] = cup.r1[0], x = sc(cup.T[a].ids[0])[0], y = sc(cup.T[b].ids[0])[0]; let up = 0, h = 0; while (h < 18 && Math.abs(up) <= 18 - h) { up += x[h] < y[h] ? 1 : x[h] > y[h] ? -1 : 0; h++; } warn(Math.sign(up) === Math.sign(S.m1[0].games[0].up), 'match by hand'); }
   if (!k) { const sh = DB.event_shots.filter((q) => q.event_id === ev.id && q.round === 1).slice(0, 3); console.log(sh.map((q) => q.shots.map((x: any) => DB.golfers.find((g) => g.id === x.by)?.name.split(' ').pop() + ' ' + x.k).join(', '))); console.log(cup.T.map((t: any) => t.n + ' ' + t.ids.filter((i: string) => DB.golfers.find((g) => g.id === i)!.manager_id).length).join(' | '));

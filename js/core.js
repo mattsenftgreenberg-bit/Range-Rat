@@ -597,7 +597,7 @@ const cupPairs=ids=>[[ids[0],ids[3]],[ids[1],ids[2]]];
 function cupSides(cup,id,r){const t=cup.T.findIndex(x=>x.ids.includes(id)),m=t>=0&&r<2&&((r?cup.r2:cup.r1)||[]).find(q=>q.includes(t));if(!m)return null;const o=m[0]===t?m[1]:m[0],sp=ids=>r?cupPairs(ids):ids.map(i=>[i]),A=sp(cup.T[t].ids),i=A.findIndex(x=>x.includes(id));return{us:A[i],them:sp(cup.T[o].ids)[i],foe:cup.T[o]};}
 function cupMatch(x,y){const n=Math.min(x.length,y.length);let up=0;for(let i=0;i<n;i++){up+=Math.sign(y[i]-x[i]);const left=HOLES-1-i;if(Math.abs(up)>left)return{up,thru:i+1,over:true,res:left?`${Math.abs(up)}&${left}`:`${Math.abs(up)} up`};}
   return{up,thru:n,over:n>=HOLES,res:n>=HOLES?'tied':''};}
-const cupShare=(vals,tab,lo)=>{const o=vals.map((v,i)=>({v,i})).filter(x=>x.v!==null).sort((a,b)=>lo?a.v-b.v:b.v-a.v),out=vals.map(()=>0);let i=0;while(i<o.length){let j=i,s=tab[i]||0;while(j+1<o.length&&o[j+1].v===o[i].v)s+=tab[++j]||0;for(let q=i;q<=j;q++)out[o[q].i]=Math.round(s/(j-i+1)*100)/100;i=j+1;}return out;};
+const cupShare=(vals,tab,lo)=>vals.map(v=>v===null?0:tab[vals.filter(q=>q!==null&&(lo?q<v:q>v)).length]||0); // level on the same place: each gets that place's points, so there are never odd fractions
 // the score as it stands. card(id) gives a golfer's rounds so far (each a list of hole scores)
 function cupScore(cup,card,ci){
   const pars=COURSES[ci].holes.map(h=>h.par),rd=(id,r)=>(card(id)||[])[r]||[],T=cup.T.map(t=>({t,p:[0,0,0,0],b:null,s:null}));

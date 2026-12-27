@@ -712,6 +712,10 @@ async function simNext(s: any, done: string[]) {
 const r1 = (v: number) => Math.round(v * 10) / 10;
 async function simRound(ev: any) {
   const r = ev.rounds_done, F = await loadField(ev);
+  // a crash between saving the cards and moving the event on leaves this round's first try behind: wipe it, or everyone ends up
+  // with an extra card and every later round is scored as the one before it (World Team Cup, Dec 26 2026)
+  if (F.some(({ ep }: any) => (ep.scores || []).length > r)) { const pars = E.courseOf(ev).holes.map((h: any) => h.par);
+    for (const { ep } of F as any[]) { const had = (ep.scores || []).length > r; ep.scores = (ep.scores || []).slice(0, r); ep.ev_par = ep.scores.reduce((a: number, c: number[]) => a + c.reduce((x, v, h) => x + v - pars[h], 0), 0); if (had) ep.cut = false; if (!r) ep.extra = null; } }
   const eng: any = {
     ci: ev.ci, course: E.courseOf(ev), round: r, hole: 0, cutLine: ev.cut_line, noCut: isQ(ev.tour) || E.isCol(ev.tour) || isW(ev.tour) || (isX(ev.tour) && !ev.cx.cut), cutN: ev.cx?.cut || undefined, gust: ev.cx?.gust || undefined, last: (ev.rounds || 4) - 1,
     players: F.map(({ ep, g }: any) => ({ g, ep, managed: ep.managed, evPar: ep.ev_par, rounds: [], cut: ep.cut, weekForm: ep.week_form, slot0: ep.slot0, slot: ep.slot ?? undefined, st: r ? { mood: ep.mood } : undefined })),
@@ -765,9 +769,10 @@ async function simRound(ev: any) {
     scores: card.has(p) ? (p.ep.scores || []).concat([card.get(p)]) : p.ep.scores,
     extra: ext.get(p),
   }));
+  // the shots first (the slow part, and safe to save twice), then the cards, then the event moves on
+  for (let i = 0; i < shots.length; i += 500) await sb.from('event_shots').upsert(shots.slice(i, i + 500));
   const { error } = await sb.from('event_players').upsert(rows);
   if (error) throw new Error('round save: ' + error.message);
-  for (let i = 0; i < shots.length; i += 500) await sb.from('event_shots').upsert(shots.slice(i, i + 500));
   await sb.from('events').update({ sim_claim: null, rounds_done: r + 1, cut_line: (ev.type === 'Shootout' ? r === 0 : r === 1) ? eng.cutLine : ev.cut_line, meta: { ...ev.meta, ...(playoff ? { playoff } : {}), ...(isW(ev.tour) && r === 0 ? { cup: cupNext(ev.meta.cup, eng.players, card, ev.ci) } : {}), wind: [...(ev.meta?.wind || []), eng.wind] } }).eq('id', ev.id);
 }
 async function finalizeDue(s: any, done: string[]) {
