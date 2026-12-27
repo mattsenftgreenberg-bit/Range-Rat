@@ -736,12 +736,16 @@ async function simRound(ev: any) {
     event_id: ev.id, golfer_id: p.g.id, round: rd, hole: h, mood: r1(p.st.mood), run: p.st.run,
     shots: res.shots.map((x: any) => ({ k: x.k, from: x.from.map(r1), to: x.to.map(r1), text: x.text, holed: !!x.holed, ...(x.q ? { q: x.q } : {}), ...(x.rl ? { rl: x.rl, rt: x.rt } : {}), ...(x.by ? { by: x.by } : {}), ...(x.alt ? { alt: { ...x.alt, to: x.alt.to.map(r1) } } : {}) })),
   });
+  // the Shootout's closest to the pin and longest drive: the best five on each hole, and every manager's golfer who has a mark there
+  const con: any[] | null = ev.type === 'Shootout' ? E.conHoles(eng.course, r).map((c: any) => ({ ...c, L: [] })) : null;
   for (let h = 0; h < eng.course.holes.length; h++) {
     eng.hole = h;
+    const cs = (con || []).filter((c: any) => c.h === h);
     const duo = b2 ? r === 1 || r === 2 : isW(ev.tour) && r === 1; // the cup's alternate-shot round
     const out = duo ? (b2 ? cupPairHole(eng, ev.meta.cup, b2) : cupHole(eng, ev.meta.cup)) : E.simHole(eng);
     for (const [p, res] of out as Map<any, any>) {
       card.get(p)!.push(res.score);
+      for (const c of cs) { const v = E.conShot(eng.course.holes[h], c.k, res.shots[0]); if (v !== null) c.L.push([p.g.id, v, p.managed]); }
       if (duo) { if (res.score === 1) ext.get(p).aces++; } else { const x = holeExtras(res, eng.course.holes[h]), o = ext.get(p); o.holes++; o.gir += x.gir; o.aces += x.ace; o.drive = Math.max(o.drive, x.drive); o.fw += x.fw; o.fwc += x.fwc; o.putts += x.putts; o.ud += x.ud; o.udc += x.udc;
         if (quick) { const rr = (o.r ??= []); (rr[r] ??= { g: [], d: [], u: [] }); rr[r].g.push(x.gir); rr[r].d.push(x.drive); (rr[r].u ??= []).push(x.ud); } }
       if (keep.has(p.g.id)) shots.push(row(p, res, r, h));
@@ -766,6 +770,7 @@ async function simRound(ev: any) {
       playoff = { ids: sd.all.map((p: any) => p.g.id), holes: sd.holes.map((H: any[]) => Object.fromEntries(H.map((x: any) => [x.p.g.id, x.res.score]))), at, end: t, win: sd.win.g.id };
     }
   }
+  for (const c of con || []) c.L = c.L.sort((a: any, b: any) => (c.k === 'ctp' ? a[1] - b[1] : b[1] - a[1])).filter((x: any, i: number) => i < 5 || x[2]).map((x: any) => [x[0], Math.round(x[1] * 1000) / 1000]);
   const rows = eng.players.map((p: any) => ({
     event_id: ev.id, golfer_id: p.g.id, managed: p.managed, slot0: p.slot0, slot: p.slot ?? null, week_form: p.weekForm,
     mood: p.st ? p.st.mood : p.ep.mood, ev_par: p.evPar, cut: b2 ? false : p.cut,
@@ -776,7 +781,7 @@ async function simRound(ev: any) {
   for (let i = 0; i < shots.length; i += 500) await sb.from('event_shots').upsert(shots.slice(i, i + 500));
   const { error } = await sb.from('event_players').upsert(rows);
   if (error) throw new Error('round save: ' + error.message);
-  await sb.from('events').update({ sim_claim: null, rounds_done: r + 1, cut_line: (ev.type === 'Shootout' ? r === 0 : r === 1) ? eng.cutLine : ev.cut_line, meta: { ...ev.meta, ...(playoff ? { playoff } : {}), ...(isW(ev.tour) && !b2 && r === 0 ? { cup: cupNext(ev.meta.cup, eng.players, card, ev.ci) } : {}), wind: [...(ev.meta?.wind || []), eng.wind] } }).eq('id', ev.id);
+  await sb.from('events').update({ sim_claim: null, rounds_done: r + 1, cut_line: (ev.type === 'Shootout' ? r === 0 : r === 1) ? eng.cutLine : ev.cut_line, meta: { ...ev.meta, ...(playoff ? { playoff } : {}), ...(con ? { con: [...(ev.meta?.con || []).filter((c: any) => c.r < r), ...con] } : {}), ...(isW(ev.tour) && !b2 && r === 0 ? { cup: cupNext(ev.meta.cup, eng.players, card, ev.ci) } : {}), wind: [...(ev.meta?.wind || []), eng.wind] } }).eq('id', ev.id);
 }
 async function finalizeDue(s: any, done: string[]) {
   // a light look first (a bracket's meta is big); the full row only for the ones that are due
@@ -959,8 +964,11 @@ async function finalizeDouble(ev: any, s: any, done: string[]) {
     if (SK.left && win) SK.skins.push({ h: 36, id: win.g.id, n: SK.left, v: Math.round(SK.left * SK.per) });
   }
   const jackpot = 10 * ev.fee;
+  // closest to the pin and longest drive (a regular's win stays with the house)
+  const CON = (ev.meta?.con || []).filter((c: any) => c.L.length), conSay = (c: any) => (c.k === 'ctp' ? 'closest to the pin' : 'longest drive');
   for (const p of eng.players) {
     const fee = feeOf.get(p.g.id) ?? ev.fee;
+    p.con = p.managed ? CON.filter((c: any) => c.L[0][0] === p.g.id).map(({ r, h, k }: any) => ({ r, h, k })) : []; p.conv = p.con.length * s.con_bonus;
     p.in = false; p.pay = 0;
     if (t === 'Double Up' || t === 'Triple Up') { p.in = !p.cut && p.evPar <= lineScore; p.pay = p.in ? (t === 'Triple Up' ? 3 : 2) * fee : 0; }
     else if (t === 'Winner Take All') { p.in = !!p.won; p.pay = p.won ? pot : 0; }
@@ -971,8 +979,8 @@ async function finalizeDouble(ev: any, s: any, done: string[]) {
     // holes in one: the Par 3 Challenge's jackpot, or the usual bonus
     p.bon = p.managed && p.x.aces ? (t === 'Par 3 Challenge' ? jackpot : s.ace_bonus) * p.x.aces : 0;
   }
-  await sb.from('event_players').upsert(eng.players.map((p: any) => ({ event_id: ev.id, golfer_id: p.g.id, pos: p.pos, pos_n: p.posN, pts: 0, pay: p.pay + p.back + p.bon, won: !!p.won,
-    extra: { ...p.x, prize: p.pay, back: p.back || 0, bonus: p.bon, doubled: !!(p.managed && p.in && (t === 'Double Up' || t === 'Triple Up')), skins: p.skins || 0, why: p.bon ? [p.x.aces > 1 ? `${p.x.aces} holes in one` : 'a hole in one'] : [] } })));
+  await sb.from('event_players').upsert(eng.players.map((p: any) => ({ event_id: ev.id, golfer_id: p.g.id, pos: p.pos, pos_n: p.posN, pts: 0, pay: p.pay + p.back + p.bon + p.conv, won: !!p.won,
+    extra: { ...p.x, prize: p.pay, back: p.back || 0, bonus: p.bon, ...(p.con.length ? { con: p.con, conv: p.conv } : {}), doubled: !!(p.managed && p.in && (t === 'Double Up' || t === 'Triple Up')), skins: p.skins || 0, why: p.bon ? [p.x.aces > 1 ? `${p.x.aces} holes in one` : 'a hole in one'] : [] } })));
   const nIn = eng.players.filter((p: any) => p.in).length;
   await sb.from('events').update({ meta: { ...ev.meta, du: { line: lineScore, n: nIn, fmt: t, pot }, ...(SK ? { skins: SK.skins } : {}), bonus: { aces: eng.players.filter((p: any) => p.managed && p.x.aces).map((p: any) => p.g.id) } } }).eq('id', ev.id);
   const news: Record<string, string[]> = {};
@@ -981,8 +989,9 @@ async function finalizeDouble(ev: any, s: any, done: string[]) {
     const fee = feeOf.get(g.id) ?? ev.fee;
     if (p.pay) await cash(g.manager_id, p.pay, 'prize', `${g.name}: ${p.pos} at the ${ev.name}`, true, g.id);
     if (p.back) await cash(g.manager_id, p.back, 'prize', `${g.name}: ${t === 'Skins' ? 'won a skin' : 'survived the cut'} at the ${ev.name}, entry back`, true, g.id);
+    for (const c of p.con) await cash(g.manager_id, s.con_bonus, 'prize', `${g.name}: ${conSay(c)}, round ${c.r + 1} hole ${c.h + 1} at the ${ev.name}`, true, g.id);
     if (p.bon) await cash(g.manager_id, p.bon, 'bonus', `${g.name}: ${p.x.aces > 1 ? `${p.x.aces} holes in one` : 'hole in one'} at the ${ev.name}${t === 'Par 3 Challenge' ? ' (ace jackpot)' : ''}`, true, g.id);
-    const S = { ...(g.stats || {}) }; S.du_ev = (S.du_ev || 0) + 1; S.du_in = (S.du_in || 0) + (p.in ? 1 : 0); S.du_net = (S.du_net || 0) + p.pay + p.back + p.bon - fee;
+    const S = { ...(g.stats || {}) }; S.du_ev = (S.du_ev || 0) + 1; S.du_in = (S.du_in || 0) + (p.in ? 1 : 0); S.du_net = (S.du_net || 0) + p.pay + p.back + p.bon + p.conv - fee;
     await sb.from('golfers').update({ stats: S }).eq('id', g.id);
     const ace = p.bon ? ` Plus ${fmt$(p.bon)} for ${p.x.aces > 1 ? `${p.x.aces} holes in one` : 'a hole in one'}${t === 'Par 3 Challenge' ? ' from the ace jackpot' : ''}!` : '';
     const lost = `the ${fmt$(fee)} entry is gone.`;
@@ -992,7 +1001,8 @@ async function finalizeDouble(ev: any, s: any, done: string[]) {
       : t === 'Skins' ? (p.skins ? `${g.name} won ${p.skins} skin${p.skins === 1 ? '' : 's'} in the ${ev.name}: ${fmt$(p.pay)}${p.back ? `, plus his ${fmt$(p.back)} entry back` : ''}.` : `${g.name} didn't win a skin in the ${ev.name}: ${lost}`)
       : t === 'Shootout' ? (p.cut ? `${g.name} was cut after the first round of the ${ev.name}: ${lost}` : `${g.name} survived the cut in the ${ev.name} (entry back) and finished ${p.pos}${p.pay ? `, winning ${fmt$(p.pay)}` : ''}.`)
       : (p.pay ? `${g.name} finished ${p.pos} in the ${ev.name}: ${fmt$(p.pay)}.` : `${g.name} finished ${p.pos} in the ${ev.name}, outside the top ${paidN}: ${lost}`);
-    (news[g.manager_id] ??= []).push(msg + ace);
+    const cw = p.con.length ? ` Plus ${fmt$(p.conv)} for ${p.con.map((c: any) => `${conSay(c)} on hole ${c.h + 1}`).join(' and ')}!` : '';
+    (news[g.manager_id] ??= []).push(msg + ace + cw);
   }
   for (const mid in news) await addNews(mid, news[mid]);
   done.push(`final ${ev.name}: ${nIn} paid`);

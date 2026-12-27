@@ -32,7 +32,7 @@ export const DEFAULTS: Record<string, any> = {
   purse_mult: 1, fee_mult: 1, sale_chance_mult: 1, coach_age_yr: 26, recruit_cost: 5000, rename_cost: 8000,
   weekends: true,
   market_size: 14, market_new: 4, ai_coaches: 30, market_prodigy_pct: 1,
-  ace_bonus: 100000, market_coaches: 3,
+  ace_bonus: 100000, con_bonus: 25000, market_coaches: 3,
   ai_offer_chance: 0.04, offer_hours: 48, ai_lessons_mult: 1, ai_coach_offer_chance: 0.03,
   ai_lesson_cap: 6, ai_lesson_power: 0.5, ai_market_lessons: 40, ai_lesson_share: 0.75,
   du_on: true, du_fee_a: 5000, du_fee_b: 25000, du_fee_c: 150000, du_places: 60,

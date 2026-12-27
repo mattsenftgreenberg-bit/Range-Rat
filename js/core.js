@@ -414,6 +414,12 @@ function playHole(g,st,h,ctx){
   }
   return{score:B.n,shots,putts:B.putts,wet:B.wet,holeOut:B.holeOut};
 }
+/* Shootout contests: closest to the pin on the course's two longest par 3s, both rounds, and longest drive on two par 5s a round (the other two in
+   round 2, where a course has more than two). Tee shots only: the ball must finish on the green, or in the fairway. Page and server share these. */
+function conHoles(C,r){const H=C.holes.map((h,i)=>({h:i,par:h.par,len:h.len})),p3=H.filter(x=>x.par===3).sort((a,b)=>b.len-a.len||a.h-b.h).slice(0,2),p5=H.filter(x=>x.par===5),ld=p5.length>3?p5.filter((_,i)=>i%2===r%2):p5;
+  return [...p3.map(x=>({r,h:x.h,k:'ctp'})),...ld.slice(0,2).map(x=>({r,h:x.h,k:'ld'}))].sort((a,b)=>a.h-b.h);}
+// what a tee shot is worth in a contest: feet from the hole, or yards off the tee; null if it doesn't count
+const conShot=(h,k,s)=>!s||s.k==='drop'||s.k==='pick'?null:k==='ctp'?(s.holed?0:lieAt(h,s.to)==='green'?dist(s.to,h.pin)*3:null):lieAt(h,s.to)==='fairway'?dist(s.from,s.to):null;
 // roughly how many shots a side has used and still needs, to pick the better ball in a scramble
 const scrLeft=(b,h)=>{if(b.done)return b.n-1;const d=dist(b.pos,h.pin);return b.n+(b.lie==='green'?1+Math.min(1.15,Math.pow(d*3/28,.75)*.62):2+d/190+({fairway:0,fringe:-.35,rough:.18,sand:.4,fescue:.45,trees:.55,tree:.55}[b.lie]??.25));};
 // one swing or putt (and any penalty drop after it) from where the ball lies: the shots to show and where that leaves it
