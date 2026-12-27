@@ -485,7 +485,7 @@ async function loadWatch(){const eid=ui.ev,gid=ui.watch,get=async id=>(await SB.
   const out=own.filter(x=>x.round<n).map(x=>{const y=mates[x.round]&&(M['r'+x.round]||[]).find(q=>q.hole===x.hole);return y?Object.assign(joinShots(x,[[gid,x.shots],[mates[x.round],y.shots]],e),vs[x.round]?{lab:vs[x.round]}:{}):x;});
   const ph=new Map();[[gid,own],...oth.map((id,i)=>[id,pf[i]])].forEach(([id,f])=>f.filter(x=>x.round>=n).forEach(x=>{if(!ph.has(x.hole))ph.set(x.hole,[]);ph.get(x.hole).push([id,x]);}));
   [...ph.keys()].sort((a,c)=>a-c).forEach(h=>{const L=ph.get(h),me=L.find(q=>q[0]===gid);out.push(joinShots({round:n,hole:h,mood:me?me[1].mood:null,run:me?me[1].run:0,shots:me?me[1].shots:[]},L.map(q=>[q[0],q[1].shots]),e));});
-  ui.feed=out;}
+  ui.feed=out;ui.feedOf=eid+gid;}
 // golfers sharing a hole: everyone tees off, then whoever is farthest from the hole plays next (a penalty drop goes with the shot before it)
 function joinShots(x,L,e){const pin=courseOf(e).holes[x.round>=nR(e)?holesIn(e)-1:x.hole].pin,Q=L.map(([id,sh])=>({id,sh,i:0})),out=[],sc={};
   L.forEach(([id,sh])=>{const v=madeOn({shots:sh});if(v!==null)sc[id]=v;});
@@ -903,6 +903,7 @@ const evA=()=>D.events.find(q=>q.id===ui.ev)||ui.board&&ui.board.event||ui.raw.e
 // Live, each hole starts at its own second on the server's clock and plays at normal speed. A long hole may run a few seconds
 // into the next one, and a short one makes it up; only someone three holes behind (or back from another tab) is moved on.
 function syncAnim(jump){
+  if(!ui.fplay&&ui.feedOf!==ui.ev+ui.watch)return; // still loading the golfer just picked: never play the last one's shots under his name
   const e=evA(),raw=ui.raw&&ui.raw.event,fin=(raw&&raw.id===ui.ev?raw:e).status==='final',now=srvNow(),
     F=(ui.feed||[]).filter(x=>fin||holeAt(e,hkey(x.round,x.hole))<=now).sort((a,b)=>hkey(a.round,a.hole)-hkey(b.round,b.hole)),last=F[F.length-1];
   let A=ui.anim;const catchUp=()=>{beginHole(last,true);if(fin)ui.anim.shown=hkey(last.round,last.hole);else seekA(Math.min(isPo(last)?12e4:holeMs(e,hkey(last.round,last.hole)),now-holeAt(e,hkey(last.round,last.hole))));};
