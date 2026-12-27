@@ -1022,3 +1022,4 @@ button.stw::after{content:"";position:absolute;inset:0}button.stw b::after{conte
 .cuptie .tg i .btn{display:block;margin:6px auto 2px}
 .ms.two .ms-t{display:flex;justify-content:flex-end;gap:10px}.ms.two .ms-t span{width:3.7rem}.ms.two .ms-t .wd{width:5.4rem}.ms.two .ms-r strong{font-size:1.5rem;width:3.7rem;min-width:0}.ms.two .ms-r .wd{width:5.4rem;font-size:1.35rem;white-space:nowrap}.ms.two .ms-r.me{background:var(--board-hi);margin-inline:-8px;padding-inline:8px;border-radius:6px}
 .ms-his{border-top:1px solid var(--board-line);padding:9px 0 0}.ms-his+.ms-d{border-top:0;padding-top:7px}
+.cupnat .tyou{display:flex;align-items:center;gap:8px;overflow:visible;margin-top:4px}.cupnat .tyou span{min-width:0;white-space:normal;line-height:1.25}.cupnat .tyou .btn{flex:none;margin:0}
