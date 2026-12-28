@@ -130,6 +130,61 @@ export function makeOffers(g: any, rank: number, n: number, by: Map<string, any[
     return { college, nil: Math.max(500, Math.round(Math.min(top * f * (0.88 + Math.random() * 0.2), fund(college) * 0.6) / 100) * 100), rank: teamRank.get(college) || null, left: Math.max(0, CAP - R.length), no: 1 + R.filter((x) => E.ovr(x.sk) > me).length };
   }).sort((a, b) => b.nil - a.nil);
 }
+// ---- the transfer portal ----
+// A managers' college golfer can ask to leave. Schools that would play him bid for a day; he can take a bid or stay. Two moves in a college
+// career, one trip into the portal a season, never in his first year, and not at weekends (so it's settled before the National Championship and
+// the new season). He plays for his old school until he moves. golfers.offers holds the bids: {tp:1, at, end, next, bids, list}.
+export const PORTAL = { moves: 2, hours: 24, bids: 7, schools: 5 };
+export const portalDay = (d: string) => { const w = new Date(d + 'T12:00:00Z').getUTCDay(); return w >= 1 && w <= 5; };
+export function portalNo(g: any, season: number, day: string): string | null {
+  if (g.tour !== 'col0' || g.retired) return 'Only college golfers can use the transfer portal.';
+  if (!g.college || g.offers) return g.offers?.tp ? "He's already in the portal." : 'He has to pick a college first.';
+  if (g.yr <= Y.col) return "He's a freshman. He can use the portal from his second year.";
+  if ((g.xfer?.n || 0) >= PORTAL.moves) return `He has already changed schools ${PORTAL.moves} times.`;
+  if (g.xfer?.s === season) return "He's already been in the portal this season.";
+  if (!portalDay(day)) return 'The portal is open Monday to Friday. It opens again on Monday.';
+  return null;
+}
+// what a school would pay: his record and his game, then how much money it has. About half of what a new recruit gets.
+function portalWorth(g: any, fund: number, avg: number) {
+  const L = (g.seasons || []).filter((x: any) => x.tour === 'col0').at(-1), pct = L?.rank ? E.clamp(1 - (L.rank - 1) / 290, 0, 1) : 0.4;
+  const q = E.clamp(0.45 * pct + 0.4 * E.clamp((E.ovr(g.sk) - 50) / 28, 0, 1) + 0.03 * Math.min(5, g.stats?.wins || 0), 0, 1);
+  return Math.max(500, Math.min((1000 + 34000 * q * q) * E.clamp(Math.pow(fund / avg, 0.7), 0.65, 1.8), fund * 0.4));
+}
+export async function portalMarket(season: number) {
+  const C = await schools(), { by } = await rosters('id,name,college,manager_id,sk'); let tr = await teamRanks(season);
+  if (tr.size < TEAMS) { const old = await teamRanks(season - 1); if (old.size) tr = old; } // too early in the season to rank anyone
+  const fund = (c: string) => Number(C.get(c)?.nil ?? 100000), avg = sumA(E.COLLEGES.map(fund)) / E.COLLEGES.length || 1;
+  return { by, tr, fund, avg };
+}
+// one more school's bid. Good teams come first, and nearly always ones where he'd be in the five
+export function portalBid(g: any, M: any, got: string[]) {
+  const me = E.ovr(g.sk), no = (c: string) => 1 + (M.by.get(c) || []).filter((x: any) => x.id !== g.id && E.ovr(x.sk) > me).length;
+  const L = E.COLLEGES.filter((c: string) => c !== g.college && !got.includes(c) && (M.by.get(c) || []).filter((x: any) => x.manager_id).length < CAP);
+  if (!L.length) return null;
+  const mine = M.tr.get(g.college) || 40, w = L.map((c: string) => { const n = no(c), r = M.tr.get(c) || 45; return (n <= FIVE ? 1 : 0.04) * (1 + 60 / (r + 5)) * (r < mine ? 2 : 1) * Math.pow(M.fund(c) / M.avg, 0.5); });
+  let x = Math.random() * sumA(w), i = 0; while (i < w.length - 1 && (x -= w[i]) > 0) i++;
+  const c = L[i], top = portalWorth(g, M.fund(c), M.avg);
+  return { college: c, nil: Math.round(top * (0.6 + Math.random() * 0.25) / 100) * 100, max: Math.round(top * (0.9 + Math.random() * 0.25) / 100) * 100, rank: M.tr.get(c) || null, left: Math.max(0, CAP - (M.by.get(c) || []).length), no: no(c) };
+}
+// Each clock call: schools join the bidding or raise, and a portal whose day is up closes (he stays where he is).
+export async function portalTick(season: number, say: (mid: string, t: string) => void) {
+  const { data } = await sb.from('golfers').select('id,name,college,manager_id,sk,stats,seasons,offers').eq('tour', 'col0').eq('retired', false).not('offers', 'is', null);
+  const now = Date.now(), L = ((data || []) as any[]).filter((g) => g.offers.tp && (now >= Date.parse(g.offers.end) || (g.offers.next && now >= Date.parse(g.offers.next)))); let M: any = null;
+  for (const g of L) {
+    const o = g.offers, put = (v: any) => sb.from('golfers').update({ offers: v }).eq('id', g.id).eq('offers->>at', o.at).select('id'), tell = (t: string) => { if (g.manager_id) say(g.manager_id, t); };
+    if (now >= Date.parse(o.end) || !g.manager_id) { const { data: ok } = await put(null); if (ok?.length) tell(`${g.name}'s day in the transfer portal is up. He stays at ${g.college}.`); continue; }
+    M ??= await portalMarket(season);
+    const list = o.list.map((x: any) => ({ ...x })), best = Math.max(0, ...list.map((x: any) => x.nil)), can = list.filter((x: any) => x.nil < best && x.max >= best * 1.04), b = list.length < PORTAL.schools && (!can.length || Math.random() < 0.55) ? portalBid(g, M, list.map((x: any) => x.college)) : null;
+    let t = '';
+    if (b) { list.push(b); t = `${b.college} want ${g.name} in the transfer portal: ${fmt$(b.nil)} NIL, and he'd be No. ${b.no} on the team.`; }
+    else if (can.length) { const x: any = E.pick(can); x.nil = Math.round(Math.min(x.max, best * (1.04 + Math.random() * 0.1)) / 100) * 100; t = `${x.college} raise their transfer offer for ${g.name} to ${fmt$(x.nil)}.`; }
+    const n = (o.bids || 0) + 1, next = n < PORTAL.bids ? new Date(now + (45 + Math.random() * 105) * 60e3).toISOString() : null;
+    const { data: ok } = await put({ ...o, list: list.sort((x: any, y: any) => y.nil - x.nil), bids: n, next });
+    if (ok?.length && t) tell(t);
+  }
+  return L.length;
+}
 // where each school finished: by average points
 export async function teamRanks(season: number) {
   const { data } = await sb.from('college_seasons').select('school,pts,ev').eq('season', season).gt('ev', 0);
@@ -182,7 +237,7 @@ export async function recruit(season: number, next: number, mine: any[]) {
   await chunks(mine, async ({ g, rank, n }) => {
     const list = makeOffers(g, rank, n, by, C, tr);
     await sb.from('golfers').update({ offers: { list, at } }).eq('id', g.id);
-    lines.push({ mid: g.manager_id, t: `${g.name} turns 18 and the colleges come calling: ${list.map((o) => `${o.college} (${fmt$(o.nil)})`).join(', ')}. Pick one on his Roster page within 2 days, or he takes the best offer. He stays at that school until he turns pro.` });
+    lines.push({ mid: g.manager_id, t: `${g.name} turns 18 and the colleges come calling: ${list.map((o) => `${o.college} (${fmt$(o.nil)})`).join(', ')}. Pick one on his Roster page within 2 days, or he takes the best offer.` });
   });
   // the money settles between seasons: most of what a school built up carries over
   await chunks([...C.values()], (c) => sb.from('colleges').update({ nil: Math.round((40000 + 0.6 * Number(c.nil)) / 100) * 100 }).eq('name', c.name));

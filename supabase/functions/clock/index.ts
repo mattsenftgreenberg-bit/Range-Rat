@@ -4,7 +4,7 @@
 // run the daily refresh at midnight New York time, and close the season at the end of each month.
 import { land } from '../_shared/land.js';
 import { CUP_NAME, cupHole, cupKeep, cupNext, cupPairHole, cupPlayoff, cupState, finalizeCup, isB2, isW, lockCup } from '../_shared/cup.ts';
-import { NAT_NAME, clearLeftovers, collegeField, collegeSetup, joinSchool, recruit, spendNil, teamFinish } from '../_shared/college.ts';
+import { NAT_NAME, clearLeftovers, collegeField, collegeSetup, joinSchool, portalTick, recruit, spendNil, teamFinish } from '../_shared/college.ts';
 import {
   sb, E, settings, clockSecretOk, json, CORS, etParts, etDate, etInstant, uniqueName, TORDER, RIVALS, rawCo, coLift, coachRatings,
   fairPrice, coachValue, fameOf, pBook, golferRow, insertGolfers, marketProspect, valueOf, canSell, saleChanceDay, cash, addNews, pushTo,
@@ -46,6 +46,7 @@ Deno.serve(async (req) => {
     await recordsTick(done);
     await featsCatchup(done);
     await offersTick(s, done);
+    await portals(done);
     await backfillStats(done);
     await healLocks(done);
     const set = await lockDue(s, done);
@@ -1667,7 +1668,7 @@ async function dailyRefresh(s: any, done: string[]) {
   // college offers nobody answered: after 2 days he takes the best
   const { data: undecided } = await sb.from('golfers').select('id,name,manager_id,offers').not('offers', 'is', null);
   for (const g of undecided || []) {
-    if (Date.now() - Date.parse(g.offers.at) < 2 * 864e5 || !g.offers.list?.length) continue;
+    if (g.offers.tp || Date.now() - Date.parse(g.offers.at) < 2 * 864e5 || !g.offers.list?.length) continue;
     let o: any = null;
     for (const x of g.offers.list) if (await joinSchool(g.id, x.college)) { o = x; break; }
     if (!o) { const { data: c } = await sb.from('golfers').select('college').eq('tour', 'col0').eq('retired', false); const n = (k: string) => (c || []).filter((x: any) => x.college === k).length; o = { college: [...E.COLLEGES].sort((a: string, b: string) => n(a) - n(b))[0], nil: g.offers.list.at(-1).nil }; }
@@ -1711,6 +1712,12 @@ async function dailyRefresh(s: any, done: string[]) {
 }
 
 // ---------- offers ----------
+async function portals(done: string[]) {
+  const { data: w } = await sb.from('world').select('season').maybeSingle(), news: Record<string, string[]> = {};
+  if (!w) return;
+  try { const n = await portalTick(w.season, (mid, t) => (news[mid] ??= []).push(t)); if (n) done.push(`transfer portal: ${n}`); } catch (e) { console.error('portal', (e as any)?.message || e); }
+  for (const mid in news) await addNews(mid, news[mid]);
+}
 async function activeCount(mid: string) {
   const { count } = await sb.from('golfers').select('id', { count: 'exact', head: true }).eq('manager_id', mid).eq('retired', false);
   return count || 0;

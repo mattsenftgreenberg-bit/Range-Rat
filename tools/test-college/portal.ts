@@ -1,0 +1,27 @@
+// The college transfer portal: who may go in and when, a day's bidding, moving or staying, and the money.
+const RD = Date; let shift = 0; // a clock that can be moved
+(globalThis as any).Date = class extends RD { constructor(...a: any[]) { if (a.length) super(...(a as [any])); else super(RD.now() + shift); } static now() { return RD.now() + shift; } } as any;
+const day = (n: number) => { const d = new RD().getUTCDay(), h = new RD().getUTCHours(); shift = (((n - d + 7) % 7) * 24 + 17 - h) * 3600e3; }; // n: 1 Monday ... 0 Sunday, about noon in New York
+import { DB } from './fake.ts'; import * as C from './src/clock/index.ts'; import { settings, E } from './src/_shared/common.ts'; import * as K from './src/_shared/college.ts'; import { A } from './src/game/index.ts';
+const s = { ...(await settings()), fee_mult: 0 }, done: string[] = []; let bad = 0; const warn = (c: any, m: string) => { if (!c) { bad++; console.log('!! ' + m); } };
+await C.ensureWorld(s, done); DB.managers = [{ id: 'A', name: 'A', cash: 0, news: [] }]; await C.collegeSetup(done); DB.ledger = []; const W = DB.world[0]; W.season = 8;
+DB.college_seasons = E.COLLEGES.map((c: string, i: number) => ({ season: 7, school: c, pts: 300 - i * 5, ev: 6, wins: 0, best: 1, natty: false }));
+const no = async (f: Promise<any>) => { try { await f; return null; } catch (e) { return (e as Error).message; } }, last = E.COLLEGES.at(-1), g = (id: string) => DB.golfers.find((x) => x.id === id), act = (a: string, id: string, x: any = {}) => A[a]({ uid: 'A', me: DB.managers[0], b: { id, ...x }, s });
+let offers = 0, five = 0, better = 0, bids = 0, raises = 0, moved = 0; const first: number[] = [], top: number[] = [];
+const pool = DB.golfers.filter((x) => x.tour === 'col0' && !x.retired && x.college).slice(0, 60); let k = 0;
+for (const p of pool) { const x = p; Object.assign(x, { manager_id: 'A', career: true, yr: 6, college: k % 3 ? x.college : last, offers: null, xfer: null }); const key = Object.keys(x.sk); if (k % 2) key.forEach((q) => (x.sk[q] = 77)); k++;
+  day(6); warn(/Monday to Friday/.test((await no(act('portalIn', x.id))) || ''), 'open on a Saturday'); day(0); warn(await no(act('portalIn', x.id)), 'open on a Sunday'); day(1 + (k % 5)); x.yr = 4; warn(/freshman/.test((await no(act('portalIn', x.id))) || ''), 'freshman'); x.yr = 6;
+  await act('portalIn', x.id); const was = x.college, at = Date.now(), o0 = g(x.id).offers; warn(o0.tp && o0.list.length === 2 && g(x.id).college === was, 'first bids'); warn(await no(act('portalIn', x.id)), 'twice at once'); first.push(o0.list[0].nil);
+  let prev = JSON.stringify(o0.list); for (let h = 0; h < 23.5; h += .25) { shift += 900e3; await K.portalTick(8, () => {}); const L = g(x.id).offers.list, now = JSON.stringify(L); if (now !== prev) { L.length > JSON.parse(prev).length ? bids++ : raises++; prev = now; } }
+  const o = g(x.id).offers; warn(o.list.length >= 2 && o.list.length <= 5 && new Set(o.list.map((y: any) => y.college)).size === o.list.length && !o.list.some((y: any) => y.college === was) && o.list.every((y: any, i: number) => !i || y.nil <= o.list[i - 1].nil) && !o.next, 'list ' + JSON.stringify(o)); top.push(o.list[0].nil);
+  const tr = await K.teamRanks(7); for (const y of o.list) { offers++; if (y.no <= 5) five++; if (y.rank < tr.get(was)!) better++; }
+  const cash = DB.managers[0].cash, fund = DB.colleges.find((c) => c.name === o.list[0].college).nil;
+  if (k % 4 === 0) { shift += 3600e3; await K.portalTick(8, () => {}); warn(!g(x.id).offers && g(x.id).college === was && !g(x.id).xfer.n && DB.managers[0].cash === cash, 'day up'); warn(/this season/.test((await no(act('portalIn', x.id))) || ''), 'again this season'); }
+  else if (k % 4 === 1) { await act('portalOut', x.id); warn(!g(x.id).offers && g(x.id).college === was && DB.managers[0].cash === cash, 'stay'); }
+  else { const t = o.list[0]; await act('commit', x.id, { i: 0 }); const z = g(x.id); moved++; warn(z.college === t.college && !z.offers && z.xfer.n === 1 && z.xfer.log[0].from === was && DB.managers[0].cash === cash + t.nil && DB.colleges.find((c) => c.name === t.college).nil === Math.max(0, fund - t.nil), 'moved'); warn(await no(act('commit', x.id, { i: 0 })), 'moved twice on one offer');
+    z.xfer.n = 2; W.season = 9; warn(/2 times/.test((await no(act('portalIn', x.id))) || ''), 'a third move'); W.season = 8; }
+  const n = g(x.id).college === last ? 0 : DB.golfers.filter((q) => q.tour === 'col0' && !q.retired && q.college === g(x.id).college).length; warn(n <= 8, 'roster of ' + n); Object.assign(g(x.id), { manager_id: null }); }
+warn(DB.ledger.every((l) => l.kind === 'nil') && DB.ledger.length === moved, 'ledger'); const md = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1];
+// the nightly refresh leaves a portal alone
+{ const x = pool[0]; Object.assign(g(x.id), { manager_id: 'A', xfer: null, yr: 6 }); day(2); await act('portalIn', x.id); shift += 20 * 3600e3; g(x.id).offers.at = new Date(Date.now() - 3 * 864e5).toISOString(); const c = g(x.id).college; await C.dailyRefresh(s, done); warn(g(x.id).offers && g(x.id).college === c, 'the nightly refresh signed him'); }
+console.log(`offers ${offers}: ${Math.round(100 * five / offers)}% in the five, ${Math.round(100 * better / offers)}% from better teams; later bids ${bids}, raises ${raises}; best first bid ${md(first)}, best at the end ${md(top)} (max ${Math.max(...top)}); problems ${bad}`);

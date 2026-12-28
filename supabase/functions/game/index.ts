@@ -1,4 +1,4 @@
-import { joinSchool, spendNil } from '../_shared/college.ts';
+import { PORTAL, joinSchool, portalBid, portalMarket, portalNo, spendNil } from '../_shared/college.ts';
 // Every player action in the shared world. The browser can read the tables but can't change them;
 // it calls this with { action, ...args } and the signed-in player's token.
 import {
@@ -328,6 +328,25 @@ const A: Record<string, (c: any) => Promise<any>> = {
     await sb.from('managers').update({ terms_v: TERMS_V, terms_at: new Date().toISOString() }).eq('id', uid);
   },
   async shirt({ uid, b }) { const g = await myGolfer(uid, b.id); await sb.from('golfers').update({ color: E.clamp(+b.color || 0, 0, 5) }).eq('id', g.id); },
+  // the transfer portal (rules in _shared/college.ts): two schools bid at once, the rest over the next day
+  async portalIn({ uid, b }) {
+    const g = await myGolfer(uid, b.id), { data: w } = await sb.from('world').select('season').single(), bad = portalNo(g, w!.season, etDate());
+    if (bad) no(bad);
+    const M = await portalMarket(w!.season), list: any[] = [];
+    for (let i = 0; i < 2; i++) { const o = portalBid(g, M, list.map((x) => x.college)); if (o) list.push(o); }
+    const at = Date.now(), offers = { tp: 1, at: new Date(at).toISOString(), end: new Date(at + PORTAL.hours * 3600e3).toISOString(), next: new Date(at + (30 + Math.random() * 60) * 60e3).toISOString(), bids: 0, list: list.sort((x, y) => y.nil - x.nil) };
+    const { data: ok } = await sb.from('golfers').update({ offers, xfer: { ...(g.xfer || {}), n: g.xfer?.n || 0, s: w!.season } }).eq('id', g.id).is('offers', null).select('id');
+    if (!ok?.length) no('Try that again.');
+    await addNews(uid, [`${g.name} enters the transfer portal.${list.length ? ` First offers: ${offers.list.map((o: any) => `${o.college} (${fmt$(o.nil)})`).join(', ')}.` : ''}`]);
+    return { msg: `${g.name} is in the transfer portal. Schools can bid for the next 24 hours.` };
+  },
+  async portalOut({ uid, b }) {
+    const g = await myGolfer(uid, b.id);
+    if (!g.offers?.tp) no("He isn't in the portal.");
+    await sb.from('golfers').update({ offers: null }).eq('id', g.id).eq('offers->>at', g.offers.at);
+    await addNews(uid, [`${g.name} leaves the transfer portal and stays at ${g.college}.`]);
+    return { msg: `${g.name} stays at ${g.college}.` };
+  },
   // pick one of his college offers and bank the NIL money
   async commit({ uid, b }) {
     const g = await myGolfer(uid, b.id), list = g.offers?.list || [], o = list[+b.i];
@@ -335,7 +354,17 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (!(await joinSchool(g.id, o.college))) {
       // eight managers' golfers got there first: the offer is withdrawn
       const rest = list.filter((x: any) => x !== o);
-      if (rest.length) { await sb.from('golfers').update({ offers: { ...g.offers, list: rest } }).eq('id', g.id); no(`${o.college} has just filled its last place. Pick one of his other offers.`); }
+      if (rest.length || g.offers.tp) { await sb.from('golfers').update({ offers: { ...g.offers, list: rest } }).eq('id', g.id); no(`${o.college} has just filled its last place. Pick one of his other offers.`); }
+    }
+    if (g.offers.tp) {
+      const { data: w } = await sb.from('world').select('season').single(), was = g.college, x = g.xfer || {};
+      if ((x.n || 0) >= PORTAL.moves) no('He has no transfers left.');
+      const { data: ok } = await sb.from('golfers').update({ college: o.college, offers: null, xfer: { n: (x.n || 0) + 1, s: w!.season, log: [...(x.log || []), { s: w!.season, from: was, to: o.college, nil: o.nil }] } }).eq('id', g.id).eq('offers->>at', g.offers.at).select('id');
+      if (!ok?.length) no('That offer has gone.');
+      await spendNil(o.college, o.nil);
+      await cash(uid, o.nil, 'nil', `${g.name}: NIL deal with ${o.college}`);
+      await addNews(uid, [`${g.name} transfers from ${was} to ${o.college} with a ${fmt$(o.nil)} NIL deal.`]);
+      return { msg: `${g.name} transfers to ${o.college}. ${fmt$(o.nil)} is in the bank, and he plays for them from their next event.` };
     }
     const { data: claimed } = await sb.from('golfers').update({ college: o.college, offers: null }).eq('id', g.id).not('offers', 'is', null).select('id');
     if (!claimed?.length) no('He has already signed.');
