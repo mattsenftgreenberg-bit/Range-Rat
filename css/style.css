@@ -1040,3 +1040,5 @@ button.stw::after{content:"";position:absolute;inset:0}button.stw b::after{conte
 .tpask{border:2px solid var(--flag);border-radius:6px;padding:10px 12px;margin-top:10px}.tpask p{margin:0 0 8px}
 
 .nlog{list-style:none;margin:6px 0 10px;padding:0}.nlog li{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:7px 0;border-top:1px solid var(--line)}.nlog li>span{min-width:0}.nlog small{display:block;opacity:.7;font-size:.8rem}.nlog b{white-space:nowrap;font-variant-numeric:tabular-nums}.nlog b.up{color:var(--good,#1f7a45)}
+
+.tag.mx,.tag.mxn{font-size:.68rem;padding:1px 6px;margin-left:4px;vertical-align:1px;display:inline-block}.tag.mx{color:var(--bg);background:var(--fill);border-color:var(--fill)}.tag.mxn{color:var(--fill);border-color:var(--fill)}.mxnote{margin:0}

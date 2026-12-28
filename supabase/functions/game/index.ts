@@ -3,7 +3,7 @@ import { PORTAL, joinSchool, portalBid, portalMarket, portalNo, spendNil } from 
 // it calls this with { action, ...args } and the signed-in player's token.
 import {
   sb, E, settings, json, CORS, cash, addNews, fmt$, valueOf, canSell, coachRatings, rawCo, fairPrice, fameOf,
-  golferRow, insertGolfers, trainOnce, lesson, logTrain, EQC, coOvr, DEFAULTS,
+  golferRow, insertGolfers, trainOnce, maxedOut, lesson, logTrain, EQC, coOvr, DEFAULTS,
   gradeOf, scoutReport, r500, aiAsk, aiWorth, RIVALS, etDate, rosterFull, rosterGroup, notifyWatchers, pushTo, takenNames, uniqueName, styleOf, relBump, SITE, TERMS_V,
 } from '../_shared/common.ts';
 import { badName, BAD_NAME_MSG } from '../_shared/badwords.ts';
@@ -243,9 +243,10 @@ const A: Record<string, (c: any) => Promise<any>> = {
     const g = await myGolfer(uid, b.id), what = String(b.what);
     if (!(what === 'rest' || E.SUB[what] || E.KEYS.includes(what))) no('Pick something to work on.');
     if (g.sessions <= 0) no(`${g.name} has had his range session today. More tomorrow.`);
+    const { data: sec } = await sb.from('golfer_secrets').select('ce').eq('golfer_id', g.id).single();
+    if (maxedOut(g, sec!.ce, what)) no(`That's already maxed out, so there's nothing left to gain. ${g.name} keeps his session: pick something else.`);
     const { data: claimed } = await sb.from('golfers').update({ sessions: g.sessions - 1 }).eq('id', g.id).eq('sessions', g.sessions).select('id');
     if (!claimed?.length) no('Try that again.');
-    const { data: sec } = await sb.from('golfer_secrets').select('ce').eq('golfer_id', g.id).single();
     const L = await lesson(g, what, s);
     if (L.clear) g.coach_id = null;
     const before = { ...g.sk };

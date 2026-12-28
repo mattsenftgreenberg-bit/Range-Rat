@@ -100,13 +100,18 @@ function gearBoost(g,k){const e=g.eq||{},u=areaOf(k);
   if(CADDY_SK.includes(k)&&e.x){const v=Math.min(99,g.sk[k]+e.x*1.5)-g.sk[k];return v>0?{v,why:'caddy'}:null;}
   return null;}
 const g1=v=>Math.round(v*10)/10;
-const subRowO=(g,k,ro,kid)=>{const bo=gearBoost(g,k),base=g.sk[k],eff=bo?base+bo.v:base;const lg=!ro&&ui.view==='range'?lastG(g.id,k):null;return `<div class="sn${kid?' kid':''}">${SUBN[k]}<small>${SUBD[k]}</small>${lg?`<small class="lastg">Last session ${gfmt(lg.d)} · ${tday(lg.at)}</small>`:''}${bo?`<small class="gboost">+${g1(bo.v)} from ${bo.why} (${Math.round(base)} base)</small>`:''}</div><div class="track${bo?' hasgb':''}"><i style="width:${clamp(base,0,100)}%;background:${barC(base)}"></i>${bo?`<i class="gb" style="width:${clamp(eff,0,100)-clamp(base,0,100)}%"></i>`:''}</div><div class="sv">${bo?`<span class="gbv">${g1(eff)}</span>`:Math.round(base)}</div>${ro?'':`<button class="btn xs" data-act="train" data-v="${k}" ${g.sessions>0?'':'disabled'}>Drill</button>`}`;};
+/* skills with nothing left to gain (m) or very little (n), for your own golfers: my_maxed() in the database says which, never how high the ceilings are */
+const maxOf=(id,k)=>{const x=ui.mx&&ui.mx[id];return x?x.m.includes(k)?'m':x.n.includes(k)?'n':'':'';};
+const allMax=(id,u)=>(u?SUB[u]:KEYS).every(k=>maxOf(id,k)==='m');
+async function loadMax(){if(ui.mxL)return;ui.mxL=true;const {data,error}=await SB.rpc('my_maxed');ui.mxL=false;ui.mxAt=Date.now();if(error||!data)return;const was=JSON.stringify(ui.mx||{});ui.mx=data;if(was!==JSON.stringify(data)&&(ui.view==='range'||ui.view==='golfer')&&!ui.busy)keepScroll(render);}
+const mxTag=(g,k)=>{const m=g.manager_id===D.user.id&&maxOf(g.id,k);return m==='m'?' <span class="tag mx">Maxed</span>':m==='n'?' <span class="tag mxn">Nearly maxed</span>':'';};
+const subRowO=(g,k,ro,kid)=>{const bo=gearBoost(g,k),base=g.sk[k],eff=bo?base+bo.v:base;const lg=!ro&&ui.view==='range'?lastG(g.id,k):null;return `<div class="sn${kid?' kid':''}">${SUBN[k]}${mxTag(g,k)}<small>${SUBD[k]}</small>${lg?`<small class="lastg">Last session ${gfmt(lg.d)} · ${tday(lg.at)}</small>`:''}${bo?`<small class="gboost">+${g1(bo.v)} from ${bo.why} (${Math.round(base)} base)</small>`:''}</div><div class="track${bo?' hasgb':''}"><i style="width:${clamp(base,0,100)}%;background:${barC(base)}"></i>${bo?`<i class="gb" style="width:${clamp(eff,0,100)-clamp(base,0,100)}%"></i>`:''}</div><div class="sv">${bo?`<span class="gbv">${g1(eff)}</span>`:Math.round(base)}</div>${ro?'':`<button class="btn xs" data-act="train" data-v="${k}" ${g.sessions>0&&maxOf(g.id,k)!=='m'?'':'disabled'}>Drill</button>`}`;};
 function umbO(g,u,ro){const v=um(g.sk,u);let rows;
   if(u==='s'){const pv=(g.sk.sputt+g.sk.lputt)/2,pb=((g.eq||{}).s||0)*1.5;rows=['wedge','pitch','chip','bunker'].map(k=>subRowO(g,k,ro)).join('')+`<div class="sn grp">Putting</div><div class="track${pb?' hasgb':''}"><i style="width:${pv}%;background:${barC(pv)}"></i>${pb?`<i class="gb" style="width:${Math.min(100,pv+pb)-pv}%"></i>`:''}</div><div class="sv">${pb?`<span class="gbv">${g1(pv+pb)}</span>`:Math.round(pv)}</div>${ro?'':'<span></span>'}`+subRowO(g,'sputt',ro,1)+subRowO(g,'lputt',ro,1);}
   else rows=SUB[u].map(k=>subRowO(g,k,ro)).join('');
   const c=!ro&&g.coach_id&&D.coaches.find(x=>x.id===g.coach_id),m=c&&c.cr.o?coMultC(c.cr.o[u]):0;
   const R=!ro&&ui.view==='range'&&ui.myRep&&ui.myRep.id===g.id&&ui.myRep.r&&!ui.myRep.r.err?ui.myRep.r[u]:null;
-  return `<div class="umb"><div class="uhead"><div><h2>${UMB[u]}</h2>${R?`<p class="scoutl"><b class="grade g${R.grade}">${R.grade}</b><span>Scouts: ${esc(R.room)}</span></p>`:''}<small>${UMBD[u]}${(()=>{const e=(g.eq||{})[u==='x'?'x':u]||0;return e?` <span class="tag gbt">${u==='x'?`${CADL[e]}: +${e*1.5} on the course`:`+${e*1.5} on every shot from ${EQL[e]} ${GEARN[u]}`}</span>`:'';})()}${m?(c.cr.left>0?` <span class="tag">×${m.toFixed(2)} with ${esc(c.name)}</span>`:` <span class="tag hot">Solo today: ${esc(c.name)} booked up</span>`):''}</small></div><b>${Math.round(v)}</b></div><div class="track thick"><i style="width:${v}%;background:${barC(v)}"></i></div><div class="subs${ro?' ro':''}">${rows}</div>${ro?'':`<button class="btn sm" data-act="train" data-v="${u}" ${g.sessions>0?'':'disabled'} style="align-self:flex-start">General ${UMB[u].toLowerCase()} session</button>`}</div>`;}
+  return `<div class="umb"><div class="uhead"><div><h2>${UMB[u]}</h2>${R?`<p class="scoutl"><b class="grade g${R.grade}">${R.grade}</b><span>Scouts: ${esc(R.room)}</span></p>`:''}<small>${UMBD[u]}${(()=>{const e=(g.eq||{})[u==='x'?'x':u]||0;return e?` <span class="tag gbt">${u==='x'?`${CADL[e]}: +${e*1.5} on the course`:`+${e*1.5} on every shot from ${EQL[e]} ${GEARN[u]}`}</span>`:'';})()}${m?(c.cr.left>0?` <span class="tag">×${m.toFixed(2)} with ${esc(c.name)}</span>`:` <span class="tag hot">Solo today: ${esc(c.name)} booked up</span>`):''}</small></div><b>${Math.round(v)}</b></div><div class="track thick"><i style="width:${v}%;background:${barC(v)}"></i></div><div class="subs${ro?' ro':''}">${rows}</div>${ro?'':(n=>`${n?`<p class="muted small mxnote">${n===SUB[u].length?`Everything here is maxed out. ${esc(g.name)} can't get any better at it.`:`${n} of ${SUB[u].length} skills here ${n===1?'is':'are'} maxed out, so a general session only lifts the rest.`}</p>`:''}<button class="btn sm" data-act="train" data-v="${u}" ${g.sessions>0&&n<SUB[u].length?'':'disabled'} style="align-self:flex-start">General ${UMB[u].toLowerCase()} session</button>`)(SUB[u].filter(k=>maxOf(g.id,k)==='m').length)}</div>`;}
 const coMultC=v=>1+(S().coach_max-1)*Math.pow(clamp((v-35)/60,0,1),1.2);
 const coOvrC=o=>(o.s+o.m+o.l+o.x)/4;
 // what a coach is worth to buy (mirrors coachValue on the server): about 45 lessons at a fair fee for his ratings
@@ -220,6 +225,7 @@ stable(){
 ${coaches.length?`<div class="roseg" role="group" aria-label="Show"><button class="${co?'':'on'}" data-act="roMode" data-v="g" aria-pressed="${!co}">Golfers <b>${act.length}</b></button><button class="${co?'on':''}" data-act="roMode" data-v="c" aria-pressed="${co}">Coaches <b>${coaches.length}</b></button></div>`:''}</section>
 ${co?urgent+jump+list+deals:`${offersBanner()}${urgent}${jump}${recapDue()?recapHTML(true):''}${list}${deals}${alertsNudge()}\n${raceHTML()}`}`;},
 golfer(){
+  if(!ui.mxAt||Date.now()-ui.mxAt>5*60e3)setTimeout(loadMax,0);
   if(!D.golfers.length)return V.scout();
   const g=G();ui.sel=g.id;
   // one compact switcher (previous, a list split into golfers and coaches, next) instead of a button per golfer
@@ -246,6 +252,7 @@ ${g.retired?'':wrLine(g)}<section class="sec"><h2>Equipment and caddy</h2><p cla
 ${g.yr>=S().coach_age_yr?`<section class="sec"><h2>Retire to coach</h2><p class="muted">He's old enough to hang up his spikes and coach. His lessons are free for your golfers, and other managers pay you to book him.</p>${ui.confirm==='retire'?`<div class="row" style="justify-content:flex-start"><button class="btn primary sm" data-act="retire">Yes, retire him</button><button class="btn sm" data-act="confirm" data-v="">Keep playing</button></div>`:'<button class="btn sm" data-act="confirm" data-v="retire">Retire him</button>'}</section>`:''}
 ${renameHTML(g)}${giftHTML(g)}`;},
 range(){
+  if(!ui.mxAt||Date.now()-ui.mxAt>5*60e3)setTimeout(loadMax,0);
   const act=mine();if(!act.length)return `<section class="intro"><h1>The range</h1><p class="lede">Sign a junior first, then bring him here to practise.</p><button class="btn primary" data-act="go" data-v="scout">Scout a junior</button></section>`;
   const g=G()&&!G().retired?G():act[0];ui.sel=g.id;
   const qd=qToday(g.id),cap=S().daily_events??5,o=g.orders||{};
@@ -259,7 +266,7 @@ range(){
  ${(()=>{const c=g.coach_id&&D.coaches.find(x=>x.id===g.coach_id);return g.sessions>0?(c?(c.cr.left>0?`<p class="cline ok">Coached by <b>${esc(c.name)}</b>: ${c.cr.left} lesson${c.cr.left>1?'s':''} left today.</p>`:`<p class="cline out"><b>${esc(c.name)} is out of lessons today.</b> Training now means working alone. <button class="linkbtn" data-act="cpjump">Pick another coach</button></p>`):`<p class="cline">Working alone today. <button class="linkbtn" data-act="cpjump">Pick a coach</button></p>`):'';})()}
  <p class="hand trainlog">${esc(ui.msg||(g.sessions>0?(n=>`${n===1?'One session':`${['','','Two','Three','Four','Five'][n]||n} sessions`} a day. A drill pushes one skill hard; a general session lifts a whole area a little. Gains shrink as he nears his ceiling.`)(S().sessions_per_day):'He’s done on the range today. New sessions come at midnight New York time. Any you leave unused, his standing orders spend.'))}</p>
  ${flash()}
- <div class="row" style="justify-content:flex-start"><button class="btn sm" data-act="train" data-v="rest" ${g.sessions>0&&!ui.busy?'':'disabled'}>Give him a day off</button><span class="muted small">Areas he doesn't work on get slightly rusty each day.</span></div>
+ <div class="row" style="justify-content:flex-start"><button class="btn sm" data-act="train" data-v="rest" ${g.sessions>0&&!ui.busy?'':'disabled'}>Give him a day off</button>${S().rust_per_day>0?`<span class="muted small">Areas he doesn't work on get slightly rusty each day.</span>`:''}</div>
 </section>
 ${coachBoard(g)}
 ${(()=>{if(!ui.myRep||ui.myRep.id!==g.id)loadMyReport(g.id);loadTlog(g.id);return '';})()}<section class="umbs">${'smlx'.split('').map(u=>umbO(g,u)).join('')}</section>
@@ -267,9 +274,9 @@ ${many?`<section class="sec">${rgNav(g)}</section>`:''}
 ${tlogHTML(g)}
 <section class="sec">
  <h2>Standing orders</h2>
- <p class="muted small">If his session goes unused by midnight, he follows these on his own.</p>
+ <p class="muted small">If his session goes unused by midnight, he follows these on his own. If what you picked is maxed out, he works on his weakest area that isn't.</p>
  <div class="row" style="justify-content:flex-start;flex-wrap:wrap">
-  <label class="field" for="oFocus"><span>Work on</span><select id="oFocus">${ordOpts(o.focus)}</select></label>
+  <label class="field" for="oFocus"><span>Work on</span><select id="oFocus">${ordOpts(o.focus,g.id)}</select></label>
 
  </div>
  <div class="row" style="justify-content:flex-start"><button class="btn sm" data-act="orders" ${ui.busy?'disabled':''}>Save orders</button></div>
@@ -3281,7 +3288,7 @@ function annBanner(){const a=D.world&&D.world.meta&&D.world.meta.announce;if(!a|
 /* ---------- watch list: golfers you've starred ---------- */
 /* ---------- the roster list: golfers or coaches, sorted, filtered, in short rows or full cards (remembered on this device) ---------- */
 // auto train: what a golfer does with a session nobody used by midnight. One choice for the whole roster, set from the Roster page
-const ordOpts=f=>`<option value="">Nothing (session is wasted)</option><option value="auto"${f==='auto'?' selected':''}>His weakest area</option>${'smlx'.split('').map(u=>`<option value="${u}"${f===u?' selected':''}>${UMB[u]} (general)</option>`).join('')}${KEYS.map(k=>`<option value="${k}"${f===k?' selected':''}>Drill: ${SUBN[k]} (${UMB[umbOf(k)]})</option>`).join('')}<option value="rest"${f==='rest'?' selected':''}>Rest</option>`;
+const ordOpts=(f,id)=>`<option value="">Nothing (session is wasted)</option><option value="auto"${f==='auto'?' selected':''}>His weakest area</option>${'smlx'.split('').map(u=>`<option value="${u}"${f===u?' selected':''}>${UMB[u]} (general)${id&&allMax(id,u)?': maxed':''}</option>`).join('')}${KEYS.map(k=>`<option value="${k}"${f===k?' selected':''}>Drill: ${SUBN[k]} (${UMB[umbOf(k)]})${id&&maxOf(id,k)==='m'?': maxed':''}</option>`).join('')}<option value="rest"${f==='rest'?' selected':''}>Rest</option>`;
 function autoTrainHTML(){const G=mine(),off=G.filter(g=>!g.orders),n=G.length;if(!n)return '';const cur=D.me.auto_orders?D.me.auto_orders.focus:'auto';
   return `<details class="pmore autot" data-k="autot"${(ui.dOpen||{}).autot?' open':''}><summary>Auto train <span class="${off.length?'neg':'muted'}">${off.length?`off for ${off.length} of ${n}`:`on for ${n===1?'your golfer':`all ${n}`}`}</span></summary>
  <p class="small">If a golfer misses his training by midnight, he does this on his own. If he has a coach, the lesson is paid for as usual.</p>
@@ -3304,7 +3311,7 @@ function rgOrder(all){const P=rgPref(),q=all?'':P.q.trim().toLowerCase(),f=P.f!=
   return ROF.slice(1).filter(([k])=>f==='all'||k===f).map(([k,l])=>({k,l,L:mine().filter(g=>roGrp(g)===k&&(all||!P.t||g.sessions>0)&&(!q||g.name.toLowerCase().includes(q))).sort(cmp)})).filter(x=>x.L.length);}
 const rgLeftTxt=L=>{const n=L.filter(g=>g.sessions>0).length;return n?`${n} of your ${L.length} golfers still ${n===1?'has':'have'} range time today.`:'Everyone has trained today. New sessions come at midnight New York time.';};
 function rgRows(cur){const Gs=rgOrder();if(!Gs.length)return `<p class="muted">${rgPref().t&&!rgPref().q?'Nobody here has range time left today.':'Nobody matches.'}</p>`;
-  return Gs.map(({l,L})=>{const n=L.filter(g=>g.sessions>0).length;return `<h3 class="rgh">${l}<span>${n?`${n} to train`:'All done'}</span></h3><div class="rgl">${L.map(g=>{const c=g.coach_id&&D.coaches.find(x=>x.id===g.coach_id);return `<button class="rgr${g.sessions>0?'':' done'}${cur&&g.id===cur.id?' cur':''}" data-act="sel" data-v="${g.id}"><span class="rgw"><b>${flagHTML(g.country)}${esc(g.name)}</b><small>Age ${ageOf(g.yr)} \u00b7 ${T(g.tour).name}${c?` \u00b7 ${esc(c.name)}${c.cr.left>0?'':' (booked up)'}`:' \u00b7 No coach'}</small></span><span class="rgs">${g.sessions>0?`${g.sessions} left`:'\u2713 Done'}</span><span class="rgo">${Math.round(ovr(g.sk))}<small>OVR</small></span></button>`;}).join('')}</div>`;}).join('');}
+  return Gs.map(({l,L})=>{const n=L.filter(g=>g.sessions>0).length;return `<h3 class="rgh">${l}<span>${n?`${n} to train`:'All done'}</span></h3><div class="rgl">${L.map(g=>{const c=g.coach_id&&D.coaches.find(x=>x.id===g.coach_id);return `<button class="rgr${g.sessions>0?'':' done'}${cur&&g.id===cur.id?' cur':''}" data-act="sel" data-v="${g.id}"><span class="rgw"><b>${flagHTML(g.country)}${esc(g.name)}</b><small>Age ${ageOf(g.yr)} \u00b7 ${T(g.tour).name}${c?` \u00b7 ${esc(c.name)}${c.cr.left>0?'':' (booked up)'}`:' \u00b7 No coach'}${allMax(g.id)?' \u00b7 Maxed out':''}</small></span><span class="rgs">${g.sessions>0?`${g.sessions} left`:'\u2713 Done'}</span><span class="rgo">${Math.round(ovr(g.sk))}<small>OVR</small></span></button>`;}).join('')}</div>`;}).join('');}
 function rgList(cur){const P=rgPref(),all=mine(),todo=all.filter(g=>g.sessions>0).length,fs=ROF.filter(([f])=>f==='all'||all.some(g=>roGrp(g)===f)),F=fs.some(x=>x[0]===P.f)?P.f:'all';
   return `${fs.length>2?`<div class="rec-tabs">${fs.map(([f,l])=>`<button class="btn sm${F===f?' primary':''}" data-act="rgF" data-v="${f}" aria-pressed="${F===f}">${l} ${f==='all'?all.length:all.filter(g=>roGrp(g)===f).length}</button>`).join('')}</div>`:''}
 <div class="robar rgbar"><label class="field"><span>Sort by</span><select id="rgSort" data-rg="s">${RG_S.map(([v,l])=>`<option value="${v}"${v===P.s?' selected':''}>${l}</option>`).join('')}</select></label>${all.length>6?`<label class="field"><span>Find</span><input id="rgQ" data-rg="q" type="text" autocomplete="off" placeholder="Name" value="${esc(P.q)}"></label>`:''}<button class="btn sm${P.t?' on':''}" data-act="rgTodo" aria-pressed="${!!P.t}">Still to train (${todo})</button></div><div id="rgRows">${rgRows(cur)}</div>`;}
@@ -3724,7 +3731,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   if(a==='scout'){keepPros();return act('scout',{fresh:v==='fresh'});}
   if(a==='sign'){keepPros();const P=ui.pros;return act('sign',{name:P.name||'',country:P.country,color:P.color},r=>{ui.sel=r.id;ui.pros={name:'',country:'US',college:'',color:0};ui.view='golfer';});}
   const g=G();
-  if(a==='train'){ui.msg='';return act('train',{id:g.id,what:v},()=>{if(ui.tlog)delete ui.tlog[g.id];});}
+  if(a==='train'){ui.msg='';return act('train',{id:g.id,what:v},()=>{if(ui.tlog)delete ui.tlog[g.id];return loadMax();});}
   if(a==='tlogAll'){ui.tlogAll=v;return keepScroll(render);}
   if(a==='ordersAll'){const f=val('atFocus');return act('ordersAll',{orders:f?{focus:f,rest_below:0,report:true}:null});}
   if(a==='orders'){const f=val('oFocus');return act('orders',{id:g.id,orders:f?{focus:f,rest_below:0,report:true}:null},()=>{ui.msg='Standing orders saved.';});}

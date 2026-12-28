@@ -368,6 +368,14 @@ function gain(g: any, ce: any, k: string, mult: number, s: any) {
 export function addSkill(g: any, ce: any, k: string, x: number) {
   const b = g.sk[k]; g.sk[k] = E.clamp(b + x, 20, Math.max(b, ce ? ce[k] : 99)); return g.sk[k] - b;
 }
+// A skill within MAXED of its hidden ceiling is maxed out: a drill would add less than 0.1. The page is told by my_maxed() in the database (migration 0072).
+export const MAXED = 0.5;
+export const maxedOut = (g: any, ce: any, what: string) => !!ce && (E.SUB[what] || (E.KEYS.includes(what) ? [what] : [])).length > 0 && (E.SUB[what] || [what]).every((k: string) => ce[k] - g.sk[k] < MAXED);
+// what a golfer training on his own works on: what he was told to, unless that's maxed out; then his weakest area with something left to gain, or a day off
+export function trainWhat(g: any, ce: any, focus?: string) {
+  if (focus && focus !== 'auto' && !maxedOut(g, ce, focus)) return focus;
+  return 'smlx'.split('').filter((u) => !maxedOut(g, ce, u)).sort((a, b) => E.um(g.sk, a) - E.um(g.sk, b))[0] || 'rest';
+}
 // One range session. Returns the message to show. `coach` is {name, co, own} or null.
 export function trainOnce(g: any, ce: any, what: string, cm: number, s: any) {
   if (what === 'rest') { g.fatigue = Math.max(0, g.fatigue - 30); g.carry = E.clamp((g.carry || 0) + 0.05, -0.4, 0.4); return 'Day off. He comes back looser.'; }
@@ -375,12 +383,12 @@ export function trainOnce(g: any, ce: any, what: string, cm: number, s: any) {
   if (E.SUB[what]) {
     const b = E.um(g.sk, what); for (const k of E.SUB[what]) addSkill(g, ce, k, gain(g, ce, k, 0.5 * cm, s));
     g.trained = { ...(g.trained || {}), [what]: 1 };
-    const capped = E.SUB[what].filter((k: string) => g.sk[k] >= ce[k] - 0.05).length, d = E.um(g.sk, what) - b;
-    return `${E.UMB[what]} +${d.toFixed(1)}.` + (capped === E.SUB[what].length ? ' Every part of it has topped out.' : capped ? ` ${capped} of its ${E.SUB[what].length} parts have topped out.` : d < 0.35 ? ' The gains are getting thin.' : '');
+    const capped = E.SUB[what].filter((k: string) => ce[k] - g.sk[k] < MAXED).length, d = E.um(g.sk, what) - b;
+    return `${E.UMB[what]} +${d.toFixed(1)}.` + (capped === E.SUB[what].length ? ' Every part of it is maxed out now.' : capped ? ` ${capped} of its ${E.SUB[what].length} skills ${capped === 1 ? 'is' : 'are'} maxed out.` : d < 0.35 ? ' The gains are getting thin.' : '');
   }
   const room = E.clamp(1 - Math.pow(g.sk[what] / ce[what], 3), 0, 1), d = addSkill(g, ce, what, gain(g, ce, what, 2.2 * cm, s));
   g.trained = { ...(g.trained || {}), [umbOf(what)]: 1 };
-  return g.sk[what] >= ce[what] - 0.05 ? `${E.SUBN[what]}: he's topped out. This is as good as it gets.` : `${E.SUBN[what]} +${d.toFixed(1)}.` + (room < 0.3 ? ' The gains are getting thin. He may be near his limit.' : '');
+  return ce[what] - g.sk[what] < MAXED ? `${E.SUBN[what]} +${d.toFixed(1)}. That's maxed out now: as good as he'll get.` : `${E.SUBN[what]} +${d.toFixed(1)}.` + (room < 0.3 ? ' The gains are getting thin. He may be near his limit.' : '');
 }
 
 // Keeps a record of one range session for the Training history: how much each skill moved. Best effort.

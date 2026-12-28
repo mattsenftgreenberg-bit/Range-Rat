@@ -10,7 +10,7 @@ import {
   fairPrice, coachValue, fameOf, pBook, golferRow, insertGolfers, marketProspect, valueOf, canSell, saleChanceDay, cash, addNews, pushTo,
   addSkill, trainOnce, fmt$, lesson, logTrain, ageOf, classOf, seasonal, Y, aiWorth, aiAsk, r500, dayMood, worthOf, botCeiling, coMult, rosterFull, notifyWatchers,
   styleOf, styleLikes, rivalNeeds, rivalFit, relOf, relBump, scoutReport, publicWorth, FRANCHISE, rivalWill, conBonus,
-  mixed } from '../_shared/common.ts';
+  mixed, trainWhat } from '../_shared/common.ts';
 
 E.setShaped(true); E.setLand(land(E.COURSES)); // full shots run out over the real shape of the ground
 const ZONE = Math.round(E.FIELD * 0.2);
@@ -1640,7 +1640,6 @@ async function dailyIfDue(s: any, done: string[]) {
   const { data: pg, error: pge } = await sb.rpc('prune_guests');
   done.push(pge ? `guest prune failed: ${pge.message}` : `guests ${JSON.stringify(pg)}`);
 }
-function weakest(g: any) { return 'smlx'.split('').sort((a, b) => E.um(g.sk, a) - E.um(g.sk, b))[0]; }
 async function dailyRefresh(s: any, done: string[]) {
   const news: Record<string, string[]> = {};
   const say = (mid: string, t: string) => (news[mid] ??= []).push(t);
@@ -1653,7 +1652,7 @@ async function dailyRefresh(s: any, done: string[]) {
     const ce = cem.get(g.id);
     if (g.orders && g.sessions > 0 && ce) {
       for (let i = 0; i < g.sessions; i++) {
-        const o = g.orders, what = o.rest_below && stam(g) < o.rest_below ? 'rest' : o.focus === 'auto' || !o.focus ? weakest(g) : o.focus;
+        const o = g.orders, what = o.rest_below && stam(g) < o.rest_below ? 'rest' : o.focus === 'rest' ? 'rest' : trainWhat(g, ce, o.focus);
         const L = await lesson(g, what, s);
         if (L.clear) g.coach_id = null;
         const before = { ...g.sk };
