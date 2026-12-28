@@ -133,7 +133,7 @@ const QWIN=2*36e5; // quick events: the last two hours (your results go back fur
 // light: the 30-second background refresh, which re-reads your golfers only every two minutes
 // The background refresh skips what the open page doesn't show: the news feed (only on News), the coach list
 // (Range, Roster, a golfer's page, Market) and the market list (Market, a player's page), each re-read at most once a minute there.
-const MECOLS='id,name,cash,cosmetics,prospect,rerolls,is_admin,created_at,terms_v,terms_at';
+const MECOLS='id,name,cash,cosmetics,prospect,rerolls,is_admin,created_at,terms_v,terms_at,auto_orders';
 async function load(light){
   const uid=D.user.id,needG=!light||!D.gAt||Date.now()-D.gAt>120e3,v=ui.view,now=Date.now(),
     needNews=!light||v==='news'||!D.me||D.me.news===undefined,
@@ -215,7 +215,7 @@ stable(){
   <div class="rbars">${'smlx'.split('').map(u=>{const v=um(g.sk,u);return `<span class="rl">${UMB[u]}</span><span class="track"><i style="width:${clamp(v,0,100)}%;background:${barC(v)}"></i></span><b>${Math.round(v)}</b>`;}).join('')}</div>${gearPips(g)}
   ${offIn().some(o=>o.golfer_id===g.id&&o.status==='open')?'<span class="tag hot">Offer waiting</span> ':''}${g.offers?'<span class="tag hot">College offers waiting</span>':g.sessions>0?`<span class="tag">${g.sessions} range session${g.sessions>1?'s':''} left today</span>`:''}</button>`;
   const P=roPref(),co=P.m==='c'&&coaches.length>0,list=`<section class="sec rolist" id="roList">${roList(card)}</section>`,nOf=offNeeds(),dh=dealsHTML(),deals=dh?`<div id="deals">${dh}</div>`:'',jump=nOf?`<button class="rojump" data-act="roDeals"><b>${nOf} offer${nOf>1?'s':''} waiting for your answer</b><span>See ${nOf>1?'them':'it'} \u2193</span></button>`:'',urgent=`${ui.err||ui.msg?`<section class="sec">${flash()}${ui.msg?`<p class="hand">${esc(ui.msg)}</p>`:''}</section>`:''}`;
-  return `<section class="intro"><p class="eyebrow">Locker room</p><h1>${esc(D.me.name)}</h1>${co?'<p class="lede">Your coaches teach your golfers for free and earn lesson fees from other rosters. Tap one for his page.</p>':`<p class="lede">${grpN('jr')} of ${grpCap('jr')} junior places and ${grpN('col')} of ${grpCap('col')} college places used; pros and seniors are unlimited. Tap a golfer for his full page.</p>`}<div class="row" style="justify-content:flex-start"><button class="btn primary sm" data-act="go" data-v="range">Range and lessons</button>${!co&&roomFor({tour:'jr',yr:1})?'<button class="btn sm" data-act="go" data-v="scout">+ Scout a junior</button>':''}</div>
+  return `<section class="intro"><p class="eyebrow">Locker room</p><h1>${esc(D.me.name)}</h1>${co?'<p class="lede">Your coaches teach your golfers for free and earn lesson fees from other rosters. Tap one for his page.</p>':`<p class="lede">${grpN('jr')} of ${grpCap('jr')} junior places and ${grpN('col')} of ${grpCap('col')} college places used; pros and seniors are unlimited. Tap a golfer for his full page.</p>`}<div class="row" style="justify-content:flex-start"><button class="btn primary sm" data-act="go" data-v="range">Range and lessons</button>${!co&&roomFor({tour:'jr',yr:1})?'<button class="btn sm" data-act="go" data-v="scout">+ Scout a junior</button>':''}</div>${co?'':autoTrainHTML()}
 ${coaches.length?`<div class="roseg" role="group" aria-label="Show"><button class="${co?'':'on'}" data-act="roMode" data-v="g" aria-pressed="${!co}">Golfers <b>${act.length}</b></button><button class="${co?'on':''}" data-act="roMode" data-v="c" aria-pressed="${co}">Coaches <b>${coaches.length}</b></button></div>`:''}</section>
 ${co?urgent+jump+list+deals:`${offersBanner()}${urgent}${jump}${recapDue()?recapHTML(true):''}${list}${deals}${alertsNudge()}\n${raceHTML()}`}`;},
 golfer(){
@@ -268,7 +268,7 @@ ${tlogHTML(g)}
  <h2>Standing orders</h2>
  <p class="muted small">If his session goes unused by midnight, he follows these on his own.</p>
  <div class="row" style="justify-content:flex-start;flex-wrap:wrap">
-  <label class="field" for="oFocus"><span>Work on</span><select id="oFocus"><option value="">Nothing (session is wasted)</option><option value="auto"${o.focus==='auto'?' selected':''}>His weakest area</option>${'smlx'.split('').map(u=>`<option value="${u}"${o.focus===u?' selected':''}>${UMB[u]} (general)</option>`).join('')}${KEYS.map(k=>`<option value="${k}"${o.focus===k?' selected':''}>Drill: ${SUBN[k]} (${UMB[umbOf(k)]})</option>`).join('')}<option value="rest"${o.focus==='rest'?' selected':''}>Rest</option></select></label>
+  <label class="field" for="oFocus"><span>Work on</span><select id="oFocus">${ordOpts(o.focus)}</select></label>
 
  </div>
  <div class="row" style="justify-content:flex-start"><button class="btn sm" data-act="orders" ${ui.busy?'disabled':''}>Save orders</button></div>
@@ -2569,7 +2569,7 @@ ${['jr','col0','p3','p2','p1','c2','c1'].map(t=>`<tr><td>${TOURS[t].name}</td><t
 <section class="sec gsec"><h2>Training</h2>
 <p>Each golfer gets <b>${s.sessions_per_day} range session${s.sessions_per_day>1?'s':''} a day</b>. A <b>drill</b> works one skill hard; a <b>general session</b> lifts a whole area (short game, irons, long game or the mental side) a little. A day off restores stamina.</p>
 <p>Every skill has a hidden <b>ceiling</b>. The scouts' grades, A down to F, hint at it, and gains shrink as he gets close. Areas he doesn't work on get slightly rusty each day. Tired golfers train and play worse, and every event costs some stamina.</p>
-<p><b>Standing orders</b> spend a session he didn't use by midnight, so a golfer keeps improving even on days you don't log in.</p></section>
+<p><b>Standing orders</b> spend a session he didn't use by midnight, so a golfer keeps improving even on days you don't log in. Set them for everyone at once under Auto train on the Roster page.</p></section>
 
 <section class="sec gsec"><h2>What each skill does</h2><p class="muted">Ratings run up to 99. Green is 75 and up, yellow 60 to 74, red 59 and below.</p><div class="gskills"><div><h3>Short game</h3><dl><dt>Full wedges</dt><dd>Sharper approaches from inside about 125 yards.</dd><dt>Pitches</dt><dd>Gets it close from 20 to 45 yards out.</dd><dt>Chips</dt><dd>Saves strokes when he misses a green.</dd><dt>Bunker shots</dt><dd>Gets him out of greenside sand and near the hole.</dd><dt>Short putts</dt><dd>Holes the ones inside ten feet.</dd><dt>Lag putts</dt><dd>Leaves long putts close, so fewer three-putts.</dd></dl></div><div><h3>Irons</h3><dl><dt>Accuracy</dt><dd>Keeps approach shots on line with the flag.</dd><dt>Distance control</dt><dd>Finishes approaches pin-high instead of short or long.</dd><dt>Wind performance</dt><dd>Holds his iron shots steady when it blows.</dd></dl></div><div><h3>Long game</h3><dl><dt>Power</dt><dd>More yards off the tee, so shorter clubs into greens.</dd><dt>Accuracy</dt><dd>Finds more fairways and stays out of trouble.</dd></dl></div><div><h3>Miscellaneous</h3><dl><dt>Mental game</dt><dd>Keeps a bad hole from turning into a bad round.</dd><dt>Momentum</dt><dd>Lets a good run grow into a hot streak.</dd><dt>Wind performance</dt><dd>Helps his driver, wedges and touch shots when it\u2019s windy.</dd><dt>Attitude</dt><dd>Helps him bounce back and get more out of the range.</dd><dt>Clutchness</dt><dd>Raises his game under pressure, late on Sunday and on the cut line.</dd><dt>Intelligence</dt><dd>Better decisions: when to attack, when to play safe and which club to hit.</dd></dl></div></div></section>
 <section class="sec gsec"><h2>Hidden traits</h2><p>Every golfer also has two traits you can’t see on his card. You learn them by watching him play.</p><ul><li><b>Best time of day.</b> Each golfer plays his best in the morning, midday or afternoon. In his best tee-time slot he gets a solid boost; in his worst he takes a noticeable hit.</li><li><b>Aggression.</b> Some golfers are bold by nature and go at pins; others play it safe. A high Intelligence rating tones this down, so a smart golfer still picks his spots.</li></ul></section>
@@ -3267,6 +3267,13 @@ function annBanner(){const a=D.world&&D.world.meta&&D.world.meta.announce;if(!a|
   return `<div class="annb" role="status"><span><b>Announcement</b> ${esc(a.t)}</span><button class="btn xs" data-act="annX" data-v="${esc(a.id)}" aria-label="Dismiss announcement">✕</button></div>`;}
 /* ---------- watch list: golfers you've starred ---------- */
 /* ---------- the roster list: golfers or coaches, sorted, filtered, in short rows or full cards (remembered on this device) ---------- */
+// auto train: what a golfer does with a session nobody used by midnight. One choice for the whole roster, set from the Roster page
+const ordOpts=f=>`<option value="">Nothing (session is wasted)</option><option value="auto"${f==='auto'?' selected':''}>His weakest area</option>${'smlx'.split('').map(u=>`<option value="${u}"${f===u?' selected':''}>${UMB[u]} (general)</option>`).join('')}${KEYS.map(k=>`<option value="${k}"${f===k?' selected':''}>Drill: ${SUBN[k]} (${UMB[umbOf(k)]})</option>`).join('')}<option value="rest"${f==='rest'?' selected':''}>Rest</option>`;
+function autoTrainHTML(){const G=mine(),off=G.filter(g=>!g.orders),n=G.length;if(!n)return '';const cur=D.me.auto_orders?D.me.auto_orders.focus:'auto';
+  return `<details class="pmore autot" data-k="autot"${(ui.dOpen||{}).autot?' open':''}><summary>Auto train <span class="${off.length?'neg':'muted'}">${off.length?`off for ${off.length} of ${n}`:`on for ${n===1?'your golfer':`all ${n}`}`}</span></summary>
+ <p class="small">If a golfer misses his training by midnight, he does this on his own. If he has a coach, the lesson is paid for as usual.</p>
+ <div class="autor"><label class="field" for="atFocus"><span>Work on</span><select id="atFocus">${ordOpts(cur)}</select></label><button class="btn primary sm" data-act="ordersAll" ${ui.busy?'disabled':''}>Set for ${n===1?'him':`all ${n}`}</button></div>
+ <p class="muted small">This replaces what each golfer has now, and new signings get it too. You can still change one golfer on his Range page.</p></details>`;}
 function roPref(){if(!ui.ro){let p={};try{p=JSON.parse(localStorage.getItem('rr_roster')||'{}');}catch(e){}ui.ro={m:'g',sg:'new',sc:'new',f:'all',v:p.v||(D.golfers.length>8?'s':'f'),q:'',...p};ui.ro.q='';}return ui.ro;}
 function roSet(k,v){const p=roPref();p[k]=v;try{localStorage.setItem('rr_roster',JSON.stringify({m:p.m,sg:p.sg,sc:p.sc,f:p.f,v:p.v}));}catch(e){}}
 const joinT=g=>Date.parse(g.joined_at||g.created_at||0)||0,joinTxt=g=>joinT(g)?`${g.retired?'Coaching for you':'Joined'} ${g.retired?'since ':''}${tday(g.joined_at||g.created_at).replace(/^(Today|Yesterday)$/,m=>m.toLowerCase())}`:'';
@@ -3706,6 +3713,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
   const g=G();
   if(a==='train'){ui.msg='';return act('train',{id:g.id,what:v},()=>{if(ui.tlog)delete ui.tlog[g.id];});}
   if(a==='tlogAll'){ui.tlogAll=v;return keepScroll(render);}
+  if(a==='ordersAll'){const f=val('atFocus');return act('ordersAll',{orders:f?{focus:f,rest_below:0,report:true}:null});}
   if(a==='orders'){const f=val('oFocus');return act('orders',{id:g.id,orders:f?{focus:f,rest_below:0,report:true}:null},()=>{ui.msg='Standing orders saved.';});}
   if(a==='gear')return act('gear',{id:g.id,u:v});
   if(a==='commit')return act('commit',{id:g.id,i:+v});

@@ -1615,8 +1615,7 @@ async function dailyIfDue(s: any, done: string[]) {
   await dailyRefresh(s, done);
   await rivalGear(done);
   await rivalTraining(s, done);
-  const { data: pr, error: pe } = await sb.rpc('prune_history');
-  done.push(pe ? `prune failed: ${pe.message}` : `pruned ${JSON.stringify(pr)}`);
+  // (old replays and logs are cleared every hour by the database itself: prune_history, migration 0065)
   const { data: pg, error: pge } = await sb.rpc('prune_guests');
   done.push(pge ? `guest prune failed: ${pge.message}` : `guests ${JSON.stringify(pg)}`);
 }

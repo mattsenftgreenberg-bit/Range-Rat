@@ -31,6 +31,13 @@ async function guestGuard(action: string, b: any, uid: string) {
 }
 const clean = (x: any, n = 22) => String(x ?? '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, n);
 
+// what a golfer does with a session nobody used: null for nothing
+function readOrders(x: any) {
+  if (!x) return null;
+  const f = String(x.focus || 'auto');
+  if (!(f === 'auto' || f === 'rest' || E.SUB[f] || E.KEYS.includes(f))) no('Pick a focus.');
+  return { focus: f, rest_below: E.clamp(+x.rest_below || 0, 0, 5), report: !!x.report };
+}
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   try {
@@ -249,13 +256,16 @@ const A: Record<string, (c: any) => Promise<any>> = {
   },
   async orders({ uid, b }) {
     const g = await myGolfer(uid, b.id);
-    let o: any = null;
-    if (b.orders) {
-      const f = String(b.orders.focus || 'auto');
-      if (!(f === 'auto' || f === 'rest' || E.SUB[f] || E.KEYS.includes(f))) no('Pick a focus.');
-      o = { focus: f, rest_below: E.clamp(+b.orders.rest_below || 0, 0, 5), report: !!b.orders.report };
-    }
-    await sb.from('golfers').update({ orders: o }).eq('id', g.id);
+    await sb.from('golfers').update({ orders: readOrders(b.orders) }).eq('id', g.id);
+  },
+  // the same for everyone on the roster, and for anyone who joins later (managers.auto_orders, given out by the trigger golfers_joined)
+  async ordersAll({ uid, b }) {
+    const o = readOrders(b.orders);
+    const { error: e1 } = await sb.from('managers').update({ auto_orders: o }).eq('id', uid);
+    const { data, error: e2 } = await sb.from('golfers').update({ orders: o }).eq('manager_id', uid).eq('retired', false).select('id');
+    if (e1 || e2) no('That didn\u2019t save. Try again.');
+    const n = data?.length || 0;
+    return { n, msg: o ? `Auto train is set for ${n === 1 ? 'your golfer' : `all ${n} of your golfers`}.` : 'Auto train is off for everyone.' };
   },
   async coach({ uid, b }) {
     const g = await myGolfer(uid, b.id);
