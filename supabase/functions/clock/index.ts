@@ -53,6 +53,7 @@ Deno.serve(async (req) => {
     if (!set) await simNext(s, done); // one round per call keeps each call well inside its time limit (the round runner plays them too)
     await finalizeDue(s, done, set ? 1 : 2);
     await dailyIfDue(s, done);
+    await missedDrills(s, done);
     await recapsDue(done);
     await dedupeNames(done);
     await restoreCoachesV1(done);
@@ -1544,10 +1545,31 @@ function focusPick(g: any, ce: any, keys: string[] = E.KEYS) {
   }
   return best;
 }
+// The day whose training falls due at midnight: yesterday in New York.
+const drillDay = () => { const d = new Date(etDate() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
+const drillClaim = async (take: boolean, force = false) => (await sb.rpc('drill_claim', { take, force })).data === true;
+// Anyone the midnight run didn't reach (it was cut off, or the database said no) is trained by the next call, a few seconds later.
+async function missedDrills(s: any, done: string[]) {
+  const { data: w } = await sb.from('world').select('last_daily,meta').maybeSingle(), day = drillDay();
+  if (!w || w.meta?.setting_up || w.last_daily !== etDate()) return;
+  const { data: late } = await sb.from('golfers').select('id').eq('retired', false).lt('drilled', day).limit(1);
+  if (!late?.length || !(await drillClaim(true))) return;
+  {
+    const news: Record<string, string[]> = {};
+    const n = await trainMine(s, (mid, t) => (news[mid] ??= []).push(t));
+    for (const mid in news) await addNews(mid, news[mid]);
+    await rivalTraining(s, done);
+    done.push(`caught up on missed training (${n} managed)`);
+    // if anyone is still behind, or this call dies, the claim runs out by itself in three minutes and it's tried again
+    const { data: still } = await sb.from('golfers').select('id').eq('retired', false).lt('drilled', day).limit(1);
+    if (!still?.length) await drillClaim(false);
+  }
+}
 async function rivalTraining(s: any, done: string[]) {
+  const day = drillDay();
   const all: any[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data } = await sb.from('golfers').select('id,stable,yr,sk,best,stats,fatigue,trained').is('manager_id', null).eq('retired', false).range(from, from + 999);
+    const { data } = await sb.from('golfers').select('id,stable,yr,sk,best,stats,fatigue,trained,drilled').is('manager_id', null).eq('retired', false).lt('drilled', day).order('id').range(from, from + 999);
     all.push(...(data || [])); if (!data || data.length < 1000) break;
   }
   const ce = new Map<string, any>();
@@ -1566,12 +1588,18 @@ async function rivalTraining(s: any, done: string[]) {
     const picks = Array.from({ length: n }, () => E.pick(coaches)).sort((a, b) => avgO(b) - avgO(a));
     coachOf.set(r, k === 'bargain' ? picks[picks.length - 1] : picks[0]);
   }
-  const yday = etDate(new Date(Date.now() - 12 * 3600e3)), per = s.sessions_per_day || 3, rows: any[] = [];
-  let sessions = 0;
+  const per = s.sessions_per_day || 3; let rows: any[] = [], sessions = 0, n = 0;
+  // saved a hundred at a time, each with the day, so nothing done is lost and nobody is done twice
+  const save = async () => {
+    if (!rows.length) return;
+    const { data, error } = await sb.rpc('save_drills', { rows, day });
+    if (error) console.error('save_drills', error.message); // they stay behind, and the next call tries again
+    n += data || 0; rows = [];
+  };
   for (const g of all) {
-    const c = ce.get(g.id); if (!c) continue;
-    const used = g.stats?.ail?.d === yday ? g.stats.ail.n || 0 : 0, left = Math.max(0, per - used);
-    if (!left) continue;
+    const c = ce.get(g.id) || botCeiling(g.sk, g.yr), a = g.stats?.ail, used = a?.d === day ? a.n || 0 : a?.y?.[0] === day ? a.y[1] : 0;
+    // whole days missed before this one (the game was down) are made up too, up to a week
+    const days = E.clamp(Math.round((Date.parse(day) - Date.parse(g.drilled)) / 864e5) || 1, 1, 7), left = Math.max(0, per * days - used);
     g.fatigue = 0;
     const o = coachOf.get(g.stable);
     for (let i = 0; i < left; i++) {
@@ -1581,9 +1609,9 @@ async function rivalTraining(s: any, done: string[]) {
       sessions++;
     }
     rows.push({ id: g.id, sk: g.sk, best: Math.max(g.best || 0, E.ovr(g.sk)) });
+    if (rows.length >= 100) await save();
   }
-  let n = 0;
-  for (let i = 0; i < rows.length; i += 400) { const { data } = await sb.rpc('set_sk', { rows: rows.slice(i, i + 400) }); n += data || 0; }
+  await save();
   done.push(`rival training: ${sessions} sessions for ${n} golfers`);
 }
 
@@ -1632,19 +1660,20 @@ async function dailyIfDue(s: any, done: string[]) {
   if (w.last_daily === today) return;
   const { data: cl } = await sb.from('world').update({ last_daily: today }).eq('id', 1).or(`last_daily.is.null,last_daily.neq.${today}`).select('id');
   if (!cl?.length) return;
+  await drillClaim(true, true); // until this is done, missedDrills keeps out
   if (today > w.season_end) await rollover(w, s, done);
   await dailyRefresh(s, done);
   await rivalGear(done);
   await rivalTraining(s, done);
+  await drillClaim(false);
   // (old replays and logs are cleared every hour by the database itself: prune_history, migration 0065)
   const { data: pg, error: pge } = await sb.rpc('prune_guests');
   done.push(pge ? `guest prune failed: ${pge.message}` : `guests ${JSON.stringify(pg)}`);
 }
-async function dailyRefresh(s: any, done: string[]) {
-  const news: Record<string, string[]> = {};
-  const say = (mid: string, t: string) => (news[mid] ??= []).push(t);
+async function trainMine(s: any, say: (mid: string, t: string) => void) {
+  const day = drillDay();
   // your golfers: standing orders spend any unused session, then everything refreshes
-  const { data: gs } = await sb.from('golfers').select('*').not('manager_id', 'is', null).eq('retired', false);
+  const { data: gs } = await sb.from('golfers').select('*').not('manager_id', 'is', null).eq('retired', false).lt('drilled', day);
   const ids = (gs || []).map((g: any) => g.id);
   const { data: secs } = ids.length ? await sb.from('golfer_secrets').select('golfer_id,ce').in('golfer_id', ids) : { data: [] };
   const cem = new Map((secs || []).map((x: any) => [x.golfer_id, x.ce]));
@@ -1662,8 +1691,14 @@ async function dailyRefresh(s: any, done: string[]) {
       }
     }
     for (const u of 'sml') if (!g.trained?.[u]) for (const k of E.SUB[u]) g.sk[k] = Math.max(20, g.sk[k] - s.rust_per_day);
-    await sb.from('golfers').update({ sk: g.sk, trained: {}, sessions: s.sessions_per_day, fatigue: Math.max(0, g.fatigue - s.recovery_per_day), carry: g.carry, coach_id: g.coach_id }).eq('id', g.id);
+    await sb.from('golfers').update({ sk: g.sk, trained: {}, sessions: s.sessions_per_day, fatigue: Math.max(0, g.fatigue - s.recovery_per_day), carry: g.carry, coach_id: g.coach_id, drilled: day }).eq('id', g.id);
   }
+  return (gs || []).length;
+}
+async function dailyRefresh(s: any, done: string[]) {
+  const news: Record<string, string[]> = {};
+  const say = (mid: string, t: string) => (news[mid] ??= []).push(t);
+  const mineN = await trainMine(s, say);
   // college offers nobody answered: after 2 days he takes the best
   const { data: undecided } = await sb.from('golfers').select('id,name,manager_id,offers').not('offers', 'is', null);
   for (const g of undecided || []) {
@@ -1707,7 +1742,7 @@ async function dailyRefresh(s: any, done: string[]) {
     if (canSell(g) && g.ask > val * 1.75) say(g.manager_id, `No roster will go near ${fmt$(g.ask)} for ${g.name}. The market has him at ${fmt$(val)}.`);
   }
   for (const mid in news) await addNews(mid, news[mid]);
-  done.push(`daily refresh: ${(gs || []).length} golfers, ${(cs || []).length} coaches`);
+  done.push(`daily refresh: ${mineN} golfers, ${(cs || []).length} coaches`);
 }
 
 // ---------- offers ----------
@@ -1968,13 +2003,13 @@ async function rivalPupils(k: number) {
 const DAILY = (yr: number) => (yr <= 3 ? 6.5 : yr <= 7 ? 4.6 : ageOf(yr) <= 27 ? 2.9 : ageOf(yr) <= 35 ? 2 : 1);
 const OWN = (yr: number) => (yr <= 2 ? 2.5 : yr === 3 ? 5 : yr <= 6 ? 3.5 : ageOf(yr) <= 27 ? 0.8 : ageOf(yr) <= 35 ? 0.4 : 0);
 async function rivalLesson(g: any, o: any, season: number, s: any) {
-  const st = { ...(g.stats || {}) }, day = etDate(), cur = st.ail?.d === day ? st.ail : { d: day, n: 0 };
+  const st = { ...(g.stats || {}) }, day = etDate(), cur = st.ail?.d === day ? st.ail : { d: day, n: 0, ...(st.ail ? { y: [st.ail.d, st.ail.n] } : {}) }; // y: the day before, in case the midnight run is late
   if (cur.n >= (s.sessions_per_day || 3)) return false;
   const u = 'smlx'.split('').sort((a, b) => (o[b] || 0) - (o[a] || 0))[0], f0 = g.fatigue || 0;
   // always a drill, never a general session: the skill in the coach's best area that lifts him most (or in any area, if that one is maxed out)
   const k = focusPick(g, g.ce, maxedOut(g, g.ce, u) ? E.KEYS : E.SUB[u]), a = 'smlx'.split('').find((x) => E.SUB[x].includes(k))!;
   trainOnce(g, g.ce, k, coMult(o[a] || 40, s.coach_max || 1.5), s);
-  st.ail = { d: day, n: cur.n + 1 };
+  st.ail = { ...cur, n: cur.n + 1 };
   g.stats = st;
   await sb.from('golfers').update({ sk: g.sk, stats: st, fatigue: f0, best: Math.max(g.best || 0, E.ovr(g.sk)) }).eq('id', g.id);
   return true;

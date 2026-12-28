@@ -7,6 +7,6 @@ const x=g({pow:78,lacc:79.45});for(let i=0;i<8;i++)console.log(trainOnce(x,ce,'p
 // a maxed drill is refused and costs nothing; unused sessions at midnight go somewhere useful
 import { DB } from './fake.ts'; import { A } from './src/game/index.ts'; import * as C from './src/clock/index.ts'; import { settings } from './src/_shared/common.ts';
 const s: any = { ...(await settings()), sessions_per_day: 3 }; DB.managers = [{ id: 'a', name: 'a', cash: 0, news: [] }];
-DB.golfers = [{ ...g({ pow: 79.7 }), id: 'g1', manager_id: 'a', tour: 'p1', yr: 12, retired: false, sessions: 3, orders: { focus: 'pow', report: true }, trained: {}, stats: {}, carry: 0 }]; DB.golfer_secrets = [{ golfer_id: 'g1', ce }];
+DB.golfers = [{ ...g({ pow: 79.7 }), id: 'g1', manager_id: 'a', tour: 'p1', yr: 12, retired: false, drilled: '2026-01-01', sessions: 3, orders: { focus: 'pow', report: true }, trained: {}, stats: {}, carry: 0 }]; DB.golfer_secrets = [{ golfer_id: 'g1', ce }];
 let e = ''; try { await A.train({ uid: 'a', b: { id: 'g1', what: 'pow' }, s }); } catch (x) { e = (x as Error).message; } console.log('refused:', e, '| sessions', DB.golfers[0].sessions);
 console.log((await A.train({ uid: 'a', b: { id: 'g1', what: 'chip' }, s })).msg, '| sessions', DB.golfers[0].sessions); await C.dailyRefresh(s, []); console.log(DB.managers[0].news.map((n: any) => n.t), DB.golfers[0].sessions);
