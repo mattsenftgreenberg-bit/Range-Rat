@@ -13,7 +13,7 @@ const E_pt = (v: number) => String(Math.round(v * 10) / 10);
 const ord = (n: number) => n + (['th', 'st', 'nd', 'rd'][n % 10 > 3 || [11, 12, 13].includes(n % 100) ? 0 : n % 10]);
 
 export async function lockCup(ev: any, done: string[]) {
-  const { data: claimed } = await sb.from('events').update({ status: 'locked' }).eq('id', ev.id).eq('status', 'open').select('id');
+  const { data: claimed } = await sb.from('events').update({ status: 'locked', sim_claim: new Date().toISOString() }).eq('id', ev.id).eq('status', 'open').select('id');
   if (!claimed?.length) return;
   const { data: gs } = await sb.from('golfers').select('id,name,country,tour,manager_id,sk,eq,conf,fatigue,s_pts').in('tour', ['p1', 'p2', 'p3']).eq('retired', false).limit(1000);
   const v2 = (ev.rounds || 4) > 4, T = (v2 ? E.cupPick2 : E.cupPick)(gs || [], ev.ci, (c: string) => (COUNTRIES as any)[c] || c, E.cupPrev(await legsOf(ev.season))), gm = new Map((gs || []).map((g: any) => [g.id, g]));

@@ -47,9 +47,10 @@ Deno.serve(async (req) => {
     await featsCatchup(done);
     await offersTick(s, done);
     await backfillStats(done);
-    await lockDue(s, done);
-    await simNext(s, done); // one round per call keeps each call well inside its time limit
-    await finalizeDue(s, done);
+    await healLocks(done);
+    const set = await lockDue(s, done);
+    if (!set) await simNext(s, done); // one round per call keeps each call well inside its time limit (the round runner plays them too)
+    await finalizeDue(s, done, set ? 1 : 2);
     await dailyIfDue(s, done);
     await recapsDue(done);
     await dedupeNames(done);
@@ -369,7 +370,7 @@ function mpMatch(A: any, B: any, course: any, wind: any) {
   return { h: holes, s: shots, w: diff > 0 ? 0 : 1, res };
 }
 async function lockMatch(ev: any, s: any, done: string[]) {
-  const { data: claimed } = await sb.from('events').update({ status: 'locked', rounds_done: 1 }).eq('id', ev.id).eq('status', 'open').select('id');
+  const { data: claimed } = await sb.from('events').update({ status: 'locked', sim_claim: new Date().toISOString(), rounds_done: 1 }).eq('id', ev.id).eq('status', 'open').select('id');
   if (!claimed?.length) return;
   const { data: ents } = await sb.from('entries').select('golfer_id,manager_id,fee').eq('event_id', ev.id).eq('status', 'in');
   const E2 = ents || [];
@@ -498,7 +499,7 @@ async function tourRegulars(lv: string, n: number, avoid: Set<string>) {
   return shuffle(((data || []) as any[]).filter((g) => !avoid.has(g.id))).slice(0, n).map((g) => ({ ...g, peak: 1, agg: 0, bot: true }));
 }
 async function lockTeam(ev: any, s: any, done: string[]) {
-  const { data: claimed } = await sb.from('events').update({ status: 'locked', rounds_done: 1 }).eq('id', ev.id).eq('status', 'open').select('id');
+  const { data: claimed } = await sb.from('events').update({ status: 'locked', sim_claim: new Date().toISOString(), rounds_done: 1 }).eq('id', ev.id).eq('status', 'open').select('id');
   if (!claimed?.length) return;
   const { data: ents } = await sb.from('entries').select('golfer_id,manager_id,fee,created_at').eq('event_id', ev.id).eq('status', 'in').order('created_at');
   const E2 = ents || [], lv = ev.tour.slice(3);
@@ -586,18 +587,37 @@ async function finalizeTeam(ev: any, s: any, done: string[]) {
 // ---------- events ----------
 async function lockDue(s: any, done: string[]) {
   const cutoff = new Date(Date.now() + s.deadline_min * 60e3).toISOString();
-  const { data: evs } = await sb.from('events').select('*').eq('status', 'open').lte('starts_at', cutoff).order('starts_at').limit(8);
-  for (const ev of evs || []) await (isQ(ev.tour) ? lockEventQ(ev, s, done) : isM(ev.tour) ? lockMatch(ev, s, done) : isT(ev.tour) ? lockTeam(ev, s, done) : isW(ev.tour) ? lockCup(ev, done) : isX(ev.tour) ? lockCustom(ev, done) : lockEvent(ev, done));
+  const { data: evs } = await sb.from('events').select('*').eq('status', 'open').lte('starts_at', cutoff).order('starts_at').limit(10);
+  let n = 0; // fields set in this call: a few at a time, or a busy slot runs over the server's CPU limit (the next call, 20 seconds on, takes the rest)
+  for (const ev of evs || []) {
+    if (n >= 3) break;
+    const k = done.length;
+    await (isQ(ev.tour) ? lockEventQ(ev, s, done) : isM(ev.tour) ? lockMatch(ev, s, done) : isT(ev.tour) ? lockTeam(ev, s, done) : isW(ev.tour) ? lockCup(ev, done) : isX(ev.tour) ? lockCustom(ev, done) : lockEvent(ev, done));
+    await sb.from('events').update({ sim_claim: null }).eq('id', ev.id).eq('status', 'locked'); // held while the field was being set, so no round could start
+    if (done.slice(k).some((x) => /^locked/.test(x))) n++;
+  }
+  return n;
+}
+// A call cut off between closing an event and setting its field leaves it locked with nobody in it (Champions Double Up, Dec 28 2026).
+// `field` is only filled in at the very end, so: closed, still no field, and nobody working on it for 90 seconds means start again.
+async function healLocks(done: string[]) {
+  const stale = new Date(Date.now() - 90e3).toISOString();
+  const { data: evs } = await sb.from('events').select('id,name').eq('status', 'locked').or('field.is.null,field.eq.0').or(`sim_claim.is.null,sim_claim.lt.${stale}`).limit(5);
+  for (const ev of evs || []) {
+    await sb.from('event_players').delete().eq('event_id', ev.id);
+    await sb.from('events').update({ status: 'open', rounds_done: 0, sim_claim: null, meta: {}, cut_line: null }).eq('id', ev.id).eq('status', 'locked');
+    done.push(`reopened ${ev.name}: its field was never set`);
+  }
 }
 async function lockEventQ(ev: any, s: any, done: string[]) {
-  const { data: claimed } = await sb.from('events').update({ status: 'locked' }).eq('id', ev.id).eq('status', 'open').select('id');
+  const { data: claimed } = await sb.from('events').update({ status: 'locked', sim_claim: new Date().toISOString() }).eq('id', ev.id).eq('status', 'open').select('id');
   if (claimed?.length) await lockQuick(ev, s, done);
 }
 // A custom event from the Admin page (tour 'cx:…'; the choices are in ev.cx): who plays, then regulars from the chosen tours, evenly, to fill it.
 // Nothing is entered or paid, so there are no entries.
 const isX = (tour: string) => String(tour).startsWith('cx:');
 async function lockCustom(ev: any, done: string[]) {
-  const { data: claimed } = await sb.from('events').update({ status: 'locked' }).eq('id', ev.id).eq('status', 'open').select('id');
+  const { data: claimed } = await sb.from('events').update({ status: 'locked', sim_claim: new Date().toISOString() }).eq('id', ev.id).eq('status', 'open').select('id');
   if (!claimed?.length) return;
   const c = ev.cx, { data: w } = await sb.from('world').select('season').single();
   const { data: man } = await sb.from('golfers').select('id,manager_id').in('tour', c.tours).eq('retired', false).not('manager_id', 'is', null);
@@ -622,7 +642,7 @@ async function lockCustom(ev: any, done: string[]) {
   done.push(`locked ${ev.name}: ${field.length} golfers, ${own.length} managed`);
 }
 async function lockEvent(ev: any, done: string[]) {
-  const { data: claimed } = await sb.from('events').update({ status: 'locked' }).eq('id', ev.id).eq('status', 'open').select('id');
+  const { data: claimed } = await sb.from('events').update({ status: 'locked', sim_claim: new Date().toISOString() }).eq('id', ev.id).eq('status', 'open').select('id');
   if (!claimed?.length) return;
   const { data: w } = await sb.from('world').select('season').single();
   const col = E.isCol(ev.tour), news: Record<string, string[]> = {};
@@ -694,7 +714,7 @@ async function simNext(s: any, done: string[]) {
   // This runs every few seconds, so ask only for the small scheduling columns, and only for events that still have a
   // round to play (usually none). The full row, with its large meta, is fetched only for the one event being played.
   const LEFT = 'and(rounds.eq.1,rounds_done.lt.1),and(rounds.eq.2,rounds_done.lt.2),and(rounds.eq.3,rounds_done.lt.3),and(rounds.eq.4,rounds_done.lt.4),and(rounds.eq.5,rounds_done.lt.5),and(rounds.is.null,rounds_done.lt.4)';
-  const { data: evs } = await sb.from('events').select('id,name,tour,starts_at,rounds_done,rounds,round_min,late_min').eq('status', 'locked').not('tour', 'like', 'mp:%').not('tour', 'like', 'tm:%').or(LEFT).order('starts_at').limit(60);
+  const { data: evs } = await sb.from('events').select('id,name,tour,starts_at,rounds_done,rounds,round_min,late_min').eq('status', 'locked').gt('field', 0).not('tour', 'like', 'mp:%').not('tour', 'like', 'tm:%').or(LEFT).order('starts_at').limit(60);
   const due = (e: any) => Date.parse(e.starts_at) + (Math.min(e.rounds_done, 2) * (e.round_min || 5) + Math.max(0, e.rounds_done - 2) * (e.late_min || e.round_min || 5)) * 60e3;
   const todo = (evs || []).filter((e: any) => e.rounds_done < (e.rounds || 4)).sort((a: any, b: any) => due(a) - due(b));
   const stale = new Date(Date.now() - 90e3).toISOString();
@@ -783,11 +803,11 @@ async function simRound(ev: any) {
   if (error) throw new Error('round save: ' + error.message);
   await sb.from('events').update({ sim_claim: null, rounds_done: r + 1, cut_line: (ev.type === 'Shootout' ? r === 0 : r === 1) ? eng.cutLine : ev.cut_line, meta: { ...ev.meta, ...(playoff ? { playoff } : {}), ...(con ? { con: [...(ev.meta?.con || []).filter((c: any) => c.r < r), ...con] } : {}), ...(isW(ev.tour) && !b2 && r === 0 ? { cup: cupNext(ev.meta.cup, eng.players, card, ev.ci) } : {}), wind: [...(ev.meta?.wind || []), eng.wind] } }).eq('id', ev.id);
 }
-async function finalizeDue(s: any, done: string[]) {
+async function finalizeDue(s: any, done: string[], most = 2) {
   // a light look first (a bracket's meta is big); the full row only for the ones that are due
   const { data: evs } = await sb.from('events').select('id,tour,starts_at,rounds_done,rounds,round_min,late_min,break_s,cx,mpend:meta->mp->end,poend:meta->playoff->end').eq('status', 'locked').lte('starts_at', new Date().toISOString()).order('starts_at').limit(60);
   const ids = (evs || []).filter((ev: any) => isM(ev.tour) || isT(ev.tour) ? ev.mpend != null && Date.parse(ev.starts_at) + Number(ev.mpend) * 1000 <= Date.now()
-    : ev.rounds_done >= (ev.rounds || 4) && Date.parse(ev.starts_at) + (regSecs(ev, s) + (Number(ev.poend) || 0)) * 1000 <= Date.now()).slice(0, 2).map((ev: any) => ev.id);
+    : ev.rounds_done >= (ev.rounds || 4) && Date.parse(ev.starts_at) + (regSecs(ev, s) + (Number(ev.poend) || 0)) * 1000 <= Date.now()).slice(0, most).map((ev: any) => ev.id);
   const { data: due } = ids.length ? await sb.from('events').select('*').in('id', ids) : { data: [] as any[] };
   for (const ev of due || []) {
     await (isD(ev.tour) ? finalizeDouble(ev, s, done) : isQ(ev.tour) ? finalizeQuick(ev, s, done) : isM(ev.tour) ? finalizeMatch(ev, s, done) : isT(ev.tour) ? finalizeTeam(ev, s, done) : isW(ev.tour) ? finalizeCup(ev, s, done) : finalize(ev, s, done));
