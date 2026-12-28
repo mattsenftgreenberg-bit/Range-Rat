@@ -15,7 +15,7 @@ function no(m: string): never { throw new Oops(m); }
 // so throwaway accounts can't be farmed for starting cash. Saving the account with an email lifts this.
 const GUEST_MSG = 'Guest rosters can\u2019t trade with other managers or use the Store. Save your progress with an email to unlock trading, gifts and the Store.';
 async function guestGuard(action: string, b: any, uid: string) {
-  if (['gift', 'list', 'checkout'].includes(action)) no(GUEST_MSG);
+  if (['gift', 'giftAnswer', 'list', 'checkout'].includes(action)) no(GUEST_MSG);
   if (action === 'buy' || action === 'offer') {
     const { data: g } = await sb.from('golfers').select('manager_id').eq('id', b.id).maybeSingle();
     if (g?.manager_id && g.manager_id !== uid) no(GUEST_MSG);
@@ -117,6 +117,7 @@ async function activeCount(uid: string) {
   const { count } = await sb.from('golfers').select('id', { count: 'exact', head: true }).eq('manager_id', uid).eq('retired', false);
   return count || 0;
 }
+const SCOUT_FREE = 3; // free scouting trips for each junior signed, and how many a paid pack holds
 const scoutView = (p: any) => ({ arch: p.arch, sk: p.sk, grade: p.grade });
 async function newScout(uid: string, rerolls: number) {
   // juniors are 15: a few points behind where a college freshman would be
@@ -204,10 +205,26 @@ const A: Record<string, (c: any) => Promise<any>> = {
     await sb.from('golfers').update({ name }).eq('id', g.id);
     return { name };
   },
-  async scout({ uid, me, b }) {
+  async scout({ uid, me, b, s }) {
     // a fresh prospect only when there's none on the table (otherwise it's a scouting trip, and those are limited)
-    if (b.fresh && !me.prospect) return { prospect: await newScout(uid, 3) };
-    if (me.rerolls <= 0) no('No scouting trips left for this prospect.');
+    // (none of them free if he sent a junior away since his last one: see giftAnswer)
+    if (b.fresh && !me.prospect) {
+      if (me.scout_owed) await sb.from('managers').update({ scout_owed: false }).eq('id', uid);
+      return { prospect: await newScout(uid, me.scout_owed ? 0 : SCOUT_FREE) };
+    }
+    if (!me.prospect) no('Send the scouts out first.');
+    if (me.rerolls <= 0) {
+      // the free trips are used up: three more cost scout_pack_cost, the next three twice that, then three times, and so on until he signs somebody
+      const packs = me.scout_packs || 0, cost = (s.scout_pack_cost ?? 10000) * (packs + 1);
+      if (Number(b.pay) !== cost) no(`Your free scouting trips are used up. ${SCOUT_FREE} more cost ${fmt$(cost)}.`);
+      if (me.cash < cost) no(`${SCOUT_FREE} more scouting trips cost ${fmt$(cost)}. Not enough money in the bank.`);
+      // claimed first, so two taps can't pay twice; the first of the three is taken straight away
+      const { data: got } = await sb.from('managers').update({ rerolls: SCOUT_FREE - 1, scout_packs: packs + 1 }).eq('id', uid).eq('rerolls', me.rerolls).eq('scout_packs', packs).select('id');
+      if (!got?.length) no('Try that again.');
+      try { await cash(uid, -cost, 'recruit', `Scouting trips: ${SCOUT_FREE} more`, false); }
+      catch (e) { await sb.from('managers').update({ rerolls: 0, scout_packs: packs }).eq('id', uid); throw e; }
+      return { prospect: await newScout(uid, SCOUT_FREE - 1) };
+    }
     const { data: took } = await sb.from('managers').update({ rerolls: me.rerolls - 1 }).eq('id', uid).eq('rerolls', me.rerolls).select('id');
     if (!took?.length) no('Try that again.');
     return { prospect: await newScout(uid, me.rerolls - 1) };
@@ -225,7 +242,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (name && taken.has(name.toLowerCase())) no(`There's already a golfer called ${name}. Pick another name.`);
     if (!name) name = uniqueName(country, taken);
     if (cost && me.cash < cost) no(`Signing costs ${fmt$(cost)}. Not enough money in the bank.`);
-    const { data: took } = await sb.from('managers').update({ prospect: null, started: true }).eq('id', uid).not('prospect', 'is', null).select('id');
+    const { data: took } = await sb.from('managers').update({ prospect: null, started: true }).eq('id', uid).not('prospect', 'is', null).select('id'); // the price of more trips starts over below, once he has paid
     if (!took?.length) no('He has already signed.');
     try { if (cost) await cash(uid, -cost, 'recruit', `Signing fee: ${name}`, false); }
     catch (e) { await sb.from('managers').update({ prospect: scoutView(p) }).eq('id', uid); throw e; }
@@ -233,6 +250,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
       { manager_id: uid, stable: me.name, career: true, color: E.clamp(+b.color || 0, 0, 5), sessions: s.sessions_per_day })], [{ ce: p.ce, peak: p.peak, agg: p.agg, grade: p.grade }]);
     if (cost) await sb.from('ledger').update({ golfer_id: id }).eq('manager_id', uid).eq('kind', 'recruit').eq('note', `Signing fee: ${name}`).gte('at', new Date(Date.now() - 120e3).toISOString());
     await sb.from('manager_secrets').update({ prospect: null }).eq('id', uid);
+    await sb.from('managers').update({ scout_packs: 0 }).eq('id', uid);
     await sb.from('managers').update({ prospect: null }).eq('id', uid);
     await addNews(uid, [`${name} signs with you at 15 and starts on the Junior Tour.${cost ? ` Signing fee ${fmt$(cost)}.` : ''}`]);
     return { id };
@@ -633,7 +651,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (!ok?.length) no('That offer is no longer open.');
     return { msg: `You offered ${fmt$(amt)}. Expect an answer within half an hour.` };
   },
-  // give a golfer (or a coach) to another manager
+  // give a golfer (or a coach) to another manager. A junior only goes once they've said yes (golfer_sends, giftAnswer).
   async gift({ uid, me, b, s }) {
     const g = await myGolfer(uid, b.id, false);
     if (b.to === uid) no("He's already yours.");
@@ -641,11 +659,47 @@ const A: Record<string, (c: any) => Promise<any>> = {
     if (!t) no('Pick a manager to send him to.');
     { const { data: tg } = await sb.from('managers').select('guest').eq('id', t.id).single(); if (tg?.guest) no('That roster is a guest account, so it can\u2019t receive golfers yet.'); }
     { const why = await rosterFull(t.id, g, s, `${t.name}'s`); if (why) no(why); }
+    if (rosterGroup(g) === 'jr') {
+      await sb.from('golfer_sends').delete().eq('golfer_id', g.id).lt('expires_at', new Date().toISOString());
+      const { error } = await sb.from('golfer_sends').insert({ golfer_id: g.id, from_mid: uid, from_name: me.name, to_mid: t.id, to_name: t.name, expires_at: new Date(Date.now() + 48 * 3600e3).toISOString() });
+      if (error) no(`${g.name} is already waiting for an answer. Call that off first.`);
+      await addNews(t.id, [`${me.name} wants to transfer junior ${g.name} to you, free. Accept or turn it down on your Roster page within 2 days.`], 'offers');
+      return { msg: `${t.name} has 2 days to accept ${g.name}. He stays with you until then.` };
+    }
     const { data: ok } = await sb.rpc('gift_golfer', { gid: g.id, giver: uid, taker: t.id });
     if (!ok) no('That transfer fell through.');
     await addNews(t.id, [`${me.name} sent you ${g.retired ? 'their coach ' : ''}${g.name}, free. He's on your roster now.`]);
     await addNews(uid, [`You sent ${g.name} to ${t.name}.`]);
     return { msg: `${g.name} now belongs to ${t.name}.` };
+  },
+  // a junior someone wants to send you: take him or turn him down
+  async giftAnswer({ uid, me, b, s }) {
+    const { data: x } = await sb.from('golfer_sends').select('*').eq('golfer_id', b.id).maybeSingle();
+    if (!x || x.to_mid !== uid) no('That transfer has been called off.');
+    const drop = async () => ((await sb.from('golfer_sends').delete().eq('golfer_id', x.golfer_id).eq('to_mid', uid).eq('created_at', x.created_at).select('golfer_id')).data || []).length > 0;
+    if (Date.parse(x.expires_at) < Date.now()) { await drop(); no('That transfer has lapsed.'); }
+    const { data: g } = await sb.from('golfers').select('id,name,tour,yr,retired,manager_id').eq('id', x.golfer_id).maybeSingle();
+    if (!g || g.manager_id !== x.from_mid) { await drop(); no('That transfer has been called off.'); }
+    if (!b.yes) {
+      if (!(await drop())) no('That transfer has been called off.');
+      await addNews(x.from_mid, [`${me.name} turned down ${g.name}. He stays with you.`], 'offers');
+      return { msg: `You turned down ${g.name}.` };
+    }
+    { const why = await rosterFull(uid, g, s); if (why) no(why); }
+    if (!(await drop())) no('That transfer has been called off.');
+    const { data: ok } = await sb.rpc('gift_golfer', { gid: g.id, giver: x.from_mid, taker: uid });
+    if (!ok) no('That transfer fell through.');
+    // his place is free again, but it doesn't come with free scouting: otherwise two friends could pass juniors along for ever
+    if (rosterGroup(g) === 'jr') await sb.from('managers').update({ scout_owed: true }).eq('id', x.from_mid);
+    await addNews(x.from_mid, [`${me.name} accepted: ${g.name} has moved to their roster.`], 'offers');
+    await addNews(uid, [`${g.name} joined you from ${x.from_name}.`]);
+    return { msg: `${g.name} is on your roster now.` };
+  },
+  async giftCancel({ uid, b }) {
+    const { data: x } = await sb.from('golfer_sends').delete().eq('golfer_id', b.id).eq('from_mid', uid).select('*');
+    if (!x?.length) no('There was nothing to call off.');
+    if (Date.parse(x[0].expires_at) > Date.now()) await addNews(x[0].to_mid, [`${x[0].from_name} called off sending you ${await gName(b.id)}.`]);
+    return { msg: 'Called off. He stays with you.' };
   },
   // the commissioner's announcement: a banner for everyone, a news item, and an alert where they asked for one
   async adminAnnounce({ b }) {
