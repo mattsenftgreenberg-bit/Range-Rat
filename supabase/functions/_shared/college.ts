@@ -1,13 +1,16 @@
 // College golf as it's really played: schools, not managers' rosters. Every school keeps a roster, sends its best five to an
 // event, and the best four scores of the five count each round. Golfers from different managers can be teammates.
-import { E, sb, Y, fmt$, golferRow, insertGolfers, RIVALS, botCeiling } from './common.ts';
+import { E, sb, Y, mixed, fmt$, golferRow, insertGolfers, RIVALS, botCeiling } from './common.ts';
 
 export const CAP = 8;        // most golfers a school can carry
 export const FILL = 6;       // computer players fill each school to this many, which leaves room for managers' golfers
 export const FIVE = 5, COUNT = 4;
 export const TEAMS = 30, NAT_IND = 6; // teams in a field; individuals who qualify for the National Championship on their own
 export const SHARE = [0.5, 0.2, 0.13, 0.1, 0.07];                      // the team purse, by finishing place
-const NILWIN = [15000, 8000, 5000, 3000, 3000, 1500, 1500, 1500, 1500, 1500]; // what a finish adds to the school's NIL fund
+const NILWIN = [25000, 16000, 12000, 10000, 8000, 6000, 5000, 4000, 3000, 2000]; // what a finish adds to the school's NIL fund
+const NATWIN = [125000, 75000, 50000, 40000, 30000, 20000, 16000, 14000, 12000, 10000], NATREST = 5000; // the same at the National Championship; the last is for every other team there
+// each school keeps its last few lines of money in and out: t what for, a how much, s season, k 'nat' for championship money
+const nilLog = (c: any, x: any) => [x, ...(c?.log || [])].slice(0, 14);
 export const NAT_NAME = 'National Championship';
 export const teamPts = (pos: number, pm = 1) => Math.round(100 * Math.pow(0.88, pos - 1) * pm * 10) / 10;
 const sumA = (a: number[]) => a.reduce((x, y) => x + y, 0);
@@ -79,8 +82,8 @@ export async function teamFinish(ev: any, rows: Row[], pct: number) {
   const om = new Map((old || []).map((x: any) => [x.school, x]));
   await sb.from('college_seasons').upsert(T.map((t) => { const o: any = om.get(t.school) || { pts: 0, ev: 0, wins: 0, best: null, natty: false };
     return { season: ev.season, school: t.school, pts: Math.round((Number(o.pts) + t.pts) * 10) / 10, ev: o.ev + 1, wins: o.wins + (t.pos === 1 ? 1 : 0), best: Math.min(o.best || 99, t.pos), natty: o.natty || (nat && t.pos === 1) }; }));
-  await sb.from('colleges').upsert(T.map((t) => { const c = C.get(t.school) || { nil: 100000, wins: 0, natties: 0 };
-    return { name: t.school, nil: Number(c.nil) + Math.round((NILWIN[t.pos - 1] || 0) * (nat ? 4 : ev.pm)), wins: c.wins + (t.pos === 1 ? 1 : 0), natties: c.natties + (nat && t.pos === 1 ? 1 : 0) }; }));
+  await sb.from('colleges').upsert(T.map((t) => { const c = C.get(t.school) || { nil: 100000, wins: 0, natties: 0, log: [] }, a = nat ? NATWIN[t.pos - 1] || NATREST : Math.round((NILWIN[t.pos - 1] || 0) * ev.pm);
+    return { name: t.school, nil: Number(c.nil) + a, log: a ? nilLog(c, { t: `${t.pos === 1 ? 'Won' : `Finished ${t.pos} at`} the ${ev.name}`, a, s: ev.season, ...(nat ? { k: 'nat' } : {}) }) : c.log || [], wins: c.wins + (t.pos === 1 ? 1 : 0), natties: c.natties + (nat && t.pos === 1 ? 1 : 0) }; }));
   return T;
 }
 
@@ -106,9 +109,9 @@ export async function joinSchool(id: string, college: string) {
   return true;
 }
 // a school's NIL deal comes out of its fund
-export async function spendNil(college: string, amt: number) {
-  const { data: c } = await sb.from('colleges').select('nil').eq('name', college).maybeSingle();
-  if (c) await sb.from('colleges').update({ nil: Math.max(0, Number(c.nil) - amt) }).eq('name', college);
+export async function spendNil(college: string, amt: number, who: string) {
+  const { data: w } = await sb.from('world').select('season').maybeSingle(), { data: c } = await sb.from('colleges').select('nil,log').eq('name', college).maybeSingle();
+  if (c) await sb.from('colleges').update({ nil: Math.max(0, Number(c.nil) - amt), log: nilLog(c, { t: `Signed ${who}`, a: -amt, s: w?.season }) }).eq('name', college);
 }
 
 // ---- recruiting ----
@@ -197,7 +200,7 @@ function freshmen(season: number, n: number, key: string, yrs = [Y.col]) {
     if (out.length >= n) break;
     const yr = yrs.length > 1 ? a.yr + Y.col - 1 : Y.col, sk: any = {};
     for (const x in a.sk) sk[x] = Math.round(E.clamp(a.sk[x] - (yrs.length > 1 ? 0 : (a.yr - 1) * 3.5 + 4), 25, 99));
-    out.push({ row: { ...a, sk, yr, tour: 'col0', college: null }, sec: { ce: botCeiling(sk, yr), peak: a.peak, agg: a.agg } });
+    out.push({ row: { ...mixed(a), sk, yr, tour: 'col0', college: null }, sec: { ce: botCeiling(sk, yr), peak: a.peak, agg: a.agg } });
   }
   return out;
 }
@@ -206,7 +209,7 @@ function draft(list: any[], need: Map<string, number>, C: Map<string, any>) {
   const out = new Map<any, string>();
   for (const g of list) {
     const op = [...need].filter(([, n]) => n > 0); if (!op.length) break;
-    const w = op.map(([c]) => Math.pow(Math.max(20000, Number(C.get(c)?.nil ?? 100000)) / 1e5, 2)); let x = Math.random() * sumA(w), i = 0;
+    const w = op.map(([c]) => Math.pow(Math.max(20000, Number(C.get(c)?.nil ?? 100000)) / 1e5, 1.5)); let x = Math.random() * sumA(w), i = 0;
     while (i < w.length - 1 && (x -= w[i]) > 0) i++;
     out.set(g, op[i][0]); need.set(op[i][0], op[i][1] - 1);
   }
@@ -239,8 +242,9 @@ export async function recruit(season: number, next: number, mine: any[]) {
     await sb.from('golfers').update({ offers: { list, at } }).eq('id', g.id);
     lines.push({ mid: g.manager_id, t: `${g.name} turns 18 and the colleges come calling: ${list.map((o) => `${o.college} (${fmt$(o.nil)})`).join(', ')}. Pick one on his Roster page within 2 days, or he takes the best offer.` });
   });
-  // the money settles between seasons: most of what a school built up carries over
-  await chunks([...C.values()], (c) => sb.from('colleges').update({ nil: Math.round((40000 + 0.6 * Number(c.nil)) / 100) * 100 }).eq('name', c.name));
+  // the money settles between seasons: most of what a school built up carries over, and all of what it just won at the National Championship
+  await chunks([...C.values()], (c) => { const was = Number(c.nil), won = Math.min(was, sumA((c.log || []).filter((x: any) => x.k === 'nat' && x.s === season).map((x: any) => x.a))), nil = Math.round((40000 + 0.6 * (was - won) + won) / 100) * 100;
+    return sb.from('colleges').update({ nil, log: nil === was ? c.log || [] : nilLog(c, { t: 'Between seasons', a: nil - was, s: next }) }).eq('name', c.name); });
   return { lines, signed: D.size, made: add.length, cut: extra.length };
 }
 // computer juniors and college players left behind in past seasons, who no longer play anywhere

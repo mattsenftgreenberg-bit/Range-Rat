@@ -3,6 +3,7 @@ import webpush from 'npm:web-push@3.6.7';
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import * as E0 from './engine.js';
 import { uniqueName } from './names.ts';
+import { COUNTRIES } from './countries.js';
 export { uniqueName };
 export const E: any = E0;
 // The online world: a Junior Tour (ages 15 to 17) and one Collegiate Tour for every college player.
@@ -414,6 +415,15 @@ export async function lesson(g: any, what: string, s: any) {
 }
 
 // ---- creating golfers ----
+// Where a new computer golfer comes from. The engine's own list (E.CN, which the solo game's saved careers depend on) is two dozen golfing
+// countries; half of the ones it places abroad come from somewhere else instead: mostly a country in NEWER, so those can grow a World Team Cup
+// team of their own in time, and one in five from anywhere in the world.
+const NEWER = ['PT', 'BE', 'AT', 'CH', 'WAL', 'NIR', 'IS', 'IL', 'TR', 'AE', 'SA', 'PH', 'TW', 'MY', 'SG', 'ID', 'PR', 'VE', 'PY', 'PE', 'ZW', 'KE', 'GH', 'MA', 'EG', 'FJ'];
+export function homeland(c: string): string {
+  if (c === 'US' || Math.random() < 0.5) return c;
+  return Math.random() < 0.8 ? E.pick(NEWER) : E.pick(Object.keys(COUNTRIES).filter((k) => k !== 'US' && !E.CN.includes(k)));
+}
+export function mixed(a: any) { const c = homeland(a.country); return c === a.country ? a : { ...a, country: c, name: uniqueName(c, new Set()) }; }
 export function golferRow(p: any, extra: any) {
   return { name: p.name, country: p.country, college: p.college || null, arch: p.arch || null, sk: p.sk, yr: p.yr || 1, tour: p.tour, best: E.ovr(p.sk), stats: { ev: 0, cuts: 0, wins: 0, top10: 0, earn: 0, rounds: 0, par: 0, low: null }, ...extra };
 }
@@ -452,7 +462,7 @@ export const COLLEGE_TOUR = (_college?: string) => 'col0';
 export function marketProspect(tour: string, yr: number, mu: number, prodigyPct = 5) {
   let p = E.rollProspect(mu);
   while (p.arch === 'Prodigy' && Math.random() * 5 >= prodigyPct) p = E.rollProspect(mu);
-  const c = Math.random() < 0.34 ? 'US' : E.pick(E.CN);
+  const c = homeland(Math.random() < 0.34 ? 'US' : E.pick(E.CN));
   const name = uniqueName(c, new Set());
   const college = E.isCol(tour) ? E.pick(E.COLLEGES) : null;
   return { p, name, country: c, tour, yr, college };

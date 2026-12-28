@@ -10,7 +10,7 @@ import {
   fairPrice, coachValue, fameOf, pBook, golferRow, insertGolfers, marketProspect, valueOf, canSell, saleChanceDay, cash, addNews, pushTo,
   addSkill, trainOnce, fmt$, lesson, logTrain, ageOf, classOf, seasonal, Y, aiWorth, aiAsk, r500, dayMood, worthOf, botCeiling, coMult, rosterFull, notifyWatchers,
   styleOf, styleLikes, rivalNeeds, rivalFit, relOf, relBump, scoutReport, publicWorth, FRANCHISE, rivalWill, conBonus,
-} from '../_shared/common.ts';
+  mixed } from '../_shared/common.ts';
 
 E.setShaped(true); E.setLand(land(E.COURSES)); // full shots run out over the real shape of the ground
 const ZONE = Math.round(E.FIELD * 0.2);
@@ -92,7 +92,7 @@ async function fixedPools(season: number, tours: string[]) {
       E.pool('col0', 'J' + season).forEach((a: any, i: number) => {
         const yr = 1 + (i % 3), sk: any = {};
         for (const k in a.sk) sk[k] = Math.round(E.clamp(a.sk[k] - (a.yr - 1) * 3.5 - 10 + (yr - 1) * 2.5, 25, 99));
-        rows.push(golferRow({ ...a, college: null, sk, tour, yr }, { stable: E.pick(RIVALS), career: false, pool_season: season, fatigue: 0, sessions: 0 }));
+        rows.push(golferRow({ ...mixed(a), college: null, sk, tour, yr }, { stable: E.pick(RIVALS), career: false, pool_season: season, fatigue: 0, sessions: 0 }));
         secs.push({ ce: botCeiling(sk, yr), peak: a.peak, agg: a.agg });
       });
       continue;
@@ -123,7 +123,7 @@ async function advanceBots(season: number, next: number) {
   const rows: any[] = [], secs: any[] = [];
   E.pool('col0', 'J' + next).filter((_: any, i: number) => i % 3 === 0).forEach((a: any) => {
     const sk: any = {}; for (const k in a.sk) sk[k] = Math.round(E.clamp(a.sk[k] - (a.yr - 1) * 3.5 - 10, 25, 99));
-    rows.push(golferRow({ ...a, college: null, sk, tour: 'jr', yr: 1 }, { stable: E.pick(RIVALS), career: false, pool_season: next, fatigue: 0, sessions: 0 }));
+    rows.push(golferRow({ ...mixed(a), college: null, sk, tour: 'jr', yr: 1 }, { stable: E.pick(RIVALS), career: false, pool_season: next, fatigue: 0, sessions: 0 }));
     secs.push({ ce: botCeiling(sk, 1), peak: a.peak, agg: a.agg });
   });
   await insertGolfers(rows, secs);
@@ -1673,7 +1673,7 @@ async function dailyRefresh(s: any, done: string[]) {
     for (const x of g.offers.list) if (await joinSchool(g.id, x.college)) { o = x; break; }
     if (!o) { const { data: c } = await sb.from('golfers').select('college').eq('tour', 'col0').eq('retired', false); const n = (k: string) => (c || []).filter((x: any) => x.college === k).length; o = { college: [...E.COLLEGES].sort((a: string, b: string) => n(a) - n(b))[0], nil: g.offers.list.at(-1).nil }; }
     await sb.from('golfers').update({ college: o.college, offers: null }).eq('id', g.id);
-    await spendNil(o.college, o.nil);
+    await spendNil(o.college, o.nil, g.name);
     if (g.manager_id) { await cash(g.manager_id, o.nil, 'nil', `${g.name}: NIL deal with ${o.college}`); say(g.manager_id, `${g.name} took the best offer and signed with ${o.college}: ${fmt$(o.nil)} NIL deal.`); }
   }
   // anyone in college with no school and no offers to choose from (it shouldn't happen) walks on at the shortest roster

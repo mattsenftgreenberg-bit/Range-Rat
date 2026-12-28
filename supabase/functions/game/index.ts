@@ -361,14 +361,14 @@ const A: Record<string, (c: any) => Promise<any>> = {
       if ((x.n || 0) >= PORTAL.moves) no('He has no transfers left.');
       const { data: ok } = await sb.from('golfers').update({ college: o.college, offers: null, xfer: { n: (x.n || 0) + 1, s: w!.season, log: [...(x.log || []), { s: w!.season, from: was, to: o.college, nil: o.nil }] } }).eq('id', g.id).eq('offers->>at', g.offers.at).select('id');
       if (!ok?.length) no('That offer has gone.');
-      await spendNil(o.college, o.nil);
+      await spendNil(o.college, o.nil, g.name);
       await cash(uid, o.nil, 'nil', `${g.name}: NIL deal with ${o.college}`);
       await addNews(uid, [`${g.name} transfers from ${was} to ${o.college} with a ${fmt$(o.nil)} NIL deal.`]);
       return { msg: `${g.name} transfers to ${o.college}. ${fmt$(o.nil)} is in the bank, and he plays for them from their next event.` };
     }
     const { data: claimed } = await sb.from('golfers').update({ college: o.college, offers: null }).eq('id', g.id).not('offers', 'is', null).select('id');
     if (!claimed?.length) no('He has already signed.');
-    await spendNil(o.college, o.nil);
+    await spendNil(o.college, o.nil, g.name);
     await cash(uid, o.nil, 'nil', `${g.name}: NIL deal with ${o.college}`);
     await addNews(uid, [`${g.name} commits to ${o.college} with a ${fmt$(o.nil)} NIL deal.`]);
     return { msg: `${g.name} commits to ${o.college}. ${fmt$(o.nil)} is in the bank.` };
