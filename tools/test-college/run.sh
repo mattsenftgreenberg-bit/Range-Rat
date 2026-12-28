@@ -1,7 +1,7 @@
 cd "$(mktemp -d)"; H="$OLDPWD"; cp "$H"/tools/test-college/*.ts .; rm -rf src; cp -r "$H"/supabase/functions src
 python3 - <<'P'
 p='src/clock/index.ts';s=open(p).read();i=s.index("Deno.serve(");j=s.index("\n});\n",i)+5
-s=s[:i]+s[j:]+"\nexport { healLocks, ensureWorld, topUpSeason, lockDue, simNext, simRound, finalizeDue, finalize, rollover, dailyRefresh, lockEvent, scheduleSeason, collegeSetup };\n"
+s=s[:i]+s[j:]+"\nexport { rivalLesson, rivalTraining, healLocks, ensureWorld, topUpSeason, lockDue, simNext, simRound, finalizeDue, finalize, rollover, dailyRefresh, lockEvent, scheduleSeason, collegeSetup };\n"
 open(p,'w').write(s)
 p='src/game/index.ts';s=open(p).read();i=s.index("Deno.serve(");j=s.index("\n});\n",i)+5
 s=s[:i]+s[j:]+"\nexport { A };\n"

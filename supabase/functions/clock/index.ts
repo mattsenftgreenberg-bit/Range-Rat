@@ -10,7 +10,7 @@ import {
   fairPrice, coachValue, fameOf, pBook, golferRow, insertGolfers, marketProspect, valueOf, canSell, saleChanceDay, cash, addNews, pushTo,
   addSkill, trainOnce, fmt$, lesson, logTrain, ageOf, classOf, seasonal, Y, aiWorth, aiAsk, r500, dayMood, worthOf, botCeiling, coMult, rosterFull, notifyWatchers,
   styleOf, styleLikes, rivalNeeds, rivalFit, relOf, relBump, scoutReport, publicWorth, FRANCHISE, rivalWill, conBonus,
-  mixed, trainWhat } from '../_shared/common.ts';
+  mixed, trainWhat, maxedOut } from '../_shared/common.ts';
 
 E.setShaped(true); E.setLand(land(E.COURSES)); // full shots run out over the real shape of the ground
 const ZONE = Math.round(E.FIELD * 0.2);
@@ -1528,14 +1528,14 @@ async function rivalFranchise(done: string[]) {
 
 // ---------- rival rosters train ----------
 // Every night each rival golfer gets the same sessions a manager's golfer gets (sessions_per_day), less any lessons
-// he had with managers' coaches that day. He works his weakest area, with the roster's coach for the day: a coach
+// he had with managers' coaches that day. He drills the skill that lifts him most, with the roster's coach for the day: a coach
 // from the computer's market, the better ones going to the rosters that spend. Same gains, same multipliers as a
 // manager's golfer, so a manager only pulls ahead by training every day with better coaches.
 // the skill whose drill would raise a golfer's overall most: room to grow times its weight in the overall
-function focusPick(g: any, ce: any) {
+function focusPick(g: any, ce: any, keys: string[] = E.KEYS) {
   const base = E.ovr(g.sk);
-  let best = E.KEYS[0], bv = -1;
-  for (const k of E.KEYS) {
+  let best = keys[0], bv = -1;
+  for (const k of keys) {
     const room = E.clamp(1 - Math.pow(g.sk[k] / ce[k], 3), 0, 1);
     if (room <= 0) continue;
     const t = { ...g.sk, [k]: Math.min(ce[k], g.sk[k] + 5.7 * room) };
@@ -1952,7 +1952,7 @@ async function aiBuys(s: any, done: string[]) {
 }
 // Once an hour: rival rosters book lessons with managers' coaches, if the price is fair.
 // These are extra: they never use up the coach's five lessons a day for real managers.
-// Rival golfers train exactly as a manager's golfer does: a lesson works the coach's best area at the same
+// Rival golfers train exactly as a manager's golfer does: a lesson drills a skill in the coach's best area at the same
 // strength a manager's golfer would get from that coach, and it uses one of the pupil's sessions for the day.
 async function rivalPupils(k: number) {
   const { data: ids } = await sb.from('golfers').select('id').is('manager_id', null).not('stable', 'is', null).eq('retired', false).lt('yr', Y.sen);
@@ -1971,7 +1971,9 @@ async function rivalLesson(g: any, o: any, season: number, s: any) {
   const st = { ...(g.stats || {}) }, day = etDate(), cur = st.ail?.d === day ? st.ail : { d: day, n: 0 };
   if (cur.n >= (s.sessions_per_day || 3)) return false;
   const u = 'smlx'.split('').sort((a, b) => (o[b] || 0) - (o[a] || 0))[0], f0 = g.fatigue || 0;
-  trainOnce(g, g.ce, u, coMult(o[u] || 40, s.coach_max || 1.5), s);
+  // always a drill, never a general session: the skill in the coach's best area that lifts him most (or in any area, if that one is maxed out)
+  const k = focusPick(g, g.ce, maxedOut(g, g.ce, u) ? E.KEYS : E.SUB[u]), a = 'smlx'.split('').find((x) => E.SUB[x].includes(k))!;
+  trainOnce(g, g.ce, k, coMult(o[a] || 40, s.coach_max || 1.5), s);
   st.ail = { d: day, n: cur.n + 1 };
   g.stats = st;
   await sb.from('golfers').update({ sk: g.sk, stats: st, fatigue: f0, best: Math.max(g.best || 0, E.ovr(g.sk)) }).eq('id', g.id);
