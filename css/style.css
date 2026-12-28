@@ -107,7 +107,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .board td{padding:5px 5px;border-top:1px solid var(--board-line);white-space:nowrap}
 .board td.nm{white-space:normal;width:99%;text-transform:uppercase}
 .board tr.me td{background:var(--board-hi);font-weight:700}
-.board tr.cutline td{border-bottom:2px dashed var(--flag)}
+.board tr.cutrow td{padding:9px 0;border:0}.cutrow span,.board tr.cutrow td>span{display:flex;align-items:center;gap:10px;color:var(--flag);font-family:var(--display);font-weight:600;font-size:.86rem;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}.cutrow span::before,.cutrow span::after{content:'';flex:1;border-top:2px dashed var(--flag)}div.cutrow{grid-column:1/-1;padding:4px 0}
 .board tr.gap td{text-align:center;opacity:.6;padding:0;line-height:1}
 .board .under{color:var(--board-under)}
 .board .chip{font-family:var(--display);font-size:.78rem;letter-spacing:.08em;opacity:.8;text-transform:uppercase}
