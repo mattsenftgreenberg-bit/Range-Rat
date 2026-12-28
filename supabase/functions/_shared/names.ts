@@ -1,6 +1,7 @@
 // Famous real golfers' names are kept out on purpose (no first name + surname pair here makes one).
 // A bigger name bank for the shared world's computer golfers and coaches, so no two share a name.
 // First names, then surnames, per country, kept true to each country. The solo game keeps its own short lists (js/core.js).
+import { MORE } from './names2.ts';
 const RAW: Record<string, [string, string]> = {
   US: ['Cole Tucker Brady Wyatt Mason Reid Grant Hank Beau Chase Dalton Trey Garrett Logan Austin Tyler Cody Blake Hunter Colby Brock Landon Parker Cameron Travis Spencer Clay Dustin Kyle Ryan Bryce Jake Wade Bennett Graham Sawyer Shane Brett Dylan Caleb',
 'Hale Mercer Dawkins Pruitt Calloway Sutter Boone Whitfield Tanner Briggs Thibodeaux Kessler Harmon Prescott Coleman Bradford Holcomb Langley Whitaker Pierce Sheffield Kendrick Barlow Hollister Weston Carver Lockhart Gentry Stratton Maddox Ellison Crawford Fulton Ashby Keller Pennington Rutledge Holt Spalding Garrison Mayfield Rhodes Sterling Ramsey Wheeler Barrett Dunlap Cobb Stanton Hayward Merritt Thornton Vance Hargrove Albright Sinclair Talbot Easton Kimball'],
@@ -56,9 +57,14 @@ for (const c in RAW) {
   const f = [...new Set(RAW[c][0].split(' '))], l = [...new Set(RAW[c][1].split(' '))];
   NAMES2[c] = { f, l };
 }
+// every other country: shared lists by language (names2.ts); a country with its own list above keeps it
+for (const line of MORE.trim().split('\n')) {
+  const [cs, f, l] = line.split('|');
+  for (const c of cs.split(' ')) if (!NAMES2[c]) NAMES2[c] = { f: [...new Set(f.split(' '))], l: [...new Set(l.split(' '))] };
+}
 // surnames written as one word above get their spaces back
-const SPACED: Record<string, string> = { DeJong: 'de Jong', DeVries: 'de Vries', VanDijk: 'van Dijk', DeBoer: 'de Boer', DeGroot: 'de Groot', VanLeeuwen: 'van Leeuwen', VanDam: 'van Dam', VandenBerg: 'van den Berg', VanderMerwe: 'van der Merwe', DuPlessis: 'du Plessis', VanWyk: 'van Wyk', DeLuca: 'De Luca', TeWhare: 'Te Whare' };
-const fix = (s: string) => SPACED[s] || s;
+const SPACED: Record<string, string> = { DeJong: 'de Jong', DeVries: 'de Vries', VanDijk: 'van Dijk', DeBoer: 'de Boer', DeGroot: 'de Groot', VanLeeuwen: 'van Leeuwen', VanDam: 'van Dam', VandenBerg: 'van den Berg', VanderMerwe: 'van der Merwe', DuPlessis: 'du Plessis', VanWyk: 'van Wyk', DeLuca: 'De Luca', TeWhare: 'Te Whare', BenDavid: 'Ben David', DeSmet: 'De Smet', DeSilva: 'de Silva', DelaCruz: 'dela Cruz', Dos_Santos: 'dos Santos' };
+const fix = (s: string) => SPACED[s] || s.replace(/^Al(?=[A-Z])/, 'Al ');
 // a name nobody in `taken` already has (lower-cased), for golfers from country c
 export function uniqueName(c: string, taken: Set<string>, rnd: () => number = Math.random): string {
   const N = NAMES2[c] || NAMES2.US;
