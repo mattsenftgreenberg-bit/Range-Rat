@@ -259,7 +259,9 @@ const LIE={tee:{c:1,a:1},fairway:{c:.9,a:1},fringe:{c:.9,a:1},green:{c:.9,a:1},r
 const NOEQ={s:0,m:0,l:0},c5=v=>clamp(v,5,99);
 /* A caddy (eq.x, levels 0-3, online only) lifts the mental game on the course: course management, nerve, composure, bounce-back and riding a hot streak. */
 const CADDY=1.5,mentalOf=(g,k)=>Math.min(99,g.sk[k]+((g.eq&&g.eq.x)||0)*CADDY);
-const driveDist=g=>205+g.sk.pow*.95;
+// his power with better woods: +1.5 a club level, like every other shot, and never past 99
+const powOf=g=>Math.max(g.sk.pow,Math.min(99,g.sk.pow+((g.eq&&g.eq.l)||0)*1.5));
+const driveDist=g=>205+powOf(g)*.95;
 /* Everything that moves a golfer off his ratings for one hole: form, mood, streaks, time of day, legs, pressure, confidence, equipment. */
 function effective(g,st,ctx){
   const sk=g.sk,eq=g.eq||NOEQ;
@@ -560,7 +562,8 @@ function starters(seed){
 /* ---- odds: a quick projection of everyone's finish from ratings, score so far and holes left ---- */
 /* the par 3 course is nearly all short game: these weights are fitted to thousands of simulated rounds there (a club point is worth 1.5 skill points, and past 88 a better short game helps only about a third as much) */
 const P3W={s:.56,m:.11,l:.015,x:.04};
-function ratingFor(g,ci){const sk=g.sk,eq=g.eq||NOEQ;if(ci===4)return 20+['s','m','l','x'].reduce((a,u)=>{const v=um(sk,u)+(eq[u]||0)*1.5;return a+P3W[u]*(u==='s'&&v>88?88+(v-88)*.35:v);},0)+(g.conf||0)-(g.fatigue||0)*.07;return ovr(sk)*.75+um(sk,FIT[ci])*.25+(g.conf||0)-(g.fatigue||0)*.07+(eq.s+eq.m+eq.l+(eq.x||0))*.5;}
+// a club or caddy level counts half a point, and less for a golfer already near the top, since nothing on the course goes past 99 (fitted to simulated rounds: about two thirds at 92, under a third at 97)
+function ratingFor(g,ci){const sk=g.sk,eq=g.eq||NOEQ;if(ci===4)return 20+['s','m','l','x'].reduce((a,u)=>{const v=um(sk,u)+(eq[u]||0)*1.5;return a+P3W[u]*(u==='s'&&v>88?88+(v-88)*.35:v);},0)+(g.conf||0)-(g.fatigue||0)*.07;return ovr(sk)*.75+um(sk,FIT[ci])*.25+(g.conf||0)-(g.fatigue||0)*.07+['s','m','l','x'].reduce((a,u)=>a+(eq[u]||0)*.5*clamp(1-(um(sk,u)-87)/14,.2,1),0);}
 const ODDS={k:.0165,v:.52,f:.055};
 function winProbs(list,N){
   const n=list.length,mean=avg(list.map(x=>x.r)),mu=list.map(x=>x.cur-(x.r-mean)*ODDS.k*x.H),sd=list.map(x=>Math.sqrt(ODDS.v*x.H+Math.pow(ODDS.f*x.H,2))),w=new Array(n).fill(0);
