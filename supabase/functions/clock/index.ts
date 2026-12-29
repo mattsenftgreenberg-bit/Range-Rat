@@ -164,7 +164,7 @@ function majorOf(tour: string, season: number) {
 const BREAK_S = 45; // seconds before rounds 3 and 4, while the pairings go up
 const lateMin = (s: any) => Math.max(Number(s.round_min), Number(s.late_min) || 0);
 // seconds from the first tee shot to the end of the last round
-const regSecs = (ev: any, s: any) => { const a = Number(ev.round_min || s.round_min), b = Number(ev.late_min || a), n = ev.rounds || 4; if (n > 4) return n * a * 60 + (n - 1) * (Number(ev.break_s) || 0); return (Math.min(n, 2) * a + Math.max(0, n - 2) * b) * 60 * E.holesIn(ev) / 18 + Math.max(0, n - 2) * (Number(ev.break_s) || 0); };
+const regSecs = (ev: any, s: any) => { if (E.lmsGrp(ev)) return E.lmsEnd(ev); const a = Number(ev.round_min || s.round_min), b = Number(ev.late_min || a), n = ev.rounds || 4; if (n > 4) return n * a * 60 + (n - 1) * (Number(ev.break_s) || 0); return (Math.min(n, 2) * a + Math.max(0, n - 2) * b) * 60 * E.holesIn(ev) / 18 + Math.max(0, n - 2) * (Number(ev.break_s) || 0); };
 async function scheduleSeason(s: any, season: number, start: string, end: string) {
   const days: { y: number; m: number; d: number }[] = [];
   for (let t = Date.parse(start + 'T12:00:00Z'); t <= Date.parse(end + 'T12:00:00Z'); t += 864e5) {
@@ -245,6 +245,7 @@ const dxFee = (s: any, lv: string) => Number(s['dx_fee_' + lv] ?? DX_FEE[lv] ?? 
 // flatter prize splits than the tour's, so a special never pays like a night's tour event
 const DX_SH: Record<number, number[]> = { 10: [20, 15, 12, 10, 9, 8, 7, 7, 6, 6], 15: [17, 12.5, 10, 8.5, 7.5, 6.5, 6, 5.5, 5, 4.5, 4, 3.5, 3.5, 3, 3] };
 const ordN = (n: number) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+const LMS_LATE = 22.5, LMS_BRK = 15; // the last three play the last two holes together: 75 seconds a hole, 15 to set each one up
 const dxField = (t: string) => (t === E.LMS ? E.LMS_N : SMALL_FMT(t) ? 20 : E.FIELD);
 const duName = (fee: number, t = 'Double Up') => `${t} ${feeShort(fee)}`;
 const isQ = (tour: string) => String(tour).startsWith('qf') || isD(tour);
@@ -278,7 +279,7 @@ async function scheduleDouble(s: any, done: string[]) {
     const t = fmtOn(at), fee = TIERED(t) ? duFee(s, k) : dxFee(s, lv);
     return {
       tour: k + ':' + lv, season: w?.season || 1, week: 0, name: duName(fee, t), ci: t === 'Par 3 Challenge' ? PAR3_CI : t === E.LMS ? E.LMS_CI : Math.floor(Math.random() * BASE_COURSES), type: t,
-      purse: 0, fee, pm: 0, starts_at: at, round_min: s.round_min, rounds: t === E.LMS ? 1 : 2,
+      purse: 0, fee, pm: 0, starts_at: at, round_min: s.round_min, rounds: t === E.LMS ? 1 : 2, ...(t === E.LMS ? { late_min: LMS_LATE, break_s: LMS_BRK } : {}),
     };
   });
   if (rows.length) { await sb.from('events').upsert(rows, { onConflict: 'tour,starts_at', ignoreDuplicates: true }); done.push(`scheduled ${rows.length} daily specials`); }
@@ -769,6 +770,7 @@ async function simRound(ev: any) {
   const lms: any[] | null = ev.type === E.LMS && isD(ev.tour) ? [] : null; // Last Man Standing: who went on each hole
   for (let h = 0; h < eng.course.holes.length; h++) {
     eng.hole = h;
+    if (lms && h === E.LMS_G) for (const p of eng.players) if (!p.cut) keep.add(p.g.id); // the final group is watched whole, so everyone's shots are kept
     const cs = (con || []).filter((c: any) => c.h === h);
     const duo = b2 ? r === 1 || r === 2 : isW(ev.tour) && r === 1; // the cup's alternate-shot round
     const out = duo ? (b2 ? cupPairHole(eng, ev.meta.cup, b2) : cupHole(eng, ev.meta.cup)) : E.simHole(eng);
@@ -808,6 +810,8 @@ async function simRound(ev: any) {
     extra: ext.get(p),
   }));
   // the shots first (the slow part, and safe to save twice), then the cards, then the event moves on
+  // (a round played again after a crash can send different men home: the first try's shots would show a golfer playing on after he's out)
+  if (lms) await sb.from('event_shots').delete().eq('event_id', ev.id);
   for (let i = 0; i < shots.length; i += 500) await sb.from('event_shots').upsert(shots.slice(i, i + 500));
   const { error } = await sb.from('event_players').upsert(rows);
   if (error) throw new Error('round save: ' + error.message);
@@ -815,7 +819,7 @@ async function simRound(ev: any) {
 }
 async function finalizeDue(s: any, done: string[], most = 2) {
   // a light look first (a bracket's meta is big); the full row only for the ones that are due
-  const { data: evs } = await sb.from('events').select('id,tour,starts_at,rounds_done,rounds,round_min,late_min,break_s,cx,mpend:meta->mp->end,poend:meta->playoff->end').eq('status', 'locked').lte('starts_at', new Date().toISOString()).order('starts_at').limit(60);
+  const { data: evs } = await sb.from('events').select('id,tour,type,starts_at,rounds_done,rounds,round_min,late_min,break_s,cx,mpend:meta->mp->end,poend:meta->playoff->end').eq('status', 'locked').lte('starts_at', new Date().toISOString()).order('starts_at').limit(60);
   const ids = (evs || []).filter((ev: any) => isM(ev.tour) || isT(ev.tour) ? ev.mpend != null && Date.parse(ev.starts_at) + Number(ev.mpend) * 1000 <= Date.now()
     : ev.rounds_done >= (ev.rounds || 4) && Date.parse(ev.starts_at) + (regSecs(ev, s) + (Number(ev.poend) || 0)) * 1000 <= Date.now()).slice(0, most).map((ev: any) => ev.id);
   const { data: due } = ids.length ? await sb.from('events').select('*').in('id', ids) : { data: [] as any[] };

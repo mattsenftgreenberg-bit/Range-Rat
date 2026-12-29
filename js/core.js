@@ -421,6 +421,10 @@ function playHole(g,st,h,ctx){
 /* Last Man Standing (Tuesday's special): one round, and after every hole the worst score on it goes home. Level for worst: the higher total goes; still
    level: a chip-off, farthest from the hole goes. A full field of 19 loses one a hole and is down to one man after the 18th; a bigger one loses two on the first holes. */
 const LMS='Last Man Standing',LMS_N=19,LMS_CI=7,LMS_PAY=[7,4.5,3.5,2.5,2,1.75,1.5,1.25,1]; // prizes as times the entry, first place down
+// The last three play the 17th and 18th together, as a group on screen, so those two holes last longer (events.late_min minutes a round) and each has a
+// break of break_s seconds before it. Events without late_min have no group. lmsT = seconds from the start to hole h's first tee shot; lmsEnd = to the finish.
+const LMS_G=16,lmsGrp=e=>!!e&&e.type===LMS&&!!Number(e.late_min),lmsPer=e=>(Number(e.break_s)||0)+e.late_min*60/18;
+const lmsT=(e,h)=>h<LMS_G?h*e.round_min*60/18:LMS_G*e.round_min*60/18+(h-LMS_G)*lmsPer(e)+(Number(e.break_s)||0),lmsEnd=e=>LMS_G*e.round_min*60/18+(18-LMS_G)*lmsPer(e);
 const lmsOuts=(left,h,H)=>left<2?0:Math.ceil((left-1)/(H-h));
 // knocks out whoever goes on the hole just played (`out` is simHole's result). Gives [{h,id,s,w,c}]: s his score, w how it was settled (s score, t total, c chip-off), c the chips in feet
 function lmsKnock(ev,out){
