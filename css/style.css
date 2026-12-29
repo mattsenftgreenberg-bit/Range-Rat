@@ -1044,3 +1044,6 @@ button.stw::after{content:"";position:absolute;inset:0}button.stw b::after{conte
 .tag.mx,.tag.mxn{font-size:.68rem;padding:1px 6px;margin-left:4px;vertical-align:1px;display:inline-block}.tag.mx{color:var(--bg);background:var(--fill);border-color:var(--fill)}.tag.mxn{color:var(--fill);border-color:var(--fill)}.mxnote{margin:0}
 
 h1 .ap-fl,h2 .ap-fl{width:34px;height:33px;vertical-align:-5px}.sec p .ap-fl{width:24px;height:23px;vertical-align:-6px}
+
+/* Last Man Standing: golfers already out */
+.board tr.lout td{opacity:.62}.cbmine article.lout{opacity:.75}

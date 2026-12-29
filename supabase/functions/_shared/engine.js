@@ -419,6 +419,29 @@ function playHole(g,st,h,ctx){
 }
 /* Shootout contests: closest to the pin on the course's two longest par 3s, both rounds, and longest drive on two par 5s a round (the other two in
    round 2, where a course has more than two). Tee shots only: the ball must finish on the green, or in the fairway. Page and server share these. */
+/* Last Man Standing (Tuesday's special): one round, and after every hole the worst score on it goes home. Level for worst: the higher total goes; still
+   level: a chip-off, farthest from the hole goes. A full field of 19 loses one a hole and is down to one man after the 18th; a bigger one loses two on the first holes. */
+const LMS='Last Man Standing',LMS_N=19,LMS_CI=7,LMS_PAY=[7,4.5,3.5,2.5,2,1.75,1.5,1.25,1]; // prizes as times the entry, first place down
+const lmsOuts=(left,h,H)=>left<2?0:Math.ceil((left-1)/(H-h));
+// knocks out whoever goes on the hole just played (`out` is simHole's result). Gives [{h,id,s,w,c}]: s his score, w how it was settled (s score, t total, c chip-off), c the chips in feet
+function lmsKnock(ev,out){
+  const L=[],H=ev.course.holes.length;let A=ev.players.filter(p=>!p.cut);
+  for(let k=lmsOuts(A.length,ev.hole,H);k>0;k--){
+    const sc=p=>out.get(p).score,m=Math.max(...A.map(sc));let T=A.filter(p=>sc(p)===m),w='s',c=null;
+    if(T.length>1){w='t';const t=Math.max(...T.map(p=>p.st.toPar));T=T.filter(p=>p.st.toPar===t);}
+    if(T.length>1){w='c';c=T.map(p=>[p,Math.max(.4,(17-p.g.sk.chip*.13)*Math.sqrt(-1.2*Math.log(1-R()*.999)))]).sort((a,b)=>b[1]-a[1]);T=[c[0][0]];c=c.map(([p,f])=>[p.g.id,Math.round(f*10)/10]);if(c[0][1]===c[1][1])c[0][1]=Math.round((c[0][1]+.1)*10)/10;}
+    const p=T[0];p.cut=true;p.evPar+=p.st.toPar;p.rounds.push(p.st.total);A=A.filter(x=>x!==p);L.push({h:ev.hole,id:p.g.id,s:m,w,...(c?{c}:{})});}
+  return L;
+}
+// chances from here: list of {r: rating, cur: total so far}, `h` holes played of `H`. win = last man, top = one of the last `K`
+function lmsProbs(list,h,H,N,K){
+  const n=list.length,mean=avg(list.map(x=>x.r)),mu=list.map(x=>-(x.r-mean)*ODDS.k),sd=Math.sqrt(ODDS.v),win=new Array(n).fill(0),top=new Array(n).fill(0),out=new Uint8Array(n),tot=new Float64Array(n);
+  for(let s=0;s<N;s++){let left=n;out.fill(0);for(let i=0;i<n;i++){tot[i]=list[i].cur;if(left<=K)top[i]++;}const f=mu.map(m=>m+gauss()*ODDS.f);
+    for(let j=h;j<H&&left>1;j++){const v=[];for(let i=0;i<n;i++)if(!out[i]){v[i]=Math.round(f[i]+gauss()*sd);tot[i]+=v[i];}
+      for(let k=lmsOuts(left,j,H);k>0;k--){let b=-1e9,bi=0;for(let i=0;i<n;i++)if(!out[i]){const x=v[i]*1e3+tot[i]+R()*.9;if(x>b){b=x;bi=i;}}out[bi]=1;left--;if(left===K)for(let i=0;i<n;i++)if(!out[i])top[i]++;}}
+    for(let i=0;i<n;i++)if(!out[i])win[i]++;}
+  return {win:win.map(x=>(x+.15)/(N+.15*n)),top:top.map(x=>(x+.15)/(N+.3))};
+}
 function conHoles(C,r){const H=C.holes.map((h,i)=>({h:i,par:h.par,len:h.len})),p3=H.filter(x=>x.par===3).sort((a,b)=>b.len-a.len||a.h-b.h).slice(0,2),p5=H.filter(x=>x.par===5),ld=p5.length>3?p5.filter((_,i)=>i%2===r%2):p5;
   return [...p3.map(x=>({r,h:x.h,k:'ctp'})),...ld.slice(0,2).map(x=>({r,h:x.h,k:'ld'}))].sort((a,b)=>a.h-b.h);}
 // what a tee shot is worth in a contest: feet from the hole, or yards off the tee; null if it doesn't count
@@ -678,4 +701,4 @@ function cupScore(cup,card,ci){
   return{T,m1,m2,order};
 }
 
-export { lieAt, dist, R, mulberry32, gaussR, gauss, hash, clamp, avg, sum, pick, HOLES, PTS, PAYF, SLOTS, UMB, SUB, SUBW, SUBN, KEYS, um, ovr, TOURS, isCol, UP, DOWN, CLASS, WEEKS, calendar, NAMES, CN, CONFS, COLLEGES, confOf, pool, COURSES, MAJOR_AT, makeEvent, beginRound, simHole, endRound, finishEvent, pairsOn, courseOf, holesIn, pairUp, suddenDeath, initState, playHole, setLand, setShaped, afterHole, windOf, rollProspect, starters, ratingFor, winProbs, oddsLabel, FIELD, CUT, CUP_N, CUP3, CUP4, cupPick, cupDraw1, cupDraw2, cupPairs, cupSides, cupPick2, cupSeed, cupRun, cbSides, cbPairs, CB_PTS, cupMatch, cupScore, cupLeg, cupTable, cupPrev, conHoles, conShot };
+export { lieAt, dist, R, mulberry32, gaussR, gauss, hash, clamp, avg, sum, pick, HOLES, PTS, PAYF, SLOTS, UMB, SUB, SUBW, SUBN, KEYS, um, ovr, TOURS, isCol, UP, DOWN, CLASS, WEEKS, calendar, NAMES, CN, CONFS, COLLEGES, confOf, pool, COURSES, MAJOR_AT, makeEvent, beginRound, simHole, endRound, finishEvent, pairsOn, courseOf, holesIn, pairUp, suddenDeath, initState, playHole, setLand, setShaped, afterHole, windOf, rollProspect, starters, ratingFor, winProbs, oddsLabel, FIELD, CUT, CUP_N, CUP3, CUP4, cupPick, cupDraw1, cupDraw2, cupPairs, cupSides, cupPick2, cupSeed, cupRun, cbSides, cbPairs, CB_PTS, cupMatch, cupScore, cupLeg, cupTable, cupPrev, conHoles, conShot, LMS, LMS_N, LMS_CI, LMS_PAY, lmsKnock, lmsProbs };

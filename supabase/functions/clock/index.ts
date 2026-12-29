@@ -230,9 +230,12 @@ export const duOk = (lv: string, k: string) => (lv === 'jr' ? k === 'da' : lv ==
 const duFee = (s: any, k: string) => Number(s['du_fee_' + k.slice(1)] ?? { a: 5000, b: 25000, c: 150000 }[k.slice(1)]);
 const feeShort = (fee: number) => (fee >= 1000 && fee % 1000 === 0 ? fmt$(fee).replace(/,000$/, 'K') : fmt$(fee));
 // The daily special (Dec 20 2026): the 'da:'/'db:'/'dc:' events are one format a day, New York time, on a fixed weekly schedule.
-// Sunday Shootout, Monday Double Up, Tuesday Triple Up, Wednesday Winner Take All, Thursday Par 3 Challenge,
+// Sunday Shootout, Monday Double Up, Tuesday Last Man Standing (Triple Up until Dec 29 2026), Wednesday Winner Take All, Thursday Par 3 Challenge,
 // Friday Double Up, Saturday Skins. Winner Take All and Skins have 20-golfer fields and a fifth of the usual buy-in.
-export const DAILY_FMT = ['Shootout', 'Double Up', 'Triple Up', 'Winner Take All', 'Par 3 Challenge', 'Double Up', 'Skins'];
+export const DAILY_FMT = ['Shootout', 'Double Up', E.LMS, 'Winner Take All', 'Par 3 Challenge', 'Double Up', 'Skins'];
+const ALL_FMT = [...DAILY_FMT, 'Triple Up'];
+// formats with Double Up's three buy-ins instead of one per level
+const TIERED = (t: string) => t === 'Double Up' || t === E.LMS;
 const SMALL_FMT = (t: string) => t === 'Winner Take All' || t === 'Skins';
 const PAR3_CI = 4;
 const fmtOn = (at: string | Date) => DAILY_FMT[new Date(etDate(new Date(at)) + 'T12:00:00Z').getUTCDay()];
@@ -241,7 +244,8 @@ const DX_FEE: Record<string, number> = { jr: 1000, col: 2000, p3: 3000, p2: 5000
 const dxFee = (s: any, lv: string) => Number(s['dx_fee_' + lv] ?? DX_FEE[lv] ?? 5000);
 // flatter prize splits than the tour's, so a special never pays like a night's tour event
 const DX_SH: Record<number, number[]> = { 10: [20, 15, 12, 10, 9, 8, 7, 7, 6, 6], 15: [17, 12.5, 10, 8.5, 7.5, 6.5, 6, 5.5, 5, 4.5, 4, 3.5, 3.5, 3, 3] };
-const dxField = (t: string) => (SMALL_FMT(t) ? 20 : E.FIELD);
+const ordN = (n: number) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+const dxField = (t: string) => (t === E.LMS ? E.LMS_N : SMALL_FMT(t) ? 20 : E.FIELD);
 const duName = (fee: number, t = 'Double Up') => `${t} ${feeShort(fee)}`;
 const isQ = (tour: string) => String(tour).startsWith('qf') || isD(tour);
 const qLevel = (tour: string) => String(tour).split(':')[1] || '';
@@ -264,15 +268,17 @@ async function scheduleDouble(s: any, done: string[]) {
   if (!s.du_on) return;
   const step = s.qf_every_min * 60e3, first = Math.ceil((Date.now() + (s.deadline_min + 1) * 60e3) / step) * step;
   const want = [0, 1, 2].map((k) => new Date(first + k * step).toISOString());
-  const { data: have } = await sb.from('events').select('tour,starts_at').or('tour.like.da:*,tour.like.db:*,tour.like.dc:*').gte('starts_at', want[0]);
+  const { data: have } = await sb.from('events').select('tour,starts_at,type').or('tour.like.da:*,tour.like.db:*,tour.like.dc:*').gte('starts_at', want[0]);
   const got = new Set((have || []).map((e: any) => e.tour + '|' + new Date(e.starts_at).toISOString()));
   const { data: w } = await sb.from('world').select('season').maybeSingle();
-  // Double Up days keep their three buy-ins ('da:'/'db:'/'dc:'); every other format has one buy-in per level ('da:' only)
-  const rows = want.flatMap((at) => QT.flatMap((lv) => (fmtOn(at) === 'Double Up' ? DU.filter((k) => duOk(lv, k)) : ['da']).map((k) => ({ lv, at, k })))).filter(({ lv, at, k }) => !got.has(k + ':' + lv + '|' + at)).map(({ lv, at, k }) => {
-    const t = fmtOn(at), fee = t === 'Double Up' ? duFee(s, k) : dxFee(s, lv);
+  // a round already on the calendar in another format (the day a format changes) keeps it, and gets no second special beside it
+  const other = new Set((have || []).filter((e: any) => e.type !== fmtOn(e.starts_at)).map((e: any) => qLevel(e.tour) + '|' + new Date(e.starts_at).toISOString()));
+  // Double Up and Last Man Standing have three buy-ins ('da:'/'db:'/'dc:'); every other format has one buy-in per level ('da:' only)
+  const rows = want.flatMap((at) => QT.flatMap((lv) => (TIERED(fmtOn(at)) ? DU.filter((k) => duOk(lv, k)) : ['da']).map((k) => ({ lv, at, k })))).filter(({ lv, at, k }) => !got.has(k + ':' + lv + '|' + at) && !other.has(lv + '|' + at)).map(({ lv, at, k }) => {
+    const t = fmtOn(at), fee = TIERED(t) ? duFee(s, k) : dxFee(s, lv);
     return {
-      tour: k + ':' + lv, season: w?.season || 1, week: 0, name: duName(fee, t), ci: t === 'Par 3 Challenge' ? PAR3_CI : Math.floor(Math.random() * BASE_COURSES), type: t,
-      purse: 0, fee, pm: 0, starts_at: at, round_min: s.round_min, rounds: 2,
+      tour: k + ':' + lv, season: w?.season || 1, week: 0, name: duName(fee, t), ci: t === 'Par 3 Challenge' ? PAR3_CI : t === E.LMS ? E.LMS_CI : Math.floor(Math.random() * BASE_COURSES), type: t,
+      purse: 0, fee, pm: 0, starts_at: at, round_min: s.round_min, rounds: t === E.LMS ? 1 : 2,
     };
   });
   if (rows.length) { await sb.from('events').upsert(rows, { onConflict: 'tour,starts_at', ignoreDuplicates: true }); done.push(`scheduled ${rows.length} daily specials`); }
@@ -293,7 +299,7 @@ async function lockQuick(ev: any, s: any, done: string[]) {
     const { data: gs } = await sb.from('golfers').select('id,sk,eq,conf,fatigue').in('id', fl.slice(i, i + 60).map((f) => f.id));
     for (const g of gs || []) rs.set(g.id, E.ratingFor(g, ev.ci));
   }
-  const probs = E.winProbs(fl.map((f) => ({ r: rs.get(f.id) ?? 60, cur: 0, H: 36 })), 4000);
+  const rl = fl.map((f) => ({ r: rs.get(f.id) ?? 60, cur: 0, H: 36 })), probs = ev.type === E.LMS ? E.lmsProbs(rl, 0, 18, 1500, 9).win : E.winProbs(rl, 4000);
   const { error } = await sb.from('event_players').insert(fl.map((f, i) => ({ event_id: ev.id, golfer_id: f.id, managed: f.managed, slot0: Math.floor(Math.random() * 3), odds0: probs[i] })));
   if (error) throw new Error('quick field: ' + error.message);
   const purse = isD(ev.tour) ? dxPot(ev.type, ev.fee, fl.length) : qfBase(s, qLevel(ev.tour)) + s.qf_add * ids.length;
@@ -760,6 +766,7 @@ async function simRound(ev: any) {
   });
   // the Shootout's closest to the pin and longest drive: the best five on each hole, and every manager's golfer who has a mark there
   const con: any[] | null = ev.type === 'Shootout' ? E.conHoles(eng.course, r).map((c: any) => ({ ...c, L: [] })) : null;
+  const lms: any[] | null = ev.type === E.LMS && isD(ev.tour) ? [] : null; // Last Man Standing: who went on each hole
   for (let h = 0; h < eng.course.holes.length; h++) {
     eng.hole = h;
     const cs = (con || []).filter((c: any) => c.h === h);
@@ -772,6 +779,7 @@ async function simRound(ev: any) {
         if (quick) { const rr = (o.r ??= []); (rr[r] ??= { g: [], d: [], u: [] }); rr[r].g.push(x.gir); rr[r].d.push(x.drive); (rr[r].u ??= []).push(x.ud); } }
       if (keep.has(p.g.id)) shots.push(row(p, res, r, h));
     }
+    if (lms) lms.push(...E.lmsKnock(eng, out));
   }
   eng.hole = eng.course.holes.length;
   E.endRound(eng);
@@ -803,7 +811,7 @@ async function simRound(ev: any) {
   for (let i = 0; i < shots.length; i += 500) await sb.from('event_shots').upsert(shots.slice(i, i + 500));
   const { error } = await sb.from('event_players').upsert(rows);
   if (error) throw new Error('round save: ' + error.message);
-  await sb.from('events').update({ sim_claim: null, rounds_done: r + 1, cut_line: (ev.type === 'Shootout' ? r === 0 : r === 1) ? eng.cutLine : ev.cut_line, meta: { ...ev.meta, ...(playoff ? { playoff } : {}), ...(con ? { con: [...(ev.meta?.con || []).filter((c: any) => c.r < r), ...con] } : {}), ...(isW(ev.tour) && !b2 && r === 0 ? { cup: cupNext(ev.meta.cup, eng.players, card, ev.ci) } : {}), wind: [...(ev.meta?.wind || []), eng.wind] } }).eq('id', ev.id);
+  await sb.from('events').update({ sim_claim: null, rounds_done: r + 1, cut_line: (ev.type === 'Shootout' ? r === 0 : r === 1) ? eng.cutLine : ev.cut_line, meta: { ...ev.meta, ...(playoff ? { playoff } : {}), ...(lms ? { lms } : {}), ...(con ? { con: [...(ev.meta?.con || []).filter((c: any) => c.r < r), ...con] } : {}), ...(isW(ev.tour) && !b2 && r === 0 ? { cup: cupNext(ev.meta.cup, eng.players, card, ev.ci) } : {}), wind: [...(ev.meta?.wind || []), eng.wind] } }).eq('id', ev.id);
 }
 async function finalizeDue(s: any, done: string[], most = 2) {
   // a light look first (a bracket's meta is big); the full row only for the ones that are due
@@ -933,6 +941,7 @@ async function finalizeQuick(ev: any, s: any, done: string[]) {
 
 // The daily specials' prize money. The house keeps about a tenth: on average a golfer gets back about what he pays.
 //  Double Up: top `du_places` (and ties) get 2x the entry. Triple Up: the top third (and ties) get 3x.
+//  Last Man Standing (19 golfers): the last nine are paid, from 7x the entry for the winner down to 1x for ninth (LMS_PAY in core.js), 25x in all.
 //  Winner Take All (20 golfers): the winner takes 18x the entry. Skins (20 golfers): 27x the entry (half as much again
 //  as the entries less the house's tenth) over 39 skins, the last three holes counting two each; win any skin and the entry comes back too.
 //  Par 3 Challenge: 40% of the field's entries paid to the top 15, plus an ace jackpot of 10x the entry for every hole in one.
@@ -940,7 +949,7 @@ async function finalizeQuick(ev: any, s: any, done: string[]) {
 // Only managers' golfers are paid; money a regular "wins" stays with the house.
 function dxPot(t: string, fee: number, field: number) {
   const r = (v: number) => Math.round(v / 100) * 100;
-  return t === 'Skins' ? r(27 * fee) : t === 'Winner Take All' ? r(18 * fee) : t === 'Par 3 Challenge' ? r(0.4 * field * fee) : t === 'Shootout' ? r(0.3 * field * fee) : 0;
+  return t === E.LMS ? r(E.sum(E.LMS_PAY) * fee) : t === 'Skins' ? r(27 * fee) : t === 'Winner Take All' ? r(18 * fee) : t === 'Par 3 Challenge' ? r(0.4 * field * fee) : t === 'Shootout' ? r(0.3 * field * fee) : 0;
 }
 const dxPaid = (t: string) => (t === 'Par 3 Challenge' ? 15 : t === 'Shootout' ? 10 : 0);
 const XLINE = (t: string, s: any, n: number) => (t === 'Triple Up' ? Math.round(n / 3) : s.du_places || 60);
@@ -963,7 +972,7 @@ export function skinsOf(players: { id: string; scores: number[][] }[], pot: numb
 async function finalizeDouble(ev: any, s: any, done: string[]) {
   const { data: claimed } = await sb.from('events').update({ status: 'final' }).eq('id', ev.id).eq('status', 'locked').select('id');
   if (!claimed?.length) return;
-  const t = ev.type === 'Double Up' || !DAILY_FMT.includes(ev.type) ? 'Double Up' : ev.type;
+  const t = ev.type === 'Double Up' || !ALL_FMT.includes(ev.type) ? 'Double Up' : ev.type;
   const F = await loadField(ev), last = (ev.rounds || 2) - 1, line = XLINE(t, s, F.length), paidN = dxPaid(t);
   const shares = paidN ? DX_SH[paidN] : [], tot = shares.reduce((a: number, b: number) => a + b, 0) || 1;
   const eng: any = { ci: ev.ci, course: E.COURSES[ev.ci], round: last, last, noCut: true, hole: 0, wind: (ev.meta?.wind || []).at(-1) || { mph: 8, dir: 0 },
@@ -973,7 +982,11 @@ async function finalizeDouble(ev: any, s: any, done: string[]) {
     p.st = E.initState(g, p.slot, (ep.mood || 0) * 0.3, ep.week_form);
     return p;
   });
-  E.finishEvent(eng);
+  if (t === E.LMS) { // the order they went out, last man first
+    const L = ev.meta?.lms || [], gone = new Map(L.map((x: any, i: number) => [x.id, F.length - i]));
+    eng.order = eng.players.slice().sort((a: any, b: any) => ((gone.get(a.g.id) as number) || 1) - ((gone.get(b.g.id) as number) || 1));
+    eng.order.forEach((p: any, i: number) => { p.out = L.find((x: any) => x.id === p.g.id); p.posN = i + 1; p.pos = String(i + 1); p.won = !i; });
+  } else E.finishEvent(eng);
   const { data: ents } = await sb.from('entries').select('golfer_id,fee').eq('event_id', ev.id).eq('status', 'in');
   const feeOf = new Map((ents || []).map((e: any) => [e.golfer_id, Number(e.fee) || 0]));
   const lineScore = eng.order[Math.min(line, eng.order.length) - 1]?.evPar;
@@ -993,6 +1006,7 @@ async function finalizeDouble(ev: any, s: any, done: string[]) {
     p.con = p.managed ? CON.filter((c: any) => c.L[0][0] === p.g.id).map(({ r, h, k }: any) => ({ r, h, k })) : []; p.conv = p.con.length * conBonus(s, ev.tour);
     p.in = false; p.pay = 0;
     if (t === 'Double Up' || t === 'Triple Up') { p.in = !p.cut && p.evPar <= lineScore; p.pay = p.in ? (t === 'Triple Up' ? 3 : 2) * fee : 0; }
+    else if (t === E.LMS) { p.pay = Math.round((E.LMS_PAY[p.posN - 1] || 0) * fee); p.in = p.pay > 0; }
     else if (t === 'Winner Take All') { p.in = !!p.won; p.pay = p.won ? pot : 0; }
     else if (t === 'Skins') { const mine = SK.skins.filter((k: any) => k.id === p.g.id); p.skins = mine.reduce((a: number, k: any) => a + k.n, 0); p.in = p.skins > 0; p.pay = mine.reduce((a: number, k: any) => a + k.v, 0); if (p.in && skNew(pot, ev.fee)) p.back = fee; }
     else { p.pay = Math.round((p.payf || 0) * pot); p.in = p.pay > 0; if (t === 'Shootout' && !p.cut) { p.back = fee; } }
@@ -1001,7 +1015,7 @@ async function finalizeDouble(ev: any, s: any, done: string[]) {
     // holes in one: the Par 3 Challenge's jackpot, or the usual bonus
     p.bon = p.managed && p.x.aces ? (t === 'Par 3 Challenge' ? jackpot : s.ace_bonus) * p.x.aces : 0;
   }
-  await sb.from('event_players').upsert(eng.players.map((p: any) => ({ event_id: ev.id, golfer_id: p.g.id, pos: p.pos, pos_n: p.posN, pts: 0, pay: p.pay + p.back + p.bon + p.conv, won: !!p.won,
+  await sb.from('event_players').upsert(eng.players.map((p: any) => ({ event_id: ev.id, golfer_id: p.g.id, pos: p.pos, pos_n: p.posN, ...(t === E.LMS ? { cut: false } : {}), pts: 0, pay: p.pay + p.back + p.bon + p.conv, won: !!p.won,
     extra: { ...p.x, prize: p.pay, back: p.back || 0, bonus: p.bon, ...(p.con.length ? { con: p.con, conv: p.conv } : {}), doubled: !!(p.managed && p.in && (t === 'Double Up' || t === 'Triple Up')), skins: p.skins || 0, why: p.bon ? [p.x.aces > 1 ? `${p.x.aces} holes in one` : 'a hole in one'] : [] } })));
   const nIn = eng.players.filter((p: any) => p.in).length;
   await sb.from('events').update({ meta: { ...ev.meta, du: { line: lineScore, n: nIn, fmt: t, pot }, ...(SK ? { skins: SK.skins } : {}), bonus: { aces: eng.players.filter((p: any) => p.managed && p.x.aces).map((p: any) => p.g.id) } } }).eq('id', ev.id);
@@ -1019,6 +1033,7 @@ async function finalizeDouble(ev: any, s: any, done: string[]) {
     const lost = `the ${fmt$(fee)} entry is gone.`;
     const msg = t === 'Double Up' || t === 'Triple Up'
       ? (p.in ? `${g.name} finished ${p.pos} in the ${ev.name} and ${t === 'Triple Up' ? 'tripled' : 'doubled'} up: ${fmt$(p.pay)}.` : `${g.name} finished ${p.pos} in the ${ev.name}, outside the top ${line}: ${lost}`)
+      : t === E.LMS ? (p.won ? `${g.name} is the Last Man Standing! He won the ${ev.name}: ${fmt$(p.pay)}!` : `${g.name} went out on hole ${(p.out?.h ?? 0) + 1} of the ${ev.name}, ${ordN(p.posN)} of ${F.length}${p.pay > fee ? `: ${fmt$(p.pay)}` : p.pay ? ', and gets his entry back' : `: ${lost}`}${p.pay ? '.' : ''}`)
       : t === 'Winner Take All' ? (p.won ? `${g.name} won the ${ev.name} and takes the lot: ${fmt$(p.pay)}!` : `${g.name} finished ${p.pos} in the ${ev.name}. Only the winner gets paid: ${lost}`)
       : t === 'Skins' ? (p.skins ? `${g.name} won ${p.skins} skin${p.skins === 1 ? '' : 's'} in the ${ev.name}: ${fmt$(p.pay)}${p.back ? `, plus his ${fmt$(p.back)} entry back` : ''}.` : `${g.name} didn't win a skin in the ${ev.name}: ${lost}`)
       : t === 'Shootout' ? (p.cut ? `${g.name} was cut after the first round of the ${ev.name}: ${lost}` : `${g.name} survived the cut in the ${ev.name} (entry back) and finished ${p.pos}${p.pay ? `, winning ${fmt$(p.pay)}` : ''}.`)
