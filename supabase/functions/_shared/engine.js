@@ -183,6 +183,7 @@ function lieShaped(h,p){const S=shapesOf(h),dg=dist(p,h.green);
   if(dg<=h.gr*1.3+4){const d=inShape(S.g,p[0]-h.green[0],p[1]-h.green[1],h.gr);if(d>=0)return'green';if(d>=-3)return'fringe';}
   const pr=project(h,p);
   if(pr.s<10&&pr.d<6)return'tee';
+  if(h.isl&&dg<=h.isl)return'fringe'; // the shaved bank
   if(pr.s>=h.fs0&&pr.s<=h.fs1&&pr.d<=fwHalf(h,pr.s))return'fairway';
   if(pr.d>h.tree&&dg>h.tree)return h.wild||h.nt?'fescue':'trees';
   return'rough';
@@ -341,6 +342,21 @@ function clubName(g,L,lie){
   for(const[t,n]of[[.74,'4-iron'],[.7,'5-iron'],[.66,'6-iron'],[.61,'7-iron'],[.56,'8-iron'],[.51,'9-iron'],[.45,'Pitching wedge'],[.38,'Gap wedge']])if(f>t)return n;
   return'Wedge';
 }
+/* The bank round an island green (online) is shaved: a ball that stops on it runs down into the water, all but once in ISL_LUCK. The bunker catches whatever runs into it.
+   `run` is runOut's roll, if it had one; gives the same kind of thing with the roll carried on. */
+const ISL_LUCK=20;
+function islandRoll(h,from,land,run){
+  if(!h.isl||!SHAPED||lieAt(h,land)!=='fringe'||R()*ISL_LUCK<1)return null;
+  const r1=v=>Math.round(v*10)/10,g=h.green,L=dist(from,land)||1,u=[(land[0]-from[0])/L,(land[1]-from[1])/L],a=dist(land,g)||1,o=[(land[0]-g[0])/a,(land[1]-g[1])/a];
+  let q=[o[0]+u[0]*.35,o[1]+u[1]*.35];const m=Math.hypot(q[0],q[1])||1;q=[q[0]/m,q[1]/m];if(q[0]*o[0]+q[1]*o[1]<.5)q=o; // down the bank, still leaning the way it was going
+  let rl=run&&run.rl?run.rl.slice():null,rt=run&&run.rl?run.rt:0;
+  if(!rl){let b=Math.min(5,L*.2);while(b>.3&&lieAt(h,[land[0]-u[0]*b,land[1]-u[1]*b])==='water')b*=.6;rl=[];for(let i=0;i<=4;i++){const f=1-Math.pow(1-i/4,1.6);rl.push([r1(land[0]-u[0]*b*(1-f)),r1(land[1]-u[1]*b*(1-f))]);}rt=1.2;}
+  const dt=rt/(rl.length-1);let p=land,d=0,t=0,wet=null,sank=0;
+  for(let i=0;i<80;i++){t+=.05;const s=.7*t+.8*t*t;d=s;p=[land[0]+q[0]*d,land[1]+q[1]*d];const l=lieAt(h,p);if(l==='sand')break;if(l==='water'){if(!wet){wet=1;sank=d+1.3;}if(d>=sank)break;}}
+  const T=t,n=Math.max(2,Math.round(T/dt));for(let i=1;i<=n;i++){const x=i/n*T,s=Math.min(d,.7*x+.8*x*x);rl.push([r1(land[0]+q[0]*s),r1(land[1]+q[1]*s)]);}
+  p=rl[rl.length-1];if(!wet)return {p,rl,rt:r1(rt+n*dt),say:'',wet:null};
+  const k=Math.min(a,h.isl-1.5);return {p,rl,rt:r1(rt+n*dt),say:'',wet:[g[0]+o[0]*k,g[1]+o[1]*k]}; // he drops back up on the bank
+}
 function fullText(g,h,from,lieFrom,to,lieTo,mis,L,rolled){
   const club=clubName(g,L,lieFrom),d0=Math.round(dist(from,h.pin)),carry=Math.round(dist(from,to));
   const pre=lieFrom==='tee'&&h.par>3?`${club} off the tee, ${carry} yards.`:lieFrom==='trees'?`Punches out from the trees.`:`${club} from ${d0} yards.`;
@@ -348,7 +364,7 @@ function fullText(g,h,from,lieFrom,to,lieTo,mis,L,rolled){
   switch(lieTo){
     case'green':post=ft<=6?`Stuffs it to ${ft} feet.`:ft<=22?`On the green, ${ft} feet away.`:`Finds the green, ${ft} feet out.`;break;
     case'fairway':post=mis==='chunk'?'Catches it heavy but stays in the fairway.':pick(['Finds the fairway.','Splits the fairway.','In the short grass.']);break;
-    case'fringe':post='Just on the fringe.';break;
+    case'fringe':post=h.isl&&SHAPED?pick(['Clings to the bank. How did that stay up?','Stops on the bank, inches from the water. Lucky!']):'Just on the fringe.';break;
     case'rough':post=mis==='chunk'?'Catches it heavy. Short, in the rough.':pick(['Drifts into the rough.','Settles in the rough.']);break;
     case'sand':post=dist(to,h.green)<h.gr+18?'Finds the greenside bunker.':'Catches the fairway bunker.';break;
     case'trees':post=mis==='wild'?'Sprays it deep into the trees.':'Runs into the trees.';break;
@@ -466,12 +482,12 @@ function stroke(g,st,e,h,B,ctx){
     if(d<=45&&lie!=='tee'){
       const c=chip(g,e,pos,h,lie);n++;kind='chip';
       if(c.holed){shots.push({k:'chip',from:pos,to:h.pin,holed:true,q:[0,0,99,''],text:lie==='sand'?'Holes the bunker shot!':'Chips in!'});holeOut=true;return ret(h.pin,'green',true);}
-      land=c.p;sq=c.mis?[0,-.8,20,'f']:c.q;const nl=lieAt(h,land),ft=Math.round(dist(land,h.pin)*3);
-      text=c.mis?'Chunks it. Still short.':nl==='green'?(lie==='sand'?`Splashes out to ${ft} feet.`:d>20?`Pitches to ${ft} feet.`:`Chips to ${ft} feet.`):nl==='water'?'Skulls it into the water.':nl==='ob'?'Skulls it over the green and out of bounds.':`Chip runs through into the ${nl==='sand'?'bunker':nl==='fescue'?'long grass':nl}.`;
+      land=c.p;run=islandRoll(h,pos,land,null);if(run)land=run.p;sq=c.mis?[0,-.8,20,'f']:c.q;const nl=lieAt(h,land),ft=Math.round(dist(land,h.pin)*3);
+      text=c.mis?'Chunks it. Still short.':nl==='green'?(lie==='sand'?`Splashes out to ${ft} feet.`:d>20?`Pitches to ${ft} feet.`:`Chips to ${ft} feet.`):nl==='water'?run&&run.wet?'Runs off the green, down the bank and into the water.':'Skulls it into the water.':nl==='ob'?'Skulls it over the green and out of bounds.':`Chip runs through into the ${nl==='sand'?'bunker':nl==='fescue'?'long grass':nl}.`;
     }else{
       const t=chooseTarget(g,e,h,pos,lie,w,st,ctx),sw=swing(g,e,pos,t,lie,w);n++;kind='full';land=sw.p;
       if(dist(land,h.pin)<.35){shots.push({k:'full',from:pos,to:h.pin,holed:true,q:sw.q,text:`${clubName(g,sw.L,lie)} from ${Math.round(d)} yards. It's in the hole!`});holeOut=true;return ret(h.pin,'green',true);}
-      run=runOut(h,pos,land,clubName(g,sw.L,lie),lie);if(run)land=run.p;
+      run=runOut(h,pos,land,clubName(g,sw.L,lie),lie);if(run)land=run.p;{const b=islandRoll(h,pos,land,run);if(b){run=b;land=b.p;}}
       sq=sw.q;text=fullText(g,h,pos,lie,land,lieAt(h,land),sw.mis,sw.L,run&&run.wet)+(run&&run.say?' '+run.say:'');
     }
     let nl=lieAt(h,land);

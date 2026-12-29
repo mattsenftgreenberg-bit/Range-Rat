@@ -1274,7 +1274,7 @@ function drawCourse(c,W,H,h,X,Y,Sc){const MAP=mapOf(h);
     if(O.length){if(c3Look(h).cliff){ed(11,'#7d6c55');ed(5.5,'#d9c79c');ed(2,'#f3f8f8');}else ed(3,'rgba(10,40,70,.6)');ed(0,0,MAP.water);}}
   h.water.forEach((w,i)=>{if(w.sea)return;blobPath(c,X,Y,Sc,w.x,w.y,Math.sqrt(w.rx*w.ry),h,20+i,wAmp(w),w.rx/w.ry,-w.rot);c.fillStyle=MAP.water;c.fill();c.lineWidth=Math.max(1.5,1.6*Sc);c.strokeStyle='rgba(10,40,70,.45)';c.stroke();
     c.save();c.clip();c.fillStyle='rgba(255,255,255,.12)';c.beginPath();c.ellipse(X(w.x-w.rx*.25),Y(w.y+w.ry*.3),w.rx*.5*Sc,w.ry*.18*Sc,w.rot,0,6.3);c.fill();c.restore();});
-  if(h.isl){c.fillStyle=MAP.rough;c.beginPath();c.arc(X(h.green[0]),Y(h.green[1]),h.isl*Sc,0,6.3);c.fill();c.lineWidth=Math.max(1.5,1.2*Sc);c.strokeStyle='#8a6a42';c.stroke();}
+  if(h.isl){c.fillStyle=MAP.fair;c.beginPath();c.arc(X(h.green[0]),Y(h.green[1]),h.isl*Sc,0,6.3);c.fill();c.lineWidth=Math.max(1.5,1.2*Sc);c.strokeStyle='#8a6a42';c.stroke();}
   mapBridge(c,X,Y,Sc,h);
   if(h.ob){const box=(o,fi,st,lw,k=0)=>{const P=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[o.x+o.d[1]*(o.hw-k)*a+o.d[0]*(o.hl-k)*b,o.y-o.d[0]*(o.hw-k)*a+o.d[1]*(o.hl-k)*b]);path(P);c.closePath();if(fi){c.fillStyle=fi;c.fill();}if(st){c.lineWidth=lw*Sc;c.strokeStyle=st;c.stroke();}};
     h.ob.forEach(o=>box(o,'#7d7a6c'));h.ob.forEach(o=>box(o,null,'rgba(255,255,255,.55)',1));h.ob.forEach(o=>box(o,'#7d7a6c',null,0,.9));if(h.over){box(h.over,'#3f5a4a','#26382e',1.5);const q=h.ob[1];box({...q,x:q.x+q.d[1]*6,y:q.y-q.d[0]*6,hw:9,hl:50},'#cfc3a8','#8a8068',1.2);}}
@@ -2181,6 +2181,7 @@ function c3Ground(h,G){const LK=c3Look(h),T3=C3.T3,tex=C3.tex,ud=G.userData,b=h.
         if(sdS>-1&&sdS<46){const q=c3Noise(x/8.5,z/8.5,4096,sd+67),st=c3Smooth(.7,.86,q)*(bw>6?c3Smooth(9,17,sdS):1)*(1-c3Smooth(30,46,sdS))*c3Smooth(2,14,Math.min(i,j,g.w-1-i,g.h-1-j));v=Math.max(v,C3WL-1.4+st*(2.6+r2*2.8));}
         y=v;if(w>0)B[k*4]=-100-Math.max(-24,Math.min(70,sdS));}}
     else if(w>-3)y=y*(1-c3Smooth(-3,0,w))+C3WL*c3Smooth(-2.4,0,w)-1.5*c3Smooth(0,5,w);
+    if(h.isl&&dG<h.isl+1)A[k*4]=Math.max(A[k*4],(h.isl+.6-dG)*C3K); // the bank round an island green is mown short (looks only: after the height is worked out)
     H[k]=y;}
   for(let j=0;j<g.h;j++)for(let i=0;i<g.w;i++){const k=j*g.w+i,l=H[j*g.w+Math.max(0,i-1)],r=H[j*g.w+Math.min(g.w-1,i+1)],u=H[Math.max(0,j-1)*g.w+i],d=H[Math.min(g.h-1,j+1)*g.w+i];B[k*4+1]=H[k];B[k*4+2]=(l-r)*.5;B[k*4+3]=(u-d)*.5;}
   {let q=0,m=0;for(let i=0;i<g.w;i+=6)for(const k of [i,(g.h-1)*g.w+i])if(H[k]>C3WL+.4){q+=H[k];m++;}for(let j=0;j<g.h;j+=6)for(const k of [j*g.w,j*g.w+g.w-1])if(H[k]>C3WL+.4){q+=H[k];m++;}ud.far=m?q/m-2.5:0;}
