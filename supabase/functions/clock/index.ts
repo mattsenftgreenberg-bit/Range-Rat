@@ -1635,13 +1635,13 @@ async function rivalTraining(s: any, done: string[]) {
   done.push(`rival training: ${sessions} sessions for ${n} golfers`);
 }
 
-// ---------- rival rosters buy clubs ----------
-// Once a day each rival roster upgrades a few of its golfers' clubs, by style: big spenders and win-now rosters
+// ---------- rival rosters buy clubs and caddies ----------
+// Once a day each rival roster upgrades a few of its golfers' clubs and caddies, whichever he has least of, by style: big spenders and win-now rosters
 // kit out their top-tour pros (and are the ones who go to prototypes), youth developers their young golfers,
 // bargain hunters hardly at all. Clubs stay with a golfer when he's sold, whoever buys him.
-// upgrades per roster per day (raised Dec 20 2026: computer rosters were far behind managers on clubs)
-const GEAR_BUDGET: Record<string, number> = { spender: 14, winnow: 12, youth: 10, steady: 8, shrewd: 8, impulsive: 8, bargain: 4 };
-async function rivalGear(done: string[], mult = 1) {
+// upgrades per roster per day (raised Dec 20 2026: computer rosters were far behind managers on clubs; by a third Dec 31 2026, when caddies were added)
+const GEAR_BUDGET: Record<string, number> = { spender: 19, winnow: 16, youth: 13, steady: 11, shrewd: 11, impulsive: 11, bargain: 5 };
+export async function rivalGear(done: string[], mult = 1) {
   const all: any[] = [];
   for (let from = 0; ; from += 1000) {
     const { data } = await sb.from('golfers').select('id,stable,tour,yr,sk,eq').is('manager_id', null).eq('retired', false).in('stable', RIVALS).range(from, from + 999);
@@ -1653,10 +1653,10 @@ async function rivalGear(done: string[], mult = 1) {
   for (const rival of RIVALS) {
     const st = styleOf(rival), mine = all.filter((g) => g.stable === rival);
     const pick = mine.map((g) => ({ g, p: styleLikes(st, g) + tourW(g.tour) + E.ovr(g.sk) / 100 + Math.random() * 0.6 })).sort((a, b) => b.p - a.p);
-    let left = Math.round((GEAR_BUDGET[st.k] ?? 8) * mult);
+    let left = Math.round((GEAR_BUDGET[st.k] ?? 11) * mult);
     for (const { g } of pick) {
       if (left <= 0) break;
-      const eq = { ...(g.eq || {}) }, u = 'sml'.split('').sort((a, b) => (eq[a] || 0) - (eq[b] || 0))[0], lvl = eq[u] || 0;
+      const eq = { ...(g.eq || {}) }, u = shuffle('smlx'.split('')).sort((a: string, b: string) => (eq[a] || 0) - (eq[b] || 0))[0], lvl = eq[u] || 0;
       if (lvl >= 3) continue;
       // the dearer the upgrade, the choosier they are: tour-level clubs for most, prototypes for pros on the top two tours
       // (any roster but the bargain hunters), and juniors only from rosters that develop youth or spend big
@@ -1669,7 +1669,7 @@ async function rivalGear(done: string[], mult = 1) {
     }
   }
   for (let i = 0; i < ups.length; i += 25) await Promise.all(ups.slice(i, i + 25).map((x) => sb.from('golfers').update({ eq: x.eq }).eq('id', x.id)));
-  if (n) done.push(`rival clubs: ${n} upgrades`);
+  if (n) done.push(`rival clubs and caddies: ${n} upgrades`);
 }
 
 // ---------- the daily refresh ----------
