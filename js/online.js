@@ -618,7 +618,9 @@ function c3Con(h,gy){const c3=C3;if(c3.con){c3.scene.remove(c3.con);c3.con.geome
     for(const s of [-.5,.5]){const x=v.x+d.x*w*s,z=v.z+d.z*w*s;V.push(x,c3H(c3.cur.userData,x,z)+(ring?.012:.05),z);}if(last>=0)I.push(last,last+1,n,n,last+1,n+1);last=n;}
   const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(V,3));g.setIndex(I);c3.conM??=new T3.MeshBasicMaterial({color:new T3.Color('#ffd23f').convertSRGBToLinear(),transparent:true,opacity:.85,side:T3.DoubleSide,depthWrite:false,toneMapped:false,fog:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
   c3.con=new T3.Mesh(g,c3.conM);c3.con.renderOrder=2;c3.scene.add(c3.con);}
-function boxHTML0(b,e){if(isW(e))return cupHTML(b,e);if(teamEv(b))return colBoardHTML(b,e);const t=isD(e)?dxFmt(e):'';return (isQF(e)&&e.status!=='final'?qfLiveHTML(b,e):'')+(t==='Skins'?skinsHTML(b,e):t===LMS?lmsHTML(b,e):'')+conHTML(b,e)+(!isQF(e)?aceWatchHTML(tourAces(b),t==='Par 3 Challenge'?10*e.fee:e.test?0:S().ace_bonus,t==='Par 3 Challenge'?'Ace jackpot':''):'')+boardHTML(b,e);}
+// the Par 3 Challenge's ace jackpot: the usual bonus at every level since Dec 31 2026, 10 times the entry before (P3_FLAT in the clock)
+const p3Ace=e=>Date.parse(e.starts_at)>=Date.parse('2026-12-31T19:00:00Z')?S().ace_bonus:10*e.fee;
+function boxHTML0(b,e){if(isW(e))return cupHTML(b,e);if(teamEv(b))return colBoardHTML(b,e);const t=isD(e)?dxFmt(e):'';return (isQF(e)&&e.status!=='final'?qfLiveHTML(b,e):'')+(t==='Skins'?skinsHTML(b,e):t===LMS?lmsHTML(b,e):'')+conHTML(b,e)+(!isQF(e)?aceWatchHTML(tourAces(b),t==='Par 3 Challenge'?p3Ace(e):e.test?0:S().ace_bonus,t==='Par 3 Challenge'?'Ace jackpot':''):'')+boardHTML(b,e);}
 // Skins, worked out from the scorecards so far (the same rule the clock uses when it pays out)
 // the last three holes are worth two skins each, and any skin brings the entry back (not in games locked before Dec 26 2026, with their 18x pot)
 const skPot=e=>e.purse||27*e.fee,skNew=e=>skPot(e)>20*e.fee,skW=(e,h)=>skNew(e)&&h>=33?2:1;
@@ -1013,7 +1015,7 @@ function duPayHTML(e){const t=dxFmt(e),f=e.fee;if(t===LMS)return lmsPayHTML(e);c
     const g=ui.payAll?p.map((x,i)=>[i,i]):[[0,0],[1,1],[2,2],[3,3],[4,4],[5,5],[6,6],[7,7],[8,8],[9,9]].concat(k>10?[[10,14]]:[]);
     rows=g.filter(([a])=>a<k).map(([a,b])=>[a,b,a===b?v(a):`${v(b)}\u2013${v(a)}`]);
     if(t==='Shootout'){const c=Math.ceil(N/2);rows.push([k,c-1,`${fmt$(f)} (entry back)`],[c,N-1,'Cut after round 1: nothing']);note='Survive the first-round cut (top half and ties) and your entry comes back; the top 10 also split the pot. Tied golfers share the money for the places they cover.';}
-    else {rows.push([k,N-1,'Nothing']);note=`Tied golfers share the money for the places they cover. <b>Ace jackpot:</b> ${fmt$(10*f)} for every hole in one by a manager's golfer, on top of his prize.`;}}
+    else {rows.push([k,N-1,'Nothing']);note=`Tied golfers share the money for the places they cover. <b>Ace jackpot:</b> ${fmt$(p3Ace(e))} for every hole in one by a manager's golfer, on top of his prize.`;}}
   if(t==='Skins'){const nw=pot>20*f,u=pot/(nw?39:36),m=n=>fmt$(Math.round(n*u));
     return `<section class="sec paysec"><h2>Prize money</h2><p class="muted small">Skins: ${N} golfers, two rounds, 36 holes. Pot ${fmt$(pot)}.${nw?' <b>Win any skin and your entry comes back too.</b>':''}</p>
  <div class="scroll"><table class="tbl"><thead><tr><th>Hole result</th><th class="num">Prize</th></tr></thead><tbody>

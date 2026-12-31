@@ -232,6 +232,7 @@ const feeShort = (fee: number) => (fee >= 1000 && fee % 1000 === 0 ? fmt$(fee).r
 // The daily special (Dec 20 2026): the 'da:'/'db:'/'dc:' events are one format a day, New York time, on a fixed weekly schedule.
 // Sunday Shootout, Monday Double Up, Tuesday Last Man Standing (Triple Up until Dec 29 2026), Wednesday Winner Take All, Thursday Par 3 Challenge,
 // Friday Double Up, Saturday Skins. Winner Take All and Skins have 20-golfer fields and a fifth of the usual buy-in.
+const P3_FLAT = Date.parse('2026-12-31T19:00:00Z'); // the Par 3 Challenge's ace jackpot was 10x the entry before this (the page has the same date in p3Ace)
 export const DAILY_FMT = ['Shootout', 'Double Up', E.LMS, 'Winner Take All', 'Par 3 Challenge', 'Double Up', 'Skins'];
 const ALL_FMT = [...DAILY_FMT, 'Triple Up'];
 // formats with Double Up's three buy-ins instead of one per level
@@ -948,7 +949,7 @@ async function finalizeQuick(ev: any, s: any, done: string[]) {
 //  Last Man Standing (19 golfers): the last nine are paid, from 7x the entry for the winner down to 1x for ninth (LMS_PAY in core.js), 25x in all.
 //  Winner Take All (20 golfers): the winner takes 18x the entry. Skins (20 golfers): 27x the entry (half as much again
 //  as the entries less the house's tenth) over 39 skins, the last three holes counting two each; win any skin and the entry comes back too.
-//  Par 3 Challenge: 40% of the field's entries paid to the top 15, plus an ace jackpot of 10x the entry for every hole in one.
+//  Par 3 Challenge: 40% of the field's entries paid to the top 15, plus the ace bonus (setting ace_bonus, $100K) for every hole in one, the same at every level.
 //  Shootout: everyone who survives the first-round cut gets his entry back, and 30% of the field's entries goes to the top 10.
 // Only managers' golfers are paid; money a regular "wins" stays with the house.
 function dxPot(t: string, fee: number, field: number) {
@@ -1002,7 +1003,7 @@ async function finalizeDouble(ev: any, s: any, done: string[]) {
     const win = eng.players.find((p: any) => p.won);
     if (SK.left && win) SK.skins.push({ h: 36, id: win.g.id, n: SK.left, v: Math.round(SK.left * SK.per) });
   }
-  const jackpot = 10 * ev.fee;
+  const jackpot = Date.parse(ev.starts_at) >= P3_FLAT ? s.ace_bonus : 10 * ev.fee;
   // closest to the pin and longest drive (a regular's win stays with the house)
   const CON = (ev.meta?.con || []).filter((c: any) => c.L.length), conSay = (c: any) => (c.k === 'ctp' ? 'closest to the pin' : 'longest drive');
   for (const p of eng.players) {
