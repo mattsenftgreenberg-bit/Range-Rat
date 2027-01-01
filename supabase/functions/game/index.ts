@@ -1,4 +1,4 @@
-import { PORTAL, joinSchool, portalBid, portalMarket, portalNo, spendNil } from '../_shared/college.ts';
+import { PORTAL, joinSchool, portalBids, firstWave, offerLine, portalMarket, portalNo, spendNil } from '../_shared/college.ts';
 // Every player action in the shared world. The browser can read the tables but can't change them;
 // it calls this with { action, ...args } and the signed-in player's token.
 import {
@@ -347,16 +347,15 @@ const A: Record<string, (c: any) => Promise<any>> = {
     await sb.from('managers').update({ terms_v: TERMS_V, terms_at: new Date().toISOString() }).eq('id', uid);
   },
   async shirt({ uid, b }) { const g = await myGolfer(uid, b.id); await sb.from('golfers').update({ color: E.clamp(+b.color || 0, 0, 5) }).eq('id', g.id); },
-  // the transfer portal (rules in _shared/college.ts): two schools bid at once, the rest over the next day
+  // the transfer portal (rules in _shared/college.ts): half the schools that want him bid at once, the rest over the next day
   async portalIn({ uid, b }) {
     const g = await myGolfer(uid, b.id), { data: w } = await sb.from('world').select('season').single(), bad = portalNo(g, w!.season, etDate());
     if (bad) no(bad);
-    const M = await portalMarket(w!.season), list: any[] = [];
-    for (let i = 0; i < 2; i++) { const o = portalBid(g, M, list.map((x) => x.college)); if (o) list.push(o); }
-    const at = Date.now(), offers = { tp: 1, at: new Date(at).toISOString(), end: new Date(at + PORTAL.hours * 3600e3).toISOString(), next: new Date(at + (30 + Math.random() * 60) * 60e3).toISOString(), bids: 0, list: list.sort((x, y) => y.nil - x.nil) };
+    const M = await portalMarket(w!.season), at = Date.now(), list = firstWave(portalBids(g, M, [], new Date(at).toISOString()));
+    const offers = { tp: 1, at: new Date(at).toISOString(), end: new Date(at + PORTAL.hours * 3600e3).toISOString(), next: new Date(at + (30 + Math.random() * 60) * 60e3).toISOString(), bids: 0, list };
     const { data: ok } = await sb.from('golfers').update({ offers, xfer: { ...(g.xfer || {}), n: g.xfer?.n || 0, s: w!.season } }).eq('id', g.id).is('offers', null).select('id');
     if (!ok?.length) no('Try that again.');
-    await addNews(uid, [`${g.name} enters the transfer portal.${list.length ? ` First offers: ${offers.list.map((o: any) => `${o.college} (${fmt$(o.nil)})`).join(', ')}.` : ''}`]);
+    await addNews(uid, [`${g.name} enters the transfer portal.${list.length ? ` ${list.length} schools want him already: ${offerLine(list)}.` : ''}`]);
     return { msg: `${g.name} is in the transfer portal. Schools can bid for the next 24 hours.` };
   },
   async portalOut({ uid, b }) {
@@ -368,7 +367,7 @@ const A: Record<string, (c: any) => Promise<any>> = {
   },
   // pick one of his college offers and bank the NIL money
   async commit({ uid, b }) {
-    const g = await myGolfer(uid, b.id), list = g.offers?.list || [], o = list[+b.i];
+    const g = await myGolfer(uid, b.id), list = g.offers?.list || [], o = b.c ? list.find((x: any) => x.college === b.c) : list[+b.i]; // by name: the list can have been added to since the page was drawn
     if (!o) no('That offer has gone.');
     if (!(await joinSchool(g.id, o.college))) {
       // eight managers' golfers got there first: the offer is withdrawn

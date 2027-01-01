@@ -115,25 +115,27 @@ export async function spendNil(college: string, amt: number, who: string) {
 }
 
 // ---- recruiting ----
-// Three offers for a junior turning 18. What he's worth follows his last junior season's rank, his record and his ratings;
-// what a school can pay follows its NIL fund, so schools that win can outbid the rest. The better he is, the better the schools that call.
-// Two of the three calls come from schools that want him: the richer the school, the harder it chases a great player and the less it bothers with
-// an ordinary one, and everybody prefers one who'd make the five. The third is from a school short of players. `pledged` is what each school has
-// already promised this class (half counted, since most of its offers are turned down), so nobody can outbid everyone for everyone.
+// A junior turning 18 hears from every school that wants him, however many that is (Matthew asked, Dec 31 2026; it was three before). What he's worth
+// follows his last junior season's rank, his record and his ratings; what a school can pay follows its NIL fund, so schools that win can outbid the
+// rest. Each school makes up its own mind (`keen`): nearly all of them want a star, a handful an ordinary one, and nobody gets fewer than MIN_OFFERS.
+// `pledged` is what each school can expect to spend on this class so far (mostly on the juniors it has the best offer in for), so the richest can't
+// outbid everyone for everyone.
+export const MIN_OFFERS = 3;
+// the chance that a school wants a golfer of quality q (0 to 1), by its money against the average (m) and whether he'd make its five
+export const keen = (q: number, m: number, no: number) => E.clamp(1.2 * Math.pow(q, 1.5) * E.clamp(Math.pow(chase(m, q), 0.2), 0.7, 1.25) * (no <= FIVE ? 1 : 0.4), 0, 1);
 export function makeOffers(g: any, rank: number, n: number, by: Map<string, any[]>, C: Map<string, any>, teamRank: Map<string, number>, pledged = new Map<string, number>()) {
   const q = juniorQ(g, rank, n), top = 1500 + 48500 * q * q, me = E.ovr(g.sk);
   // a full school can still take him if one of its players is a computer player
   const open = E.COLLEGES.filter((c: string) => (by.get(c) || []).filter((x) => x.manager_id).length < CAP);
-  const fund = (c: string) => Math.max(0, Number(C.get(c)?.nil ?? 100000) - 0.5 * (pledged.get(c) || 0)), avg = sumA(open.map(fund)) / Math.max(1, open.length) || 1;
-  const no = (c: string) => 1 + (by.get(c) || []).filter((x) => E.ovr(x.sk) > me).length, got: string[] = [];
-  for (let k = 0; k < 2; k++) { const c = draw(open.filter((c) => !got.includes(c)), (c) => chase(fund(c) / avg, q) * (no(c) <= FIVE ? 1 : 0.35)); if (c) got.push(c); }
-  { const c = E.pick([...open].sort((a, b) => by.get(a)!.length - by.get(b)!.length).slice(0, 14).filter((c) => !got.includes(c))); if (c) got.push(c); }
-  while (got.length < 3 && got.length < open.length) got.push(E.pick(open.filter((c) => !got.includes(c))));
-  return got.map((college) => {
+  const fund = (c: string) => Math.max(0, Number(C.get(c)?.nil ?? 100000) - (pledged.get(c) || 0)), avg = sumA(open.map(fund)) / Math.max(1, open.length) || 1;
+  const no = (c: string) => 1 + (by.get(c) || []).filter((x) => E.ovr(x.sk) > me).length, got: string[] = open.filter((c: string) => Math.random() < keen(q, fund(c) / avg, no(c)));
+  while (got.length < MIN_OFFERS && got.length < open.length) got.push(draw(open.filter((c: string) => !got.includes(c)), (c) => 1 / (1 + (by.get(c) || []).length))!); // the schools shortest of players
+  const list = got.map((college) => {
     const nil = Math.max(500, Math.round(Math.min(top * reach(fund(college) / avg, q) * (0.88 + Math.random() * 0.2), fund(college) * 0.6) / 100) * 100);
-    pledged.set(college, (pledged.get(college) || 0) + nil);
     return { college, nil, rank: teamRank.get(college) || null, left: Math.max(0, CAP - (by.get(college) || []).length), no: no(college) };
   }).sort((a, b) => b.nil - a.nil);
+  list.forEach((x, i) => pledged.set(x.college, (pledged.get(x.college) || 0) + x.nil * ([0.5, 0.2, 0.1][i] ?? 0.2 / list.length)));
+  return list;
 }
 // how good a recruit he is, 0 to 1: last junior season's rank, his ratings and his wins
 export function juniorQ(g: any, rank: number, n: number) {
@@ -148,7 +150,8 @@ const draw = (l: string[], f: (c: string) => number): string | null => { if (!l.
 // A managers' college golfer can ask to leave. Schools that would play him bid for a day; he can take a bid or stay. Two moves in a college
 // career, one trip into the portal a season, never in his first year, and not at weekends (so it's settled before the National Championship and
 // the new season). He plays for his old school until he moves. golfers.offers holds the bids: {tp:1, at, end, next, bids, list}.
-export const PORTAL = { moves: 2, hours: 24, bids: 7, schools: 5 };
+// Every school that wants him bids (no limit since Dec 31 2026): half of them at once, the rest in `bids` waves, when the ones already in can raise too.
+export const PORTAL = { moves: 2, hours: 24, bids: 7 };
 export const portalDay = (d: string) => { const w = new Date(d + 'T12:00:00Z').getUTCDay(); return w >= 1 && w <= 5; };
 export function portalNo(g: any, season: number, day: string): string | null {
   if (g.tour !== 'col0' || g.retired) return 'Only college golfers can use the transfer portal.';
@@ -171,14 +174,21 @@ export async function portalMarket(season: number) {
   const fund = (c: string) => Number(C.get(c)?.nil ?? 100000), avg = sumA(E.COLLEGES.map(fund)) / E.COLLEGES.length || 1;
   return { by, tr, fund, avg };
 }
-// one more school's bid. Good teams come first, and nearly always ones where he'd be in the five
-export function portalBid(g: any, M: any, got: string[]) {
-  const me = E.ovr(g.sk), no = (c: string) => 1 + (M.by.get(c) || []).filter((x: any) => x.id !== g.id && E.ovr(x.sk) > me).length;
-  const L = E.COLLEGES.filter((c: string) => c !== g.college && !got.includes(c) && (M.by.get(c) || []).filter((x: any) => x.manager_id).length < CAP);
-  if (!L.length) return null;
-  const q = portalQ(g), mine = M.tr.get(g.college) || 40, c = draw(L, (c: string) => { const n = no(c), r = M.tr.get(c) || 45; return (n <= FIVE ? 1 : 0.04) * (1 + 60 / (r + 5)) * (r < mine ? 2 : 1) * chase(M.fund(c) / M.avg, q); })!, top = portalWorth(q, M.fund(c), M.avg);
-  return { college: c, nil: Math.round(top * (0.6 + Math.random() * 0.25) / 100) * 100, max: Math.round(top * (0.9 + Math.random() * 0.25) / 100) * 100, rank: M.tr.get(c) || null, left: Math.max(0, CAP - (M.by.get(c) || []).length), no: no(c) };
+// the schools that want him and haven't bid yet. Each one's mind is made up for the whole day (from his id and the time he went in), so a later wave
+// doesn't ask the same school twice; nobody gets fewer than MIN_OFFERS. Shuffled, so the best ones don't always come first
+export function portalBids(g: any, M: any, got: string[], at: string) {
+  const me = E.ovr(g.sk), no = (c: string) => 1 + (M.by.get(c) || []).filter((x: any) => x.id !== g.id && E.ovr(x.sk) > me).length, q = portalQ(g);
+  const L = E.COLLEGES.filter((c: string) => c !== g.college && (M.by.get(c) || []).filter((x: any) => x.manager_id).length < CAP);
+  const luck = (c: string) => E.mulberry32(E.hash(`${g.id}|${Date.parse(at)}|${c}`))(), odds = new Map<string, number>(L.map((c: string) => [c, keen(q, M.fund(c) / M.avg, no(c))]));
+  const want = new Set<string>(L.filter((c: string) => luck(c) < odds.get(c)!));
+  for (const c of [...L].sort((a: string, b: string) => luck(a) - odds.get(a)! - (luck(b) - odds.get(b)!))) { if (want.size + got.filter((x) => !want.has(x)).length >= MIN_OFFERS) break; want.add(c); }
+  return shuffled([...want].filter((c) => !got.includes(c))).map((c) => { const top = portalWorth(q, M.fund(c), M.avg);
+    return { college: c, nil: Math.round(top * (0.6 + Math.random() * 0.25) / 100) * 100, max: Math.round(top * (0.9 + Math.random() * 0.25) / 100) * 100, rank: M.tr.get(c) || null, left: Math.max(0, CAP - (M.by.get(c) || []).length), no: no(c) }; });
 }
+const shuffled = <T,>(l: T[]) => l.map((x) => [Math.random(), x] as [number, T]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+export const firstWave = (l: any[]) => l.slice(0, Math.max(2, Math.ceil(l.length / 2))).sort((a, b) => b.nil - a.nil);
+// "Duke ($40,000), LSU ($38,000), Texas ($35,000) and 31 more"
+export const offerLine = (l: any[], k = 3) => { const s = [...l].sort((a, b) => b.nil - a.nil), more = s.length - k; return s.slice(0, more === 1 ? k + 1 : k).map((o) => `${o.college} (${fmt$(o.nil)})`).join(', ') + (more > 1 ? ` and ${more} more` : ''); };
 // Each clock call: schools join the bidding or raise, and a portal whose day is up closes (he stays where he is).
 export async function portalTick(season: number, say: (mid: string, t: string) => void) {
   const { data } = await sb.from('golfers').select('id,name,college,manager_id,sk,stats,seasons,offers').eq('tour', 'col0').eq('retired', false).not('offers', 'is', null);
@@ -187,11 +197,13 @@ export async function portalTick(season: number, say: (mid: string, t: string) =
     const o = g.offers, put = (v: any) => sb.from('golfers').update({ offers: v }).eq('id', g.id).eq('offers->>at', o.at).select('id'), tell = (t: string) => { if (g.manager_id) say(g.manager_id, t); };
     if (now >= Date.parse(o.end) || !g.manager_id) { const { data: ok } = await put(null); if (ok?.length) tell(`${g.name}'s day in the transfer portal is up. He stays at ${g.college}.`); continue; }
     M ??= await portalMarket(season);
-    const list = o.list.map((x: any) => ({ ...x })), best = Math.max(0, ...list.map((x: any) => x.nil)), can = list.filter((x: any) => x.nil < best && x.max >= best * 1.04), b = list.length < PORTAL.schools && (!can.length || Math.random() < 0.55) ? portalBid(g, M, list.map((x: any) => x.college)) : null;
-    let t = '';
-    if (b) { list.push(b); t = `${b.college} want ${g.name} in the transfer portal: ${fmt$(b.nil)} NIL, and he'd be No. ${b.no} on the team.`; }
-    else if (can.length) { const x: any = can.sort((a: any, b: any) => b.max - a.max)[Math.random() < 0.7 ? 0 : can.length - 1]; x.nil = Math.round(Math.min(x.max, best * (1.04 + Math.random() * 0.1)) / 100) * 100; t = `${x.college} raise their transfer offer for ${g.name} to ${fmt$(x.nil)}.`; }
-    const n = (o.bids || 0) + 1, next = n < PORTAL.bids ? new Date(now + (45 + Math.random() * 105) * 60e3).toISOString() : null;
+    const list = o.list.map((x: any) => ({ ...x })), rest = portalBids(g, M, list.map((x: any) => x.college), o.at), n = (o.bids || 0) + 1;
+    // everyone is in by the last but one wave, so there's still time to raise
+    const add = rest.slice(0, Math.ceil(rest.length / Math.max(1, PORTAL.bids - n))); list.push(...add);
+    const top = () => Math.max(0, ...list.map((x: any) => x.nil)), was = top(), up: any[] = [];
+    for (const x of shuffled(list.filter((x: any) => !add.includes(x))) as any[]) { const b = top(); if (up.length >= 3) break; if (x.nil < b && x.max >= b * 1.04 && Math.random() < 0.6) { x.nil = Math.round(Math.min(x.max, b * (1.04 + Math.random() * 0.1)) / 100) * 100; up.push(x); } }
+    const t = [add.length ? `${add.length === 1 ? 'Another school wants' : `${add.length} more schools want`} ${g.name} in the transfer portal: ${offerLine(add)}.` : '', up.length ? `${offerLine(up)} raised ${up.length > 1 ? 'their offers' : 'its offer'} for ${g.name}.` : '', (add.length || up.length) && top() > was ? `His best offer is now ${fmt$(top())}.` : ''].filter(Boolean).join(' ');
+    const next = n < PORTAL.bids ? new Date(now + (45 + Math.random() * 105) * 60e3).toISOString() : null;
     const { data: ok } = await put({ ...o, list: list.sort((x: any, y: any) => y.nil - x.nil), bids: n, next });
     if (ok?.length && t) tell(t);
   }
@@ -251,7 +263,7 @@ export async function recruit(season: number, next: number, mine: any[]) {
   await chunks(mine, async ({ g, rank, n }) => {
     const list = makeOffers(g, rank, n, by, C, tr, pledged);
     await sb.from('golfers').update({ offers: { list, at } }).eq('id', g.id);
-    lines.push({ mid: g.manager_id, t: `${g.name} turns 18 and the colleges come calling: ${list.map((o) => `${o.college} (${fmt$(o.nil)})`).join(', ')}. Pick one on his Roster page within 2 days, or he takes the best offer.` });
+    lines.push({ mid: g.manager_id, t: `${g.name} turns 18 and the colleges come calling. ${list.length} schools want him: ${offerLine(list)}. Pick one on his Roster page within 2 days, or he takes the best offer.` });
   });
   // the money settles between seasons: most of what a school built up carries over, and all of what it just won at the National Championship
   await chunks([...C.values()], (c) => { const was = Number(c.nil), won = Math.min(was, sumA((c.log || []).filter((x: any) => x.k === 'nat' && x.s === season).map((x: any) => x.a))), nil = Math.round((40000 + 0.6 * (was - won) + won) / 100) * 100;

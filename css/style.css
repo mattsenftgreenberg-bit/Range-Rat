@@ -285,6 +285,14 @@ small.age{display:inline-block;margin-left:6px;font-size:.72em;font-weight:500;o
 .item .linkbtn{font:inherit;text-transform:inherit;letter-spacing:inherit;text-align:left}
 .gstage.jr{--c:#8a5cc7}.gstage.rec{--c:#d0703a}
 .offers{border:2px solid var(--mid);border-radius:8px;padding-inline:14px}
+.oflist{display:flex;flex-direction:column}
+.ofrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.of-t{grid-column:2;display:flex;flex-direction:column;min-width:0;align-items:flex-start}
+.of-t .linkbtn{text-align:left}
+.of-r{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+@media (min-width:560px){.of-r{flex-direction:row;align-items:center;gap:12px}}
+.of-ok{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.of-ok span{flex:1 1 180px}
 /* ---- online: the locker room (roster cards) ---- */
 .roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;margin-block:4px 18px}
 .rcard{display:flex;flex-direction:column;gap:10px;text-align:left;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer;min-width:0}
