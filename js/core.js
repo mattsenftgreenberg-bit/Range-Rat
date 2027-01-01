@@ -5,7 +5,7 @@ function gaussR(r){let u=0;while(!u)u=r();return Math.sqrt(-2*Math.log(u))*Math.
 const gauss=()=>gaussR(R);
 const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0};
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const dist=(a,b)=>{const x=a[0]-b[0],y=a[1]-b[1];return Math.sqrt(x*x+y*y);};
 const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
 const pick=a=>a[Math.floor(R()*a.length)];
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
@@ -173,7 +173,7 @@ let SHAPED=false;const setShaped=v=>{SHAPED=!!v;},SHP=new WeakMap();
 function shapesOf(h){let s=SHP.get(h);if(!s){const b=(k,el,rot,amp)=>({ph:[0,1,2,3].map(i=>hRand(h,k*7+i)*6.28),q:Math.sqrt(el),c:Math.cos(rot),s:Math.sin(rot),amp});
   s={g:b(7,1+hRand(h,6)*.18,hRand(h,5)*3.1,.09),b:h.sand.map((_,i)=>b(50+i,1.3+hRand(h,40+i)*.5,hRand(h,30+i)*6.28,.16)),w:h.water.map((w,i)=>b(20+i,w.rx/w.ry,-w.rot,w.sea?.003:.06)),f:[hRand(h,3)*6,hRand(h,4)*6]};SHP.set(h,s);}return s;}
 // how far inside a wavy outline of size r a point is (yards; negative outside)
-function inShape(o,dx,dy,r){const u=(dx*o.c+dy*o.s)/o.q,v=(dy*o.c-dx*o.s)*o.q,a=Math.atan2(v,u);return r*(1+o.amp*(.55*Math.sin(2*a+o.ph[0])+.3*Math.sin(3*a+o.ph[1])+.15*Math.sin(5*a+o.ph[2])))-Math.hypot(u,v);}
+function inShape(o,dx,dy,r){const u=(dx*o.c+dy*o.s)/o.q,v=(dy*o.c-dx*o.s)*o.q,a=Math.atan2(v,u);return r*(1+o.amp*(.55*Math.sin(2*a+o.ph[0])+.3*Math.sin(3*a+o.ph[1])+.15*Math.sin(5*a+o.ph[2])))-Math.sqrt(u*u+v*v);}
 // the water as it's drawn, wavy shoreline and all
 const wetShaped=(h,p)=>!(h.isl&&dist(p,h.green)<=h.isl)&&h.water.some((w,i)=>{const dx=p[0]-w.x,dy=p[1]-w.y,m=Math.max(w.rx,w.ry)*1.12+1;return dx*dx+dy*dy<m*m&&inShape(shapesOf(h).w[i],dx,dy,Math.sqrt(w.rx*w.ry))>=0;});
 function fwHalf(h,s){const f=shapesOf(h).f,e=Math.min(1,(s-h.fs0)/18,(h.fs1-s)/18);return h.fw*(1+.16*Math.sin(s/31+f[0])+.08*Math.sin(s/13+f[1]))*(.55+.45*e);}
@@ -252,10 +252,89 @@ const COURSE_SPECS=[
 const COURSES=COURSE_SPECS.map(c=>{const rng=mulberry32(c.seed);const holes=c.holes.map(sp=>(c.made?madeHole:buildHole)(rng,sp,c));return{...(c.look?{look:c.look}:{}),...(c.gust?{gust:c.gust}:{}),name:c.name,blurb:c.blurb,rewards:c.rewards,holes,par:sum(holes.map(h=>h.par)),yards:sum(holes.map(h=>h.len))}});
 
 // where each major is played
+/* ---------- the woods ----------
+   Every tree and bush on a hole, exactly as the online page draws them, so the ones you see are the ones the ball hits. Each is
+   [x, z, crown radius, height, kind, two random numbers, ...] in metres (x = yards across, z = minus yards up the map), with its colour tag in [11].
+   Kinds: 0 oak, 1 tall broadleaf, 2 pine, 3 spruce, 4 bush, 5 palm, 6 cliff cypress, 7 bald cypress, 8 saguaro, 9 birch, 10 reeds. */
+const YM=.9144,CROWN=[.41,.31,.27,.25,.6,.22,.5,.3,.2,.3,.5],CROWNLO=[.12,.15,.42,.05,0,.6,.45,.3,0,.2,0]; // crown radius, and where its branches start, for 1 unit of height
+const WOODMIX={'Cypress Slough':[.4,.42,.18,0],'Longleaf Ridge':[.16,.08,.74,.02],'Kettle Hollow':[.5,.24,.04,.22],'Crown Point':[.42,.22,.2,.16],'Gull Rock':[.12,.02,.62,.24],'Cormorant Cliffs':[.1,.05,.8,.05],'Azalea Hills':[.1,.04,.84,.02],'Palmetto Stadium':[.34,.2,.16,0,0,.3]};
+// by a course's look. mix: which trees [kind, share, height], dens how thick the woods, own the share of the hole's own trees kept, far clumps out on the dunes, gorse clumps, az azaleas, cyp share of cypresses
+const WOODL={auld:{gorse:150},coast:{cyp:.72,cliff:1},links:{gorse:240},dunes:{gorse:90,far:46},pines:{az:1},slough:{mix:[[7,.66,1.2],[0,.24,1.05],[1,.1,1]],dens:1,reeds:1},ridge:{mix:[[2,.97,1.55],[3,.03,1]],dens:.8},kettle:{mix:[[0,.42,1],[1,.26,1.05],[9,.24,1.1],[3,.08,1]],dens:1},crown:{mix:[[8,.42,.62],[0,.58,.62]],dens:.3,own:.42},cliffs:{mix:[[9,.5,.62],[3,.5,.8]],dens:.16,own:.35}};
+const WOODC=new WeakMap();
+function woodsOf(h){let W=WOODC.get(h);if(W)return W;const crs=COURSES.find(c=>c.holes.includes(h)),K=crs&&WOODL[crs.look]||{},PL=!!K.mix,mix=WOODMIX[crs&&crs.name]||[.4,.2,.2,.2],b=h.box,wet=(p,m)=>h.water.some(w=>inEll({...w,rx:w.rx+m,ry:w.ry+m},p)),off=p=>Math.min(project(h,p).d,dist(p,h.green))-h.tree;W=[];
+  // the hole's own trees, then woods further out
+  const list=h.trees.filter((t,i)=>!K.own||hRand(h,7100+i)<K.own).map(t=>[t[0],t[1],t[2]]);for(let i=0;i<(h.wild?0:h.nt?260:Math.round(1700*(PL?K.dens:1)));i++){const wide=i>700*(PL?K.dens:1)||h.nt?330:80,p=[b[0]-wide+hRand(h,200+i)*(b[2]-b[0]+2*wide),b[1]-40+hRand(h,2900+i)*(b[3]-b[1]+40+wide)],pr=project(h,p);
+    if(pr.d>h.tree+(h.nt?46:i>700?34:9)&&dist(p,h.green)>h.tree+9&&!wet(p,4))list.push([p[0],p[1],3.2+hRand(h,5600+i)*3.4]);}
+  // dunes: a few wind-bent clumps of trees well away from play
+  if(K.far)for(let i=0;i<K.far*6;i++){const g=Math.floor(i/6),a=[b[0]-190+hRand(h,300+g)*(b[2]-b[0]+380),b[1]-60+hRand(h,400+g)*(b[3]-b[1]+320)],p=[a[0]+(hRand(h,500+i)-.5)*34,a[1]+(hRand(h,900+i)-.5)*24];if(off(p)>58)list.push([p[0],p[1],2.1+hRand(h,5600+i)*1.6]);}
+  list.forEach((t,i)=>{let q=hRand(h,8000+i),k=0,tl,r0=t[2]*YM*1.1;
+    if(PL){let m=0;while(m<K.mix.length-1&&q>K.mix[m][1])q-=K.mix[m++][1];k=K.mix[m][0];tl=K.mix[m][2]*(k===2?1.2:k===1||k===9?1.12:k===8?.72+hRand(h,8300+i)*.6:1);}
+    else{while(k<3&&q>mix[k])q-=mix[k++];if(k===3&&mix.length>4)k=5;if(K.cyp&&hRand(h,8800+i)<K.cyp)k=6;tl=k===6?.86:k===5?1.5:k===2?1.35:k===1?1.12:1;}
+    const ht=r0*(2.5+hRand(h,9900+i)*.9)*tl,o=[t[0]*YM,-t[1]*YM,Math.min(r0*1.05,ht*CROWN[k]*1.15),ht,k,hRand(h,12000+i),hRand(h,14000+i)];if(PL)o[11]=['t',i];W.push(o);});
+  const bush=(x,y,ht,i,g)=>W.push([x*YM,-y*YM,ht*(.55+hRand(h,23000+i)*.3),ht,4,hRand(h,24000+i),hRand(h,25000+i),,,,,['b',i,g]]);
+  // gorse and scrub in clumps on the dunes
+  if(K.gorse)for(let i=0;i<K.gorse*3;i++){const g=Math.floor(i/3),a=[b[0]-50+hRand(h,20000+g)*(b[2]-b[0]+100),b[1]-20+hRand(h,21000+g)*(b[3]-b[1]+90)],p=[a[0]+(hRand(h,31000+i)-.5)*7,a[1]+(hRand(h,32000+i)-.5)*7];if(off(p)<4||wet(p,7)||h.ob&&obAt(h,p))continue;bush(p[0],p[1],.8+hRand(h,22000+i)*1.1,i);}
+  // azaleas: banks of them at the foot of the pines
+  if(K.az)for(let i=0;i<440;i++){const g=Math.floor(i/11),ln=h.len,back=g%4===0,sd=hRand(h,34000+g)<.5?-1:1;let a;
+    if(back){const u=pointAt(h,ln).d,t=(hRand(h,33000+g)-.5)*2.6,R=h.tree+5+hRand(h,35000+g)*5;a=[h.green[0]+(u[0]*Math.cos(t)+u[1]*Math.sin(t))*R,h.green[1]+(u[1]*Math.cos(t)-u[0]*Math.sin(t))*R];}
+    else{const q=pointAt(h,40+hRand(h,33000+g)*(ln-60)),o=sd*(h.tree+4+hRand(h,35000+g)*6);a=[q.p[0]+q.d[1]*o,q.p[1]-q.d[0]*o];}
+    const p=[a[0]+(hRand(h,31000+i)-.5)*13,a[1]+(hRand(h,32000+i)-.5)*8];if(off(p)<1.5||wet(p,4))continue;bush(p[0],p[1],1.3+hRand(h,22000+i)*1.2,i,g);}
+  // undergrowth along and inside the tree line
+  for(let i=0;i<(h.wild?0:h.nt?420:900);i++){const p=[b[0]-60+hRand(h,20000+i)*(b[2]-b[0]+120),b[1]-30+hRand(h,21000+i)*(b[3]-b[1]+110)],m=off(p);if(m<5||m>60||wet(p,5))continue;const ht=1.1+hRand(h,22000+i)*2.1;
+    bush(p[0],p[1],ht*(K.cliff?.62:PL?K.own?.5:.9:1),i);if(!K.cliff&&!PL)W[W.length-1].length=7;}
+  // reeds round the ponds, and cypresses standing in the shallows, clear of the line of play
+  if(K.reeds)h.water.forEach((w,wi)=>{const N=Math.min(150,Math.round((w.rx+w.ry)*2.2));for(let i=0;i<N;i++){const a=hRand(h,45000+wi*400+i)*6.283,rd=1+(hRand(h,46000+wi*400+i)-.25)*3.4/Math.min(w.rx,w.ry),la=Math.cos(a)*w.rx*rd,al=Math.sin(a)*w.ry*rd,p=[w.x+w.d[0]*al+w.d[1]*la,w.y+w.d[1]*al-w.d[0]*la],pr=project(h,p),dg=dist(p,h.green);
+    if(dg<h.gr+8||pr.s<16||pr.d<h.fw+3&&pr.s<h.len-h.gr-6||hRand(h,47000+wi*60+Math.floor(a*6))<.3)continue;const big=i%9===0&&pr.d>h.tree*.8,ht=big?11+hRand(h,48000+i)*6:1+hRand(h,48000+i);W.push([p[0]*YM,-p[1]*YM,ht*(big?CROWN[7]:.5),ht,big?7:10,hRand(h,24000+i),hRand(h,25000+i)]);}});
+  // on the cliff coast nothing grows at the very edge
+  if(K.cliff&&h.water.length)W=W.filter(t=>{const p=[t[0]/YM,-t[1]/YM];if(wetShaped(h,p))return false;for(let a=0;a<12;a++)for(const d of [2.4,4.8])if(wetShaped(h,[p[0]+Math.cos(a*.5236)*d,p[1]+Math.sin(a*.5236)*d]))return false;return true;});
+  WOODC.set(h,W);return W;}
+
+/* With setTrees(true) (the online server) the woods are solid. A ball in flight that meets a trunk bounces off it, and one that goes into a crown or a
+   bush gets through only as far as luck allows: about THICK metres of leaves and branches on average. Flights are the ones the page draws: a bend (`b`) seen
+   from above and an arc `ap` metres high. Cells of CELL yards list what stands over them, so a flight down an open fairway costs next to nothing. */
+let TREES=false;const setTrees=v=>{TREES=!!v;};
+const CELL=3,THICK=[1.7,1.7,2.2,1.3,.9,1.4,1.5,2.2,.5,2,6],WGRID=new WeakMap(),apexOf=(k,d)=>Math.min(k==='chip'?14:38,d*YM*(k==='chip'?.22:.16)),arc=f=>Math.sin(Math.PI*Math.pow(f,1.25));
+function gridOf(h){let G=WGRID.get(h);if(G)return G;const T=woodsOf(h).filter(t=>t[4]!==10&&Math.min(project(h,[t[0]/YM,-t[1]/YM]).d,dist([t[0]/YM,-t[1]/YM],h.green))<h.tree+62),x0=h.box[0]-70,y0=h.box[1]-60,w=Math.ceil((h.box[2]-h.box[0]+140)/CELL),n=Math.ceil((h.box[3]-h.box[1]+130)/CELL),C=new Array(w*n),far=new Uint8Array(w*n);let top=0;
+  // what a tree stands on, and so how high its branches and its top are
+  const S=LAND&&LAND(h),L=T.map(t=>{const x=t[0]/YM,y=-t[1]/YM,g=S&&S.h?S.h(x,y):null;top=Math.max(top,t[3]);return{x,y,r:t[2]/YM*.9,g,ht:t[3],lo:t[3]*CROWNLO[t[4]],k:t[4],tr:t[4]===4?0:Math.max(.16,t[3]*(t[4]===8?.03:.019))/YM};});
+  for(const t of L){const a=Math.floor((t.x-t.r-x0)/CELL),b=Math.floor((t.x+t.r-x0)/CELL),c=Math.floor((t.y-t.r-y0)/CELL),d=Math.floor((t.y+t.r-y0)/CELL);for(let j=c;j<=d;j++)for(let i=a;i<=b;i++)if(i>=0&&j>=0&&i<w&&j<n){(C[j*w+i]??=[]).push(t);}
+    for(let j=c-3;j<=d+3;j++)for(let i=a-3;i<=b+3;i++)if(i>=0&&j>=0&&i<w&&j<n)far[j*w+i]=1;}
+  G={C,far,x0,y0,w,n,top,L,S};WGRID.set(h,G);return G;}
+const groundAt=(G,p)=>G.S&&G.S.h?G.S.h(p[0],p[1]):0;
+// is there anything to hit anywhere near this line, while the ball is low enough to hit it?
+function woodsNear(G,a,b,ap){const d=dist(a,b),n=Math.ceil(d/8);for(let i=0;i<=n;i++){const f=i/n,x=Math.floor((a[0]+(b[0]-a[0])*f-G.x0)/CELL),y=Math.floor((a[1]+(b[1]-a[1])*f-G.y0)/CELL);if(x>=0&&y>=0&&x<G.w&&y<G.n&&G.far[y*G.w+x]&&ap*arc(f)<G.top+12)return true;}return false;}
+// how much of a crown there is at height y (0 to 1 of its full width)
+const crownAt=(k,v)=>k===3?1-v*.95:k===2||k===9||k===7?Math.sqrt(Math.max(0,1-v*v*.94)):k===4?Math.sqrt(Math.max(0,1-v*v)):Math.sqrt(Math.max(0,1-Math.pow(2*v-.9,2)*.82));
+/* Follow a flight from a to b. With `luck` (metres of branches he gets away with) it gives the first thing hit, or null; without it, the chance (0 to 1) of getting through. */
+function fly(h,a,b,ap,bend,luck,step){const G=gridOf(h),d=dist(a,b);if(d<1)return luck===undefined?1:null;const ux=(b[0]-a[0])/d,uy=(b[1]-a[1])/d,cx=(a[0]+b[0])/2-uy*bend*d,cy=(a[1]+b[1])/2+ux*bend*d,n=Math.ceil(d/(step||1)),ga=groundAt(G,a),gb=groundAt(G,b),sl=d/n*YM;let thru=0,px=a[0],py=a[1],hz=-1;
+  for(let i=1;i<=n;i++){const f=i/n,q=1-f,x=q*q*a[0]+2*q*f*cx+f*f*b[0],y=q*q*a[1]+2*q*f*cy+f*f*b[1],ci=Math.floor((x-G.x0)/CELL),cj=Math.floor((y-G.y0)/CELL),L=ci>=0&&cj>=0&&ci<G.w&&cj<G.n?G.C[cj*G.w+ci]:null;
+    if((luck!==undefined||ap&&ap<5)&&G.S&&f>.04&&f<.93&&(i%4===0||step===4)){const z=ga+(gb-ga)*f+ap*Math.sin(Math.PI*f);/* it climbs away quicker than it's drawn */if(z<groundAt(G,[x,y])-.5)return luck===undefined?0:{p:[x,y],z:0,f,k:'hill'};}
+    if(L){const z=ga+(gb-ga)*f+ap*arc(f);for(const t of L){const y0=t.g===null?ga+(gb-ga)*f:t.g,v=z-y0;if(v>t.ht||v<-1)continue;
+      const dx=t.x-px,dy=t.y-py,ex=x-px,ey=y-py,e2=ex*ex+ey*ey||1e-9,u=clamp((dx*ex+dy*ey)/e2,0,1),m=Math.sqrt((dx-ex*u)**2+(dy-ey*u)**2);
+      if(t.tr&&m<t.tr*(1-.6*Math.max(0,v)/t.ht)+.03){if(luck===undefined)return 0;const s=Math.sign(dx*ey-dy*ex)||1;return{p:[px+ex*u,py+ey*u],z:Math.max(0,v),f:(i-1+u)/n,k:'trunk',side:s*Math.min(1,m/t.tr),t};}
+      if(v>=t.lo-.1){const c=t.r*crownAt(t.k,clamp((v-t.lo)/(t.ht-t.lo),0,1)),md=Math.sqrt((t.x-x)**2+(t.y-y)**2);if(md<c){thru+=sl/THICK[t.k]*(1.25-.5*md/c);if(luck!==undefined&&thru>luck)return{p:[x,y],z:Math.max(0,v),f,k:t.k===4?'bush':'limb',t};}}}}
+    px=x;py=y;}
+  return luck===undefined?Math.exp(-thru):null;}
+// a ball never comes to rest in a trunk or the middle of a bush: nudge it clear
+function clearOf(h,p){const G=gridOf(h);for(let i=0;i<4;i++){const L=G.C[Math.floor((p[1]-G.y0)/CELL)*G.w+Math.floor((p[0]-G.x0)/CELL)];let m=null;if(L)for(const t of L){const R=t.k===4?t.r*.95+.35:t.tr+.7,d=dist(p,[t.x,t.y]);if(d<R){const a=d>.05?[(p[0]-t.x)/d,(p[1]-t.y)/d]:[1,0];m=[t.x+a[0]*(R+.05),t.y+a[1]*(R+.05)];break;}}if(!m)return p;if(lieAt(h,m)==='water'||lieAt(h,m)==='ob')return p;p=m;}return p;}
+/* What a ball does after hitting something: off a trunk it can go anywhere, mostly back; a branch either clips it on its way or drops it straight down; a bush
+   swallows it. `b` is where it was going to pitch. Gives where it finishes. */
+function rebound(h,a,b,hit,low){const d=dist(a,b),u=[(b[0]-a[0])/d,(b[1]-a[1])/d],left=d*(1-hit.f),pace=clamp(left/120+.25,.25,1.25),turn=(g,l)=>{const c=Math.cos(g),s=Math.sin(g);return[hit.p[0]+(u[0]*c+u[1]*s)*l,hit.p[1]+(u[1]*c-u[0]*s)*l];};let to,say;
+  if(hit.k==='hill'){to=turn(0,1+R()*2);say='It runs into the hill and stops.';}
+  else if(hit.k==='trunk'){const s=Math.abs(hit.side),g=(s>.8?.5+R()*.7:2.2+R()*.9-s*.9)*(Math.sign(hit.side)||1),l=(s>.8?8+R()*22:4+R()*16)*pace;to=turn(g,l);say=s>.8?pick(['Glances off a tree trunk.','Clips a tree trunk and kicks sideways.']):pick(['Hits a tree trunk and comes back.','Smacks a tree and bounces off.']);}
+  else if(hit.k==='bush'){to=turn((R()-.5)*2,R()*1.2);say='It catches a bush and drops.';}
+  else if(!low&&R()<.3){to=turn(gauss()*.16,left*(.2+R()*.5));say=pick(['Clips a branch and comes up short.','Catches a few leaves on the way.']);}
+  else{to=turn(gauss()*.8,(1+R()*7)*pace);say=pick(['Hits a branch and drops straight down.','Into the branches, and down it comes.','The tree knocks it down.']);}
+  // it can meet another tree on the way down
+  const l=dist(hit.p,to);if(l>2){const G=gridOf(h),n=Math.ceil(l);for(let i=2;i<=n;i++){const p=lerp(hit.p,to,i/n),z=hit.z*(1-(i/n)**2),L=G.C[Math.floor((p[1]-G.y0)/CELL)*G.w+Math.floor((p[0]-G.x0)/CELL)];if(L&&L.some(t=>t!==hit.t&&(dist(p,[t.x,t.y])<t.tr+.5||z>=t.lo&&z<t.ht&&dist(p,[t.x,t.y])<t.r*.55))){to=p;break;}}}
+  return{to:clearOf(h,to),say};}
+
 const MAJOR_AT={'The National Open':5,'The Links Championship':6,"The Players' Cup":7,'The Crown Jewel':8};
 
 /* ---- shots ---- */
 const LIE={tee:{c:1,a:1},fairway:{c:.9,a:1},fringe:{c:.9,a:1},green:{c:.9,a:1},rough:{c:.84,a:1.3},sand:{c:.72,a:1.5},trees:{c:.5,a:1.7},fescue:{c:.66,a:1.55}};
+// with solid trees a lie in the woods is only pine straw and twigs: it's what stands in the way that costs him
+const LIEW={c:.74,a:1.5},lieOf=l=>TREES&&l==='trees'?LIEW:LIE[l];
 const NOEQ={s:0,m:0,l:0},c5=v=>clamp(v,5,99);
 /* A caddy (eq.x, levels 0-3, online only) lifts the mental game on the course: course management, nerve, composure, bounce-back and riding a hot streak. */
 const CADDY=1.5,mentalOf=(g,k)=>Math.min(99,g.sk[k]+((g.eq&&g.eq.x)||0)*CADDY);
@@ -268,8 +347,8 @@ function effective(g,st,ctx){
   const adj=st.form+st.mood*10+(st.run>=2?2+mentalOf(g,'momentum')*.06:st.run<=-2?-(8-mentalOf(g,'mental')*.06):0)+st.timeAdj-(g.fatigue||0)*.07+(ctx.pressure?(mentalOf(g,'clutch')-50)/50*6:0)+(g.conf||0);
   return{s:adj+eq.s*1.5,m:adj+eq.m*1.5,l:adj+eq.l*1.5,mood:st.mood};
 }
-function swing(g,e,from,target,lie,wind,mc){
-  const sk=g.sk,D=driveDist(g),L=Math.max(1,dist(from,target)),lf=LIE[lie].a;
+function swing(g,e,from,target,lie,wind,mc,low){
+  const sk=g.sk,D=driveDist(g),L=Math.max(1,dist(from,target)),lf=lieOf(lie).a*(low?.75:1);
   let type,aS,dS,wS;
   if(L>.78*D){type='l';aS=dS=c5(sk.lacc+e.l);wS=sk.wind;}
   else if(L<.5*D){type='w';aS=dS=c5(sk.wedge+e.s);wS=sk.wind;}
@@ -278,7 +357,7 @@ function swing(g,e,from,target,lie,wind,mc){
   const aSd=(type==='l'?7.6-.056*aS:6.4-.048*aS)*lf*wf,dSd=(type==='l'?.07-.0004*dS:.075-.0005*dS)*lf;
   const gA=gauss(),gD=gauss();let ang=gA*aSd,df=1+gD*dSd,mis=null;
   if(!mc){const pm=clamp((.065-.0005*aS)*lf+(e.mood<0?-e.mood*.04:0),.005,.25);
-    if(R()<pm){if(R()<.5){df*=.5+R()*.3;mis='chunk';}else{ang=(R()<.5?-1:1)*(aSd*2.2+4+R()*5);mis='wild';}}}
+    if(R()<(low?pm*.5:pm)){if(R()<.5){df*=.5+R()*.3;mis='chunk';}else{ang=(R()<.5?-1:1)*(aSd*2.2+4+R()*5);mis='wild';}}}
   const ux=(target[0]-from[0])/L,uy=(target[1]-from[1])/L,wx=Math.sin(wind.dir)*wind.mph,wy=Math.cos(wind.dir)*wind.mph;
   const tail=wx*ux+wy*uy,cross=wx*uy-wy*ux;let lat=0;
   if(L>60){df*=1+tail*.0014*wk;lat=cross*.0016*L*wk;}
@@ -305,26 +384,46 @@ function cost(h,p,risk){
   return base;
 }
 
-/* He picks his own target. Intelligence sets how well he reads the options and whether he adapts to the leaderboard;
-   a golfer who doesn't think just follows his natural lean toward attacking or playing safe. */
-function chooseTarget(g,e,h,pos,lie,wind,st,ctx){
-  const iq=mentalOf(g,'iq'),mc=driveDist(g)*LIE[lie].c,d=dist(pos,h.pin);
-  let risk=Math.exp(-(g.agg||0)*.6*(1-iq/100));
+// how much he fears trouble: his temperament, his mood and where he stands
+function riskOf(g,st,ctx){const iq=mentalOf(g,'iq');let risk=Math.exp(-(g.agg||0)*.6*(1-iq/100));
   if(st.mood<-.4&&mentalOf(g,'mental')<45)risk*=.6;
   if(ctx.sit==='chase')risk*=1-.4*iq/100;else if(ctx.sit==='protect')risk*=1+.6*iq/100;
-  const n=Math.round(4+iq*.1),noise=(1-iq/100)*.3,c=[];
+  return risk;}
+// where he might aim: the flag and the green if he can reach, points down the fairway, straight at it as far as he can
+function targetsOf(h,pos,lie,mc){const c=[],d=dist(pos,h.pin);
   if(d<=mc*1.03){c.push(h.pin,lerp(h.pin,h.green,.5),h.green);}
   const pr=project(h,pos);
   for(const f of[1,.9,.8,.68,.55]){const s=pr.s+mc*f;if(s<h.len-h.gr-25)c.push(pointAt(h,s).p);}
   if(d>mc){c.push(lerp(pos,h.pin,mc/d),lerp(pos,h.pin,mc*.85/d));}
   if(h.cut&&lie==='tee')c.push(...h.cut); // the bold line across the corner: he takes it on if it looks worth it to him
   if(!c.length)c.push(h.green);
+  return c;}
+/* He picks his own target. Intelligence sets how well he reads the options and whether he adapts to the leaderboard;
+   a golfer who doesn't think just follows his natural lean toward attacking or playing safe. */
+function chooseTarget(g,e,h,pos,lie,wind,st,ctx){
+  const iq=mentalOf(g,'iq'),mc=driveDist(g)*lieOf(lie).c,risk=riskOf(g,st,ctx);
+  const n=Math.round(4+iq*.1),noise=(1-iq/100)*.3,c=targetsOf(h,pos,lie,mc);
   let best=c[0],bc=1e9;
   for(let t of c){const lean=h.cut&&h.cut.includes(t)?.32*(g.agg||0)+(driveDist(g)-275)*.004:0,L=dist(pos,t);if(L>mc)t=lerp(pos,t,mc/L);let s=0;for(let i=0;i<n;i++)s+=cost(h,swing(g,e,pos,t,lie,wind,1).p,risk);s=s/n+gauss()*noise-lean;if(s<bc){bc=s;best=t;}}
   return best;
 }
+/* ---------- playing with solid trees ----------
+   plan() is what a real golfer works out standing over the ball. In the open it's his usual target. If something is in the way, or he's in the woods, he weighs up
+   going through a gap, going high over the top with a short enough shot, and punching out low under the branches in any direction, each by what it's likely to leave
+   him and by his chance of getting through. A bold golfer fancies his chances more; one who has just hit a tree plays safe. Gives {t, how: 'low'|'high'|'gap', ap(carry)}. */
+const LOWAP=c=>clamp(c*YM*.035,.5,3),HIGHAP=c=>Math.min(34,Math.max(apexOf('full',c),c*YM*.3)),LOWC=.58,turnBy=(a,b,deg)=>{const g=deg*Math.PI/180,c=Math.cos(g),s=Math.sin(g),x=b[0]-a[0],y=b[1]-a[1];return[a[0]+x*c+y*s,a[1]+y*c-x*s];};
+function plan(g,e,h,pos,lie,wind,st,ctx,burnt){
+  const G=gridOf(h);if(lie!=='trees'){const t=chooseTarget(g,e,h,pos,lie,wind,st,ctx),ap=apexOf('full',dist(pos,t));if(!woodsNear(G,pos,t,ap)||fly(h,pos,t,ap,0,undefined,2)>.75)return{t};}
+  const iq=mentalOf(g,'iq'),D=driveDist(g),mc=D*lieOf(lie).c,risk=Math.max(burnt?1.6:.45,riskOf(g,st,ctx)),noise=(1-iq/100)*.12,here=cost(h,pos,1)+.12,sd=(6.2-.046*c5(g.sk.iacc+e.m))*lieOf(lie).a;let best=null;
+  const ways=[-1.1,0,1.1],wt=[.28,.44,.28],weigh=(t,ap,how,k)=>{let v=0,ok=0;ways.forEach((o,i)=>{const q=turnBy(pos,t,o*sd*k),c=how==='low'?lerp(pos,q,LOWC):q;let p=fly(h,pos,c,ap,0,undefined,2);if(how==='low'&&p>.1)p*=fly(h,c,q,0,0,undefined,2);ok+=wt[i]*p;p=Math.pow(p,risk);v+=wt[i]*(p*cost(h,q,risk)+(1-p)*here);});v+=gauss()*noise;if(!best||v<best.v)best={v,ok,t,how};};
+  for(let t of targetsOf(h,pos,lie,mc)){let L=dist(pos,t);if(L>mc){t=lerp(pos,t,mc/L);L=mc;}if(L<12)continue;weigh(t,apexOf('full',L),'gap',1);if(L>=30&&L<D*.62)weigh(t,HIGHAP(L),'high',1.1);}
+  if(lie!=='tee'){const A=[],a0=R()*.2;for(let i=0;i<30;i++){const a=a0+i*.20944,u=[Math.sin(a),Math.cos(a)];for(const L of [12,20,30,44,62,86,115,150]){if(L>D*.6)break;const t=[pos[0]+u[0]*L,pos[1]+u[1]*L],c=lerp(pos,t,LOWC);let p=fly(h,pos,c,LOWAP(L*LOWC),0,undefined,2);if(p>.3)p*=fly(h,c,t,0,0,undefined,2);if(p<.3)break;p=Math.pow(p,risk);A.push([p*cost(h,t,risk)+(1-p)*here,t,L]);}}
+    A.sort((x,y)=>x[0]-y[0]);for(const [,t,L] of A.slice(0,6))weigh(t,LOWAP(L*LOWC),'low',.75);}
+  return best||{t:h.green};}
+// round the green: a normal chip, a high one over a bush or a low one under the branches; null if nothing will get there
+function chipPlan(h,pos,lie){const d=dist(pos,h.pin),a=apexOf('chip',d),G=gridOf(h);if(d<2||!woodsNear(G,pos,h.pin,a))return{ap:0,how:''};let best=null;for(const [ap,how,w] of [[a,'',1],[Math.min(16,a*1.9),'high',.93],[Math.min(2,a*.3),'low',.9]]){const p=fly(h,pos,h.pin,ap,0,undefined,1)*w;if(!best||p>best.p)best={p,ap:how?ap:0,how};}return best.p>=.55?best:null;}
 function chip(g,e,from,h,lie){
-  const d=dist(from,h.pin),sk=c5((lie==='sand'?g.sk.bunker:d>20?g.sk.pitch:g.sk.chip)+e.s),lf={sand:1.7,rough:1.3,trees:1.6,fescue:1.55}[lie]||1;
+  const d=dist(from,h.pin),sk=c5((lie==='sand'?g.sk.bunker:d>20?g.sk.pitch:g.sk.chip)+e.s),lf={sand:1.7,rough:1.3,trees:TREES?1.35:1.6,fescue:1.55}[lie]||1;
   if(R()<(.045-.0004*sk)*lf+(e.mood<0?-e.mood*.03:0))return{p:lerp(from,h.pin,.35+R()*.25),mis:'chunk'};
   if(R()<(.004+sk*.00025)*(d<25?1:.5)/lf)return{holed:true};
   const gz=gauss(),r=Math.abs(gz)*d*(.2-.0014*sk)*lf+.25,a=R()*6.283;
@@ -356,9 +455,9 @@ function islandRoll(h,from,land,run){
   p=rl[rl.length-1];if(!wet)return {p,rl,rt:r1(rt+n*dt),say:'',wet:null};
   const k=Math.min(a,h.isl-1.5);return {p,rl,rt:r1(rt+n*dt),say:'',wet:[g[0]+o[0]*k,g[1]+o[1]*k]}; // he drops back up on the bank
 }
-function fullText(g,h,from,lieFrom,to,lieTo,mis,L,rolled){
+function fullText(g,h,from,lieFrom,to,lieTo,mis,L,rolled,how){
   const club=clubName(g,L,lieFrom),d0=Math.round(dist(from,h.pin)),carry=Math.round(dist(from,to));
-  const pre=lieFrom==='tee'&&h.par>3?`${club} off the tee, ${carry} yards.`:lieFrom==='trees'?`Punches out from the trees.`:`${club} from ${d0} yards.`;
+  const pre=lieFrom==='tee'&&h.par>3?`${club} off the tee, ${carry} yards.`:how==='low'?`Punches out under the branches, ${carry} yards.`:how==='high'?`${club} from ${d0} yards. Goes up over the trees.`:how==='gap'?`${club} from ${d0} yards. Takes on the gap.`:lieFrom==='trees'?`Punches out from the trees.`:`${club} from ${d0} yards.`;
   let post;const ft=Math.round(dist(to,h.pin)*3);
   switch(lieTo){
     case'green':post=ft<=6?`Stuffs it to ${ft} feet.`:ft<=22?`On the green, ${ft} feet away.`:`Finds the green, ${ft} feet out.`;break;
@@ -387,10 +486,10 @@ const BANKV=4.2; // yards a second at the water's edge: anything quicker goes in
 let LAND=null;const setLand=f=>{LAND=f;};
 const TURFMU={fairway:.1,tee:.1,fringe:.13,green:.15,rough:.25,trees:.42,fescue:.42,sand:1,water:1},RUNB=.012,RUNG=10.72;
 const runOf=(club,a)=>/^Driver/.test(club)?13+a*13:/wood/.test(club)?9+a*8:/Hybrid/.test(club)?6+a*7:/^[45]-iron/.test(club)?4+a*6:/^[67]-iron/.test(club)?2+a*5:1.5+a*3.5;
-function runOut(h,from,to,club,lieFrom){
+function runOut(h,from,to,club,lieFrom,low){
   const S=LAND&&LAND(h),end=lieAt(h,to);if(!S||end==='green'||end==='sand'||end==='water'||end==='ob')return null;
-  const L=dist(from,to);if(L<20)return null;const ux=(to[0]-from[0])/L,uy=(to[1]-from[1])/L;
-  let r=runOf(club,R())*(end==='rough'?.6:end==='trees'||end==='fescue'?.25:1)*(lieFrom==='tee'||lieFrom==='fairway'||lieFrom==='fringe'?1:1.15);r=Math.min(r,L*.3);
+  const L=dist(from,to);if(L<(low?6:20))return null;const ux=(to[0]-from[0])/L,uy=(to[1]-from[1])/L;
+  let r=runOf(club,R())*(end==='rough'?.6:end==='trees'||end==='fescue'?.25:1)*(lieFrom==='tee'||lieFrom==='fairway'||lieFrom==='fringe'?1:1.15);r=Math.min(r,L*.3);if(low)r=L*(1-LOWC)*(end==='trees'||end==='fescue'?.8:1);
   for(let i=0;i<6;i++){const l=lieAt(h,[to[0]-ux*r,to[1]-uy*r]);if(l!=='water'&&l!=='sand'&&l!=='ob')break;r=i===5?0:r*.6;}
   // the speed it lands with: what carries it exactly to `to` over level ground
   let v=0;for(let s=0;s<r;s+=.5){const m=TURFMU[lieAt(h,[to[0]-ux*s,to[1]-uy*s])]||.25;v=Math.sqrt(v*v+RUNG*(m+RUNB*v));}
@@ -467,9 +566,17 @@ function conHoles(C,r){const H=C.holes.map((h,i)=>({h:i,par:h.par,len:h.len})),p
 const conShot=(h,k,s)=>!s||s.k==='drop'||s.k==='pick'?null:k==='ctp'?(s.holed?0:lieAt(h,s.to)==='green'?dist(s.to,h.pin)*3:null):lieAt(h,s.to)==='fairway'?dist(s.from,s.to):null;
 // roughly how many shots a side has used and still needs, to pick the better ball in a scramble
 const scrLeft=(b,h)=>{if(b.done)return b.n-1;const d=dist(b.pos,h.pin);return b.n+(b.lie==='green'?1+Math.min(1.15,Math.pow(d*3/28,.75)*.62):2+d/190+({fairway:0,fringe:-.35,rough:.18,sand:.4,fescue:.45,trees:.55,tree:.55}[b.lie]??.25));};
+/* Does this flight hit anything? If so gives where the ball ends up and what to say, and puts the hit in `x` for the page: tr = {p where, z how high above the ground there,
+   f how far along its flight, L where it was going, k what it hit}; b is the bend of the flight, kept whenever there's something near enough for it to matter. */
+function solid(h,a,b,ap,kind,straight,x,low){const r1=v=>Math.round(v*10)/10,r3=v=>Math.round(v*1000)/1000,G=gridOf(h),near=woodsNear(G,a,b,ap);let bend=r3((R()-.5)*(kind==='chip'?.06:straight?.02:h.over?.04:.22));const luck=-Math.log(1-R()*.9999);
+  let hit=fly(h,a,b,ap,near?bend:0,luck,near?1:4);if(hit&&!straight&&kind==='full'&&hit.k!=='hill'&&R()<.7){const q=fly(h,a,b,ap,-bend,luck);if(!q){hit=null;bend=-bend;}} // he shapes it the other way round the tree
+  if(near)x.b=bend;if(!hit)return null;x.b=near?bend:0;const o=rebound(h,a,b,hit,low);x.tr={p:hit.p.map(r1),z:r1(hit.z),f:r3(hit.f),L:b.map(r1),k:hit.k};return o;}
+// a ball running along the ground into a tree or a bush stops there
+function rollInto(h,run){const Q=run.rl;for(let i=0;i<Q.length-1;i++){if(dist(Q[i],Q[i+1])<1)continue;const k=fly(h,Q[i],Q[i+1],0,0,.6);if(!k||k.k==='hill')continue;const d=dist(Q[i],Q[i+1]),p=clearOf(h,lerp(Q[i],k.p,Math.max(0,1-.4/d))).map(v=>Math.round(v*10)/10),rl=[...Q.slice(0,i+1),p];while(rl.length<5)rl.splice(1,0,lerp(rl[0],rl[1],.5).map(v=>Math.round(v*10)/10));
+  return{p,rl,rt:Math.round(run.rt*Math.max(.3,(i+1)/(Q.length-1))*10)/10,say:k.k==='bush'?'Runs into a bush.':'Runs into a tree and stops.',wet:null};}return null;}
 // one swing or putt (and any penalty drop after it) from where the ball lies: the shots to show and where that leaves it
 function stroke(g,st,e,h,B,ctx){
-  const w=ctx.wind,shots=[];let {pos,lie,n,putts,wet,holeOut}=B;const ret=(p,l,done)=>({pos:p,lie:l,n,putts,wet,holeOut,done:!!done,shots});
+  const w=ctx.wind,shots=[];let {pos,lie,n,putts,wet,holeOut}=B,burnt=false;const ret=(p,l,done)=>({pos:p,lie:l,n,putts,wet,holeOut,burnt,done:!!done,shots});
     const d=dist(pos,h.pin);
     if(lie==='green'){
       const ft=Math.max(1,d*3),left=putt(g,e,ft);n++;putts++;
@@ -477,28 +584,35 @@ function stroke(g,st,e,h,B,ctx){
       const a=R()*6.283,np=[h.pin[0]+Math.cos(a)*left/3,h.pin[1]+Math.sin(a)*left/3];
       shots.push({k:'putt',from:pos,to:np,text:`Putt from ${Math.round(ft)} feet stays out. ${Math.round(left)<=1?'A foot':Math.round(left)+' feet'} left.`});return ret(np,'green');
     }
-    let land,text,kind,sq,run=null;
-    if(d<=45&&lie!=='tee'){
-      const c=chip(g,e,pos,h,lie);n++;kind='chip';
+    let land,text,kind,sq,run=null,x={};const r3=v=>Math.round(v*1000)/1000,r1=v=>Math.round(v*10)/10,cp=TREES&&d<=45&&lie!=='tee'?chipPlan(h,pos,lie):{ap:0,how:''};
+    if(d<=45&&lie!=='tee'&&cp){
+      const c=chip(g,e,pos,h,lie);n++;kind='chip';if(cp.ap)x.ap=r1(cp.ap);
       if(c.holed){shots.push({k:'chip',from:pos,to:h.pin,holed:true,q:[0,0,99,''],text:lie==='sand'?'Holes the bunker shot!':'Chips in!'});holeOut=true;return ret(h.pin,'green',true);}
-      land=c.p;run=islandRoll(h,pos,land,null);if(run)land=run.p;sq=c.mis?[0,-.8,20,'f']:c.q;const nl=lieAt(h,land),ft=Math.round(dist(land,h.pin)*3);
-      text=c.mis?'Chunks it. Still short.':nl==='green'?(lie==='sand'?`Splashes out to ${ft} feet.`:d>20?`Pitches to ${ft} feet.`:`Chips to ${ft} feet.`):nl==='water'?run&&run.wet?'Runs off the green, down the bank and into the water.':'Skulls it into the water.':nl==='ob'?'Skulls it over the green and out of bounds.':`Chip runs through into the ${nl==='sand'?'bunker':nl==='fescue'?'long grass':nl}.`;
+      land=c.p;const hit=TREES&&dist(pos,land)>1.5?solid(h,pos,land,x.ap||apexOf('chip',dist(pos,land)),'chip',false,x):null;if(hit)land=hit.to;else{run=islandRoll(h,pos,land,null);if(run)land=run.p;}sq=c.mis?[0,-.8,20,'f']:c.q;const nl=lieAt(h,land),ft=Math.round(dist(land,h.pin)*3);
+      text=c.mis?'Chunks it. Still short.':nl==='green'?(lie==='sand'?`Splashes out to ${ft} feet.`:d>20?`Pitches to ${ft} feet.`:`Chips to ${ft} feet.`):nl==='water'?run&&run.wet?'Runs off the green, down the bank and into the water.':'Skulls it into the water.':nl==='ob'?'Skulls it over the green and out of bounds.':`Chip runs through into the ${nl==='sand'?'bunker':nl==='fescue'?'long grass':nl}.`;if(hit)text=`${cp.how==='low'?'Plays it low.':cp.how==='high'?'Plays it high.':'Chips.'} ${hit.say}`;
     }else{
-      const t=chooseTarget(g,e,h,pos,lie,w,st,ctx),sw=swing(g,e,pos,t,lie,w);n++;kind='full';land=sw.p;
-      if(dist(land,h.pin)<.35){shots.push({k:'full',from:pos,to:h.pin,holed:true,q:sw.q,text:`${clubName(g,sw.L,lie)} from ${Math.round(d)} yards. It's in the hole!`});holeOut=true;return ret(h.pin,'green',true);}
-      run=runOut(h,pos,land,clubName(g,sw.L,lie),lie);if(run)land=run.p;{const b=islandRoll(h,pos,land,run);if(b){run=b;land=b.p;}}
-      sq=sw.q;text=fullText(g,h,pos,lie,land,lieAt(h,land),sw.mis,sw.L,run&&run.wet)+(run&&run.say?' '+run.say:'');
+      const P=TREES?plan(g,e,h,pos,lie,w,st,ctx,B.burnt):{t:chooseTarget(g,e,h,pos,lie,w,st,ctx)},low=P.how==='low',sw=swing(g,e,pos,P.t,lie,w,0,low);n++;kind='full';land=sw.p;
+      if(!low&&dist(land,h.pin)<.35){shots.push({k:'full',from:pos,to:h.pin,holed:true,q:sw.q,text:`${clubName(g,sw.L,lie)} from ${Math.round(d)} yards. It's in the hole!`});holeOut=true;return ret(h.pin,'green',true);}
+      run=runOut(h,pos,land,clubName(g,sw.L,lie),lie,low);if(run)land=run.p;let hit=null;
+      if(TREES){const at=run&&run.rl?run.rl[0]:low?lerp(pos,land,LOWC):land,c=dist(pos,at);if(P.how==='low'||P.how==='high')x.ap=r1(low?LOWAP(c):HIGHAP(c));
+        if(low&&!(run&&run.rl)){const k=[0,.4,.7,.9,1].map(f=>lerp(at,land,f).map(r1));if(c>4)run={p:land,rl:k,rt:1.4,say:'',wet:null};}
+        hit=solid(h,pos,at,x.ap||apexOf('full',dist(pos,land)),'full',lie==='trees'||low,x,low);
+        if(hit){land=hit.to;run=null;}else if(run&&run.rl){const q=rollInto(h,run);if(q){run=q;land=q.p;}}
+        if(!hit&&!(run&&run.wet)){const q=clearOf(h,land);if(q!==land){land=q;if(run&&run.rl)run.rl[run.rl.length-1]=q.map(r1);}}}
+      if(!hit){const b=islandRoll(h,pos,land,run);if(b){run=b;land=b.p;}}
+      sq=sw.q;const end=lieAt(h,land);text=fullText(g,h,pos,lie,land,end,sw.mis,sw.L,run&&run.wet,P.how)+(run&&run.say?' '+run.say:'');
+      if(hit)text=`${low?'Tries to punch out.':`${clubName(g,sw.L,lie)} ${lie==='tee'&&h.par>3?'off the tee':`from ${Math.round(d)} yards`}.`} ${hit.say}${end==='water'?' In the water.':end==='fairway'?' It ends up in the fairway!':end==='green'?' It ends up on the green!':''}`;
     }
-    let nl=lieAt(h,land);
+    let nl=lieAt(h,land);burnt=!!x.tr;
     if(nl==='water'){
-      shots.push({k:kind,from:pos,to:land,text,q:sq,...(run&&run.rl?{rl:run.rl,rt:run.rt}:{})});n++;wet++;
+      shots.push({k:kind,from:pos,to:land,text,q:sq,...x,...(run&&run.rl?{rl:run.rl,rt:run.rt}:{})});n++;wet++;
       let drop=pos;if(run&&run.wet)drop=run.wet;else for(let t=1;t>=0;t-=.02){const q=lerp(pos,land,t);if(lieAt(h,q)!=='water'){drop=lerp(pos,land,Math.max(0,t-.02));if(lieAt(h,drop)==='water')drop=q;break;}}
       nl=lieAt(h,drop);shots.push({k:'drop',from:land,to:drop,text:'In the water. Takes a penalty drop.'});return ret(drop,nl==='water'?'rough':nl);
     }
     if(nl==='ob'){ // stroke and distance: he plays again from where he was
-      shots.push({k:kind,from:pos,to:land,text,q:sq});n++;wet++;shots.push({k:'drop',from:land,to:pos,text:'Out of bounds: a penalty shot, and he plays it again from the same spot.'});return ret(pos,lie);
+      shots.push({k:kind,from:pos,to:land,text,q:sq,...x});n++;wet++;shots.push({k:'drop',from:land,to:pos,text:'Out of bounds: a penalty shot, and he plays it again from the same spot.'});return ret(pos,lie);
     }
-    shots.push(run&&run.rl?{k:kind,from:pos,to:land,text,q:sq,rl:run.rl,rt:run.rt}:{k:kind,from:pos,to:land,text,q:sq});return ret(land,nl);
+    shots.push({k:kind,from:pos,to:land,text,q:sq,...x,...(run&&run.rl?{rl:run.rl,rt:run.rt}:{})});return ret(land,nl);
 }
 const timeAdj=(peak,slot)=>[4,-.5,-4.5][Math.abs(peak-slot)];
 const formSd=g=>6-mentalOf(g,'mental')*.035;

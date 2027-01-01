@@ -18,6 +18,11 @@ const ST=4.5,Q=.05,M=new Map();
 // land(COURSES)(hole) gives the slope at a point in yards: [rise per yard across, rise per yard up the map]
 export function land(courses){return h=>{if(M.has(h))return M.get(h);let f=null;const ci=courses.findIndex(c=>c.holes.includes(h)),d=ci>=0&&D[ci]&&D[ci][courses[ci].holes.indexOf(h)];
   if(d){const [x0,y0,w,n,b]=d,s=atob(b),H=new Float32Array(w*n).fill(NaN);let k=0;for(let j=0;j<n;j++){const a=s.charCodeAt(k++),c=s.charCodeAt(k++);if(!c)continue;let v=s.charCodeAt(k)*256+s.charCodeAt(k+1);k+=2;H[j*w+a]=(v-32768)*Q;for(let i=1;i<c;i++){v+=s.charCodeAt(k++)-128;H[j*w+a+i]=(v-32768)*Q;}}
-    const U=ST*.9144,Z=[0,0];f=(x,y)=>{const u=(x-x0)/ST,v=(y-y0)/ST,i=Math.floor(u),j=Math.floor(v);if(i<0||j<0||i>w-2||j>n-2)return Z;const p=u-i,q=v-j,A=H[j*w+i],B=H[j*w+i+1],C=H[j*w+w+i],E=H[j*w+w+i+1],sx=((B-A)*(1-q)+(E-C)*q)/U,sy=((C-A)*(1-p)+(E-B)*p)/U;return sx===sx&&sy===sy?[sx,sy]:Z;};}
+    const U=ST*.9144,Z=[0,0];f=(x,y)=>{const u=(x-x0)/ST,v=(y-y0)/ST,i=Math.floor(u),j=Math.floor(v);if(i<0||j<0||i>w-2||j>n-2)return Z;const p=u-i,q=v-j,A=H[j*w+i],B=H[j*w+i+1],C=H[j*w+w+i],E=H[j*w+w+i+1],sx=((B-A)*(1-q)+(E-C)*q)/U,sy=((C-A)*(1-p)+(E-B)*p)/U;return sx===sx&&sy===sy?[sx,sy]:Z;};
+    // and its height in metres; past the land we know, the height of the nearest we do
+    const nr=new Int32Array(n).fill(-1);for(let j=0;j<n;j++)for(let i=0;i<w;i++)if(H[j*w+i]===H[j*w+i]){nr[j]=j;break;}for(let j=0;j<n;j++)if(nr[j]<0)for(let k=1;k<n;k++){const q=nr[j-k]===j-k?j-k:nr[j+k]===j+k?j+k:-1;if(q>=0){nr[j]=q;break;}}
+    const A=new Int32Array(n),E=new Int32Array(n);for(let j=0;j<n;j++){let a=-1,e=-1;for(let i=0;i<w;i++)if(H[j*w+i]===H[j*w+i]){if(a<0)a=i;e=i;}A[j]=a;E[j]=e;}
+    const at=(i,j)=>{j=nr[Math.max(0,Math.min(n-1,j))];return H[j*w+Math.max(A[j],Math.min(E[j],i))];};
+    f.h=(x,y)=>{const u=(x-x0)/ST,v=(y-y0)/ST,i=Math.floor(u),j=Math.floor(v),p=u-i,q=v-j;return (at(i,j)*(1-p)+at(i+1,j)*p)*(1-q)+(at(i,j+1)*(1-p)+at(i+1,j+1)*p)*q;};}
   M.set(h,f);return f;};}
 `);console.log('wrote',Math.round(fs.statSync(f).size/1024)+' KB',out.map(l=>l.length).join(' '));await b.close();})();

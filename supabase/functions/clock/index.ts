@@ -12,7 +12,9 @@ import {
   styleOf, styleLikes, rivalNeeds, rivalFit, relOf, relBump, scoutReport, publicWorth, FRANCHISE, rivalWill, conBonus,
   mixed, trainWhat, maxedOut } from '../_shared/common.ts';
 
-E.setShaped(true); E.setLand(land(E.COURSES)); // full shots run out over the real shape of the ground
+E.setShaped(true); E.setTrees(true); E.setLand(land(E.COURSES)); // full shots run out over the real shape of the ground
+// what the page needs to draw a flight among the trees: its bend, its height if it isn't the usual one, and what it hit (solid in core.js)
+const air = (x: any) => ({ ...(x.b !== undefined ? { b: x.b } : {}), ...(x.ap ? { ap: x.ap } : {}), ...(x.tr ? { tr: x.tr } : {}) });
 const ZONE = Math.round(E.FIELD * 0.2);
 const lastDay = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 // A season is one week, Monday to Sunday; Sunday is the Finale.
@@ -364,7 +366,7 @@ function ordinal(n: number) { return n + (['th', 'st', 'nd', 'rd'][n % 10 > 3 ||
 // One nine-hole match. Holes after the 9th are sudden death.
 function mpMatch(A: any, B: any, course: any, wind: any) {
   const sa = E.initState(A, 1, 0, 0), sb2 = E.initState(B, 1, 0, 0), holes: number[][] = [], shots: any[] = [];
-  const pack = (r: any) => r.shots.map((x: any) => ({ k: x.k, from: x.from.map(r1), to: x.to.map(r1), text: x.text, holed: !!x.holed, ...(x.q ? { q: x.q } : {}), ...(x.rl ? { rl: x.rl, rt: x.rt } : {}) }));
+  const pack = (r: any) => r.shots.map((x: any) => ({ k: x.k, from: x.from.map(r1), to: x.to.map(r1), text: x.text, holed: !!x.holed, ...(x.q ? { q: x.q } : {}), ...air(x), ...(x.rl ? { rl: x.rl, rt: x.rt } : {}) }));
   let diff = 0, h = 0;
   while (true) {
     const hole = course.holes[h % 18], tight = (h >= 6 && Math.abs(diff) <= 1) || h >= 9;
@@ -481,7 +483,7 @@ async function scheduleTeam(s: any, done: string[]) {
 // One nine-hole best-ball match between two sides of golfers. Holes after the 9th are sudden death.
 function tmMatch(A: any[], B: any[], course: any, wind: any) {
   const st = [A.map((g) => E.initState(g, 1, 0, 0)), B.map((g) => E.initState(g, 1, 0, 0))], side = [A, B];
-  const pack = (r: any) => r.shots.map((x: any) => ({ k: x.k, from: x.from.map(r1), to: x.to.map(r1), text: x.text, holed: !!x.holed, ...(x.q ? { q: x.q } : {}), ...(x.rl ? { rl: x.rl, rt: x.rt } : {}) }));
+  const pack = (r: any) => r.shots.map((x: any) => ({ k: x.k, from: x.from.map(r1), to: x.to.map(r1), text: x.text, holed: !!x.holed, ...(x.q ? { q: x.q } : {}), ...air(x), ...(x.rl ? { rl: x.rl, rt: x.rt } : {}) }));
   const holes: number[][] = [], members: number[][][] = [], shots: any[] = [];
   let diff = 0, h = 0;
   while (true) {
@@ -764,7 +766,7 @@ async function simRound(ev: any) {
   if (b2) cupKeep(ev, b2, keep); else if (isW(ev.tour) && r < 2) for (const id of [...keep]) { const g = E.cupSides(ev.meta.cup, id, r); if (g) [...g.us, ...g.them].forEach((x: string) => keep.add(x)); }
   const row = (p: any, res: any, rd: number, h: number) => ({
     event_id: ev.id, golfer_id: p.g.id, round: rd, hole: h, mood: r1(p.st.mood), run: p.st.run,
-    shots: res.shots.map((x: any) => ({ k: x.k, from: x.from.map(r1), to: x.to.map(r1), text: x.text, holed: !!x.holed, ...(x.q ? { q: x.q } : {}), ...(x.rl ? { rl: x.rl, rt: x.rt } : {}), ...(x.by ? { by: x.by } : {}), ...(x.alt ? { alt: { ...x.alt, to: x.alt.to.map(r1) } } : {}) })),
+    shots: res.shots.map((x: any) => ({ k: x.k, from: x.from.map(r1), to: x.to.map(r1), text: x.text, holed: !!x.holed, ...(x.q ? { q: x.q } : {}), ...air(x), ...(x.rl ? { rl: x.rl, rt: x.rt } : {}), ...(x.by ? { by: x.by } : {}), ...(x.alt ? { alt: { ...x.alt, to: x.alt.to.map(r1) } } : {}) })),
   });
   // the Shootout's closest to the pin and longest drive: the best five on each hole, and every manager's golfer who has a mark there
   const con: any[] | null = ev.type === 'Shootout' ? E.conHoles(eng.course, r).map((c: any) => ({ ...c, L: [] })) : null;
