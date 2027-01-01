@@ -1055,3 +1055,5 @@ h1 .ap-fl,h2 .ap-fl{width:34px;height:33px;vertical-align:-5px}.sec p .ap-fl{wid
 
 /* Last Man Standing: golfers already out */
 .board tr.lout td{opacity:.62}.cbmine article.lout{opacity:.75}
+/* a golfer's name you can tap: a quiet underline, so a full leaderboard stays easy to read */
+.nmb{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit;text-align:inherit;line-height:inherit;cursor:pointer;min-height:0;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-decoration-thickness:1px;text-underline-offset:3px}.nmb:hover{text-decoration-color:currentColor}.cbn .nmb{padding-block:3px}.prow .btn.xs{margin:0 0 0 4px}
