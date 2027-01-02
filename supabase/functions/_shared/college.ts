@@ -12,7 +12,7 @@ const NATWIN = [125000, 75000, 50000, 40000, 30000, 20000, 16000, 14000, 12000, 
 // each school keeps its last few lines of money in and out: t what for, a how much, s season, k 'nat' for championship money
 const nilLog = (c: any, x: any) => [x, ...(c?.log || [])].slice(0, 14);
 export const NAT_NAME = 'National Championship';
-export const teamPts = (pos: number, pm = 1) => Math.round(100 * Math.pow(0.88, pos - 1) * pm * 10) / 10;
+export const teamPts = (pos: number, pm = 1) => Math.round((E.PTS[pos - 1] || 3) * pm * 10) / 10; // the same as a golfer's for that place
 const sumA = (a: number[]) => a.reduce((x, y) => x + y, 0);
 
 export type Row = { id: string; team: string; scores: number[][] };
@@ -54,11 +54,11 @@ export async function collegeField(ev: any, season: number, entered: Set<string>
   const sm = new Map((cs || []).map((x: any) => [x.school, x])), rate = (g: any) => E.ratingFor(g, ev.ci), can = (g: any) => !g.manager_id || entered.has(g.id);
   const L = [...by].map(([school, gs]) => {
     const five = gs.filter(can).sort((a, b) => rate(b) - rate(a)).slice(0, FIVE), s: any = sm.get(school);
-    return { school, five, ev: s?.ev || 0, avg: s?.ev ? Number(s.pts) / s.ev : 0, mine: five.some((g) => g.manager_id), str: sumA(five.map(rate)) + (five.length < FIVE ? -500 : 0), rnd: Math.random() };
+    return { school, five, ev: s?.ev || 0, pts: Number(s?.pts) || 0, mine: five.some((g) => g.manager_id), str: sumA(five.map(rate)) + (five.length < FIVE ? -500 : 0), rnd: Math.random() };
   }).filter((t) => t.five.length >= COUNT);
-  // the National Championship is earned: the top schools by average points. Other weeks, schools with managers' golfers are
+  // the National Championship is earned: the top schools by season points. Other weeks, schools with managers' golfers are
   // always there and the rest take turns
-  if (fin) L.sort((a, b) => b.avg - a.avg || b.str - a.str); else L.sort((a, b) => Number(b.mine) - Number(a.mine) || a.ev - b.ev || a.rnd - b.rnd);
+  if (fin) L.sort((a, b) => b.pts - a.pts || b.str - a.str); else L.sort((a, b) => Number(b.mine) - Number(a.mine) || a.ev - b.ev || a.rnd - b.rnd);
   const pick = L.slice(0, TEAMS), field: { id: string; managed: boolean; team: string | null }[] = [];
   for (const t of pick) for (const g of t.five) field.push({ id: g.id, managed: !!g.manager_id, team: t.school });
   const inn = new Set(field.map((f) => f.id)), left = all.filter((g) => !inn.has(g.id) && can(g));
@@ -209,10 +209,10 @@ export async function portalTick(season: number, say: (mid: string, t: string) =
   }
   return L.length;
 }
-// where each school finished: by average points
+// where each school finished: by season points
 export async function teamRanks(season: number) {
   const { data } = await sb.from('college_seasons').select('school,pts,ev').eq('season', season).gt('ev', 0);
-  return new Map<string, number>((data || []).map((x: any) => ({ c: x.school, v: Number(x.pts) / x.ev })).sort((a: any, b: any) => b.v - a.v).map((x: any, i: number) => [x.c, i + 1]));
+  return new Map<string, number>((data || []).map((x: any) => ({ c: x.school, v: Number(x.pts) })).sort((a: any, b: any) => b.v - a.v).map((x: any, i: number) => [x.c, i + 1]));
 }
 // A computer freshman class: enough to bring every school up to strength
 function freshmen(season: number, n: number, key: string, yrs = [Y.col]) {
