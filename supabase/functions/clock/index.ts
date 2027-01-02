@@ -1131,27 +1131,6 @@ function sellOrder(list: any[], freshSeason: boolean) {
   }
   return list.sort((a, b) => a._score - b._score);
 }
-// a regular's record, worked out from the tour events he has played (not the specials: only his good finishes in those are kept, prune_history), so his player file shows it like anyone else's
-async function recordFor(g: any, season: number) {
-  const { data: eps } = await sb.from('event_players').select('scores,ev_par,cut,pos,pos_n,pay,pts,won,extra,events!inner(id,name,tour,season,ci,status,test,starts_at)').eq('golfer_id', g.id).eq('events.status', 'final').eq('events.test', false);
-  const rows = ((eps || []) as any[]).map((r) => ({ ...r, ev: Array.isArray(r.events) ? r.events[0] : r.events })).filter((r) => !r.ev.tour.includes(':')).sort((a, b) => (a.ev.starts_at < b.ev.starts_at ? 1 : -1));
-  const S: any = { ev: 0, cuts: 0, wins: 0, top10: 0, earn: 0, rounds: 0, par: 0, low: null, holes: 0, gir: 0, fw: 0, fwc: 0, putts: 0, ud: 0, udc: 0, aces: 0 }, trophies: any[] = [];
-  for (const r of rows) {
-    const pars = E.COURSES[r.ev.ci].holes.map((h: any) => h.par), X = r.extra || {};
-    S.ev++; if (!r.cut) S.cuts++; if (r.won) { S.wins++; trophies.push({ s: r.ev.season, n: r.ev.name, t: r.ev.tour }); } if (!r.cut && r.pos_n && r.pos_n <= 10) S.top10++; S.earn += r.pay || 0;
-    for (const k of ['holes', 'gir', 'fw', 'fwc', 'putts', 'ud', 'udc', 'aces']) S[k] += X[k] || 0;
-    for (const sc of r.scores || []) if (sc.length === 18) { const tp = sumA(sc) - sumA(pars); S.rounds++; S.par += tp; if (S.low === null || tp < S.low) S.low = tp; }
-  }
-  const hist = rows.slice(0, 40).map((r) => ({ s: g.yr - (season - r.ev.season), gs: r.ev.season, n: r.ev.name, t: r.ev.tour, r: (r.scores || []).filter((x: number[]) => x.length === 18).map(sumA), par: r.ev_par, pos: r.cut ? 'MC' : r.pos, pts: r.pts, pay: r.pay, eid: r.ev.id }));
-  // finished seasons, with his rank in each
-  const { data: sts } = await sb.from('standings').select('tour,season,pts,wins,earn').eq('golfer_id', g.id).lt('season', season).order('season');
-  const seasons: any[] = [];
-  for (const x of (sts || []) as any[]) {
-    const { count } = await sb.from('standings').select('golfer_id', { count: 'exact', head: true }).eq('tour', x.tour).eq('season', x.season).gt('pts', x.pts);
-    seasons.push({ s: g.yr - (season - x.season), gs: x.season, tour: x.tour, rank: (count || 0) + 1, pts: x.pts, wins: x.wins, earn: x.earn });
-  }
-  return { stats: S, hist, trophies, seasons };
-}
 // room to grow: a scout's ceiling for a regular, wider for younger golfers
 function regularCeiling(sk: any, yr: number) {
   const age = ageOf(yr), room = yr <= 7 ? 10 : age <= 29 ? 6 : age <= 40 ? 3 : 1, base = room * (0.6 + Math.random() * 0.8), ce: any = {};
@@ -1185,8 +1164,8 @@ async function hourly(s: any, done: string[]) {
       if (!byTour.has(tour)) byTour.set(tour, sellOrder(await regularsOn(tour, w.season), Date.now() - Date.parse(w.season_start + 'T05:00:00Z') < 3 * 864e5));
       const g = byTour.get(tour)!.pop(); if (!g) continue;
       // priced by the seller's style; keener to move a golfer who's struggling or just went down a tour
-      const rec = await recordFor(g, w.season), ask = r500((g.val || (await aiWorth(g))) * styleOf(g.stable).sell * (0.88 + Math.random() * 0.37) * (g._poor || g._down ? 0.9 : 1));
-      await sb.from('golfers').update({ ask, listed_at: new Date(Date.now() + added).toISOString(), ...rec }).eq('id', g.id);
+      const ask = r500((g.val || (await aiWorth(g))) * styleOf(g.stable).sell * (0.88 + Math.random() * 0.37) * (g._poor || g._down ? 0.9 : 1));
+      await sb.from('golfers').update({ ask, listed_at: new Date(Date.now() + added).toISOString() }).eq('id', g.id);
       await notifyWatchers(g.id, `${g.name}, on your watch list, is for sale: ${fmt$(ask)}. He's on the Market now.`);
       const { data: sec } = await sb.from('golfer_secrets').select('ce').eq('golfer_id', g.id).maybeSingle();
       const room = sec?.ce ? Object.keys(g.sk).reduce((a, k) => a + (sec.ce[k] - g.sk[k]), 0) / Object.keys(g.sk).length : 0;
