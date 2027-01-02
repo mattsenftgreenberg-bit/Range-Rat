@@ -1228,17 +1228,18 @@ async function recordsTick(done: string[]) {
   const { data: raw } = await sb.from('records_raw').select('at').eq('id', 1).maybeSingle();
   if (!raw?.at || raw.at === w.meta?.records_raw || now - Date.parse(w.meta?.hourly_at || 0) < 40e3) return;
   await sb.from('world').update({ meta: { ...w.meta, records_at: new Date().toISOString(), records_raw: raw.at } }).eq('id', 1);
+  try { await worldNo1(done); } catch (e) { console.error('world ranking check failed', (e as any)?.message || JSON.stringify(e)); } // first, so the time at No. 1 is up to date in the records
   try { await buildRecords(w, done); } catch (e) { console.error('records failed', (e as any)?.message || JSON.stringify(e)); done.push(`records failed: ${(e as any)?.message || JSON.stringify(e)}`); }
-  try { await worldNo1(done); } catch (e) { console.error('world ranking check failed', (e as any)?.message || JSON.stringify(e)); }
 }
 // a new World Ranking No. 1 is news for every manager
 async function worldNo1(done: string[]) {
   const { data: d, error } = await sb.rpc('world_ranking');
   if (error) throw error;
-  const top = d?.rows?.[0];
-  if (!top) return;
   const { data: w } = await sb.from('world').select('meta').eq('id', 1).single();
   const was = w?.meta?.wr1;
+  const top = (d?.rows || []).find((x: any) => x.r === 1 && x.id === was?.id) || d?.rows?.[0]; // level on points: he keeps it until he's passed
+  if (!top) return;
+  { const { error: e } = await sb.rpc('set_no1', { gid: top.id }); if (e) console.error('time at no. 1 not saved', e.message); }
   if (was?.id === top.id) return;
   await sb.from('world').update({ meta: { ...(w?.meta || {}), wr1: { id: top.id, n: top.n, since: new Date().toISOString() } } }).eq('id', 1);
   if (!was) return; // first run: just remember who is on top
@@ -1322,6 +1323,17 @@ async function buildRecords(w: any, done: string[]) {
     if (t !== 'jr' && t !== 'col0') {
       const aw = wins.filter((x: any) => inW(x) && x.tour !== 'jr' && !String(x.tour).startsWith('col')).map((x: any) => ({ ...who(x.golfer_id), v: ageAt(x), d: x.name, s: x.season })).filter((x: any) => x.v != null && x.v >= 14);
       put('young', t, aw, 1); put('old', t, aw, -1);
+    }
+  }
+  // time as world No. 1, altogether and in one go (world_no1, migration 0081); `on`: he's there now, so the page lets it run on
+  {
+    const { data: n1, error: e1 } = await sb.from('world_no1').select('golfer_id,from_at,to_at').order('from_at').limit(5000);
+    if (e1) throw e1;
+    const now = Date.now(), sp = (n1 || []).map((x: any) => ({ id: x.golfer_id, v: (x.to_at ? Date.parse(x.to_at) : now) - Date.parse(x.from_at), a: x.from_at, z: x.to_at })), tot = new Map<string, any>();
+    for (const x of sp) { const t = tot.get(x.id) || { v: 0, k: 0 }; t.v += x.v; t.k++; if (!x.z) t.on = 1; tot.set(x.id, t); }
+    for (const t of ['all', 'p1']) {
+      put('no1', t, [...tot].map(([id, x]) => ({ ...who(id), ...x })), -1);
+      put('no1run', t, sp.map((x) => ({ ...who(x.id), v: x.v, a: x.a, z: x.z, ...(x.z ? {} : { on: 1 }) })), -1);
     }
   }
   // season titles, from each golfer's trophy cabinet
