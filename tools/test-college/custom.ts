@@ -12,7 +12,7 @@ for (let k = 0; k < 60; k++) {
   const ev: any = { id: 'cx' + k, tour: col ? 'col0' : 'cx:' + tours[0], name: 'Fun ' + k, type: 'Custom', ci: k % 11, purse: 0, fee: 0, pm: 0, season: 1, rounds, rounds_done: 0, round_min: 9, late_min: pairs && !col ? 18 : null, break_s: pairs && !col ? 45 : null, status: 'open', meta: {}, cut_line: null, test: true, week: 0, cx };
   const total = (Math.min(rounds, 2) * 9 + Math.max(0, rounds - 2) * (ev.late_min || 9)) * h / 18 + Math.max(0, rounds - 2) * (ev.break_s || 0) / 60; ev.starts_at = new Date(Date.now() - (total - .1) * 60e3).toISOString();
   DB.events.push(ev); const get = () => structuredClone(DB.events.find((e) => e.id === ev.id)); await C.lockDue({ ...s }, done); if (!get()) { warn(!cx.fill, 'vanished'); continue; }
-  warn(get().status === 'locked', 'locked'); for (let r = 0; r < rounds; r++) await C.simRound(get());
+  warn(get().status === 'locked', 'locked'); for (let r = 0; r < rounds; r++) while (await C.simRound(get()));
   const ps = DB.event_players.filter((p) => p.event_id === ev.id), sh = DB.event_shots.filter((x) => x.event_id === ev.id), G = new Map(DB.golfers.map((g) => [g.id, g])), pars = E.courseOf(ev).holes.map((x: any) => x.par);
   if (!col) { warn(ps.length <= size && (!cx.fill || ps.length >= Math.min(size, 90)), 'size ' + ps.length + '/' + size); warn(ps.every((p) => tours.includes(G.get(p.golfer_id).tour)), 'tours'); const mg = ps.filter((p) => p.managed);
     if (who !== 'all') warn(mg.every((p) => G.get(p.golfer_id).manager_id === 'A'), 'only his'); if (who === 'pick') warn(mg.length === Math.min(size, 2), 'picked'); if (new Set(ps.map((p) => G.get(p.golfer_id).tour)).size > 1) mixed++; }

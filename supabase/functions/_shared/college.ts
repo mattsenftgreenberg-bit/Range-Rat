@@ -5,7 +5,7 @@ import { E, sb, Y, mixed, fmt$, golferRow, insertGolfers, RIVALS, botCeiling } f
 export const CAP = 8;        // most golfers a school can carry
 export const FILL = 6;       // computer players fill each school to this many, which leaves room for managers' golfers
 export const FIVE = 5, COUNT = 4;
-export const TEAMS = 30, NAT_IND = 6; // teams in a field; individuals who qualify for the National Championship on their own
+export const TEAMS = 30, NAT_IND = 6; // teams at the National Championship (every school plays the other events); individuals who qualify for the National Championship on their own
 export const SHARE = [0.5, 0.2, 0.13, 0.1, 0.07];                      // the team purse, by finishing place
 const NILWIN = [25000, 16000, 12000, 10000, 8000, 6000, 5000, 4000, 3000, 2000]; // what a finish adds to the school's NIL fund
 const NATWIN = [125000, 75000, 50000, 40000, 30000, 20000, 16000, 14000, 12000, 10000], NATREST = 5000; // the same at the National Championship; the last is for every other team there
@@ -47,19 +47,18 @@ export async function rosters(cols = 'id,name,college,manager_id,career,yr,sk,eq
   return { all, by };
 }
 
-// ---- who plays: thirty schools' best fives, and individuals ----
+// ---- who plays: every school's best five, and individuals ----
 export async function collegeField(ev: any, season: number, entered: Set<string>, news: Record<string, string[]>) {
   const { all, by } = await rosters(), fin = ev.type === 'Finale';
   const { data: cs } = await sb.from('college_seasons').select('*').eq('season', season);
   const sm = new Map((cs || []).map((x: any) => [x.school, x])), rate = (g: any) => E.ratingFor(g, ev.ci), can = (g: any) => !g.manager_id || entered.has(g.id);
   const L = [...by].map(([school, gs]) => {
     const five = gs.filter(can).sort((a, b) => rate(b) - rate(a)).slice(0, FIVE), s: any = sm.get(school);
-    return { school, five, ev: s?.ev || 0, pts: Number(s?.pts) || 0, mine: five.some((g) => g.manager_id), str: sumA(five.map(rate)) + (five.length < FIVE ? -500 : 0), rnd: Math.random() };
+    return { school, five, pts: Number(s?.pts) || 0, str: sumA(five.map(rate)) + (five.length < FIVE ? -500 : 0) };
   }).filter((t) => t.five.length >= COUNT);
-  // the National Championship is earned: the top schools by season points. Other weeks, schools with managers' golfers are
-  // always there and the rest take turns
-  if (fin) L.sort((a, b) => b.pts - a.pts || b.str - a.str); else L.sort((a, b) => Number(b.mine) - Number(a.mine) || a.ev - b.ev || a.rnd - b.rnd);
-  const pick = L.slice(0, TEAMS), field: { id: string; managed: boolean; team: string | null }[] = [];
+  // the National Championship is earned: the top schools by season points. Every other event has all of them (Matthew asked, Jan 1 2027)
+  if (fin) L.sort((a, b) => b.pts - a.pts || b.str - a.str);
+  const pick = fin ? L.slice(0, TEAMS) : L, field: { id: string; managed: boolean; team: string | null }[] = [];
   for (const t of pick) for (const g of t.five) field.push({ id: g.id, managed: !!g.manager_id, team: t.school });
   const inn = new Set(field.map((f) => f.id)), left = all.filter((g) => !inn.has(g.id) && can(g));
   if (fin) {

@@ -9,7 +9,7 @@ const bal = new Map<string, number>(E.COLLEGES.map((c: string) => [c, 100000])),
 const follow = () => { for (const c of DB.colleges) { const L = c.log || [], old = seen.get(c.name), n = old ? L.findIndex((x: any) => JSON.stringify(x) === old) : L.length; for (const x of L.slice(0, n < 0 ? L.length : n)) bal.set(c.name, bal.get(c.name)! + x.a); if (L.length) seen.set(c.name, JSON.stringify(L[0])); warn(Number(c.nil ?? 100000) === bal.get(c.name), `${c.name} ${c.nil} v ${bal.get(c.name)}`); } };
 for (let k = 0; k < +(Deno.env.get("N") || 4); k++) {
   const evs = DB.events.filter((e) => e.tour === 'col0' && e.season === DB.world[0].season && e.status === 'open').sort((a, b) => a.starts_at < b.starts_at ? -1 : 1);
-  for (const ev of evs) { ev.starts_at = new Date(Date.now() - 36e5).toISOString(); await C.lockEvent(ev, done); for (let r = 0; r < ev.rounds; r++) await C.simRound(DB.events.find((x) => x.id === ev.id), s, done); await C.finalize(DB.events.find((x) => x.id === ev.id), s, done); follow(); }
+  for (const ev of evs) { ev.starts_at = new Date(Date.now() - 36e5).toISOString(); await C.lockEvent(ev, done); for (let r = 0; r < ev.rounds; r++) while (await C.simRound(DB.events.find((x) => x.id === ev.id), s, done)); await C.finalize(DB.events.find((x) => x.id === ev.id), s, done); follow(); }
   const nat = DB.events.filter((e) => e.type === 'Finale' && e.tour === 'col0').at(-1)!, T = nat.meta?.teams || [], ch = T[0]?.school, b4 = Number(DB.colleges.find((c) => c.name === ch)?.nil);
   await C.rollover(structuredClone(DB.world[0]), s, done); follow();
   const v = DB.colleges.map((c) => [Number(c.nil), c.name]).sort((a: any, b: any) => b[0] - a[0]), now = Number(DB.colleges.find((c) => c.name === ch)?.nil);
