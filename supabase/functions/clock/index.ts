@@ -1131,10 +1131,10 @@ function sellOrder(list: any[], freshSeason: boolean) {
   }
   return list.sort((a, b) => a._score - b._score);
 }
-// a regular's record, worked out from the events he has played, so his player file shows it like anyone else's
+// a regular's record, worked out from the tour events he has played (not the specials: only his good finishes in those are kept, prune_history), so his player file shows it like anyone else's
 async function recordFor(g: any, season: number) {
   const { data: eps } = await sb.from('event_players').select('scores,ev_par,cut,pos,pos_n,pay,pts,won,extra,events!inner(id,name,tour,season,ci,status,test,starts_at)').eq('golfer_id', g.id).eq('events.status', 'final').eq('events.test', false);
-  const rows = ((eps || []) as any[]).map((r) => ({ ...r, ev: Array.isArray(r.events) ? r.events[0] : r.events })).filter((r) => !/^(qf|mp):/.test(r.ev.tour)).sort((a, b) => (a.ev.starts_at < b.ev.starts_at ? 1 : -1));
+  const rows = ((eps || []) as any[]).map((r) => ({ ...r, ev: Array.isArray(r.events) ? r.events[0] : r.events })).filter((r) => !r.ev.tour.includes(':')).sort((a, b) => (a.ev.starts_at < b.ev.starts_at ? 1 : -1));
   const S: any = { ev: 0, cuts: 0, wins: 0, top10: 0, earn: 0, rounds: 0, par: 0, low: null, holes: 0, gir: 0, fw: 0, fwc: 0, putts: 0, ud: 0, udc: 0, aces: 0 }, trophies: any[] = [];
   for (const r of rows) {
     const pars = E.COURSES[r.ev.ci].holes.map((h: any) => h.par), X = r.extra || {};
